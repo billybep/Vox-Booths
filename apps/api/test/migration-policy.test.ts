@@ -38,7 +38,7 @@ describe('SQL-aware migration policy: PR 47 security regressions', () => {
     ['options after body', 'CREATE FUNCTION voxbazaar.probe() RETURNS integer AS $$SELECT 1$$ LANGUAGE sql SECURITY DEFINER SET search_path TO pg_catalog, voxbazaar, pg_temp;'],
     ['comment-separated legitimate pin', fn(ok, 'LANGUAGE plpgsql SECURITY/**/DEFINER SET search_path = pg_catalog,/* trusted */voxbazaar,pg_temp')],
   ])('%s remains supported', (_name, sql) => expect(() => assertMigrationPolicy('review.sql', sql)).not.toThrow())
-  test('all checksummed migrations remain supported', async () => expect(await loadMigrations()).toHaveLength(16))   // 7 -> 13: migrations PR 0008-0013; 14: 0014 (PR #93 review); 16: Event Bazaar
+  test('all checksummed migrations remain supported', async () => expect(await loadMigrations()).toHaveLength(17))   // 7 -> 13: migrations PR 0008-0013; 14: 0014 (PR #93 review); 16: Event Bazaar
 })
 describe('SQL policy v2 (auth plan proposal): UPDATE ... SET in bodies and row-returning functions', () => {
   const g = (body: string, returns = 'void', options = 'LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, voxbazaar, pg_temp') =>
@@ -80,7 +80,7 @@ describe('Migrations 0008-0013 (official since the migrations PR; previously can
     expect(migrations.slice(7).map(m => m.name)).toEqual(['0008_staff_identity_additive.sql', '0009_session_lineage_auth_hardening.sql',
       '0010_revoke_direct_auth_writes.sql', '0011_password_reset_cutover.sql', '0012_connect_account_operations.sql',
       '0013_staff_mfa_lock_and_row_validation.sql', '0014_audit_log_email_privacy.sql', '0015_bazaar_events.sql',
-      '0016_event_booths_and_claims.sql'])
+      '0016_event_booths_and_claims.sql', '0017_shop_store_hours.sql'])
     for (const m of migrations) expect(() => assertMigrationPolicy(m.name, m.sql)).not.toThrow()
   })
 })

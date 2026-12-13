@@ -124,14 +124,14 @@ const stripKey = ({ _accessKey, ...o }) => o
 
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
-  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
+  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
   let seq = 0
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
-    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null
+    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
   }
@@ -369,6 +369,22 @@ export function startFixtureApi({ port = 4000 } = {}) {
       shippingEdit = { flatRateCents: body.flatRateCents, freeOverCents: body.freeOverCents ?? null, pickup: !!body.pickup, processingDays: [a, z] }
       return send(ok(shippingEdit))
     }
+    // Live store hours (rules mirror apps/api/src/lib/store-hours.ts validateStoreHours).
+    if (key === 'PUT /api/seller/store-hours') {
+      const details = [], TIME = /^([01]\d|2[0-3]):(00|30)$/, ZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu']
+      const tz = body.timeZone ?? 'America/New_York', weekly = Array.isArray(body.weekly) ? body.weekly : null
+      if (!ZONES.includes(tz)) details.push({ field: 'timeZone', message: 'Choose a US time zone' })
+      if (!weekly) details.push({ field: 'weekly', message: 'Send your weekly hours as a list' })
+      ;(weekly || []).forEach((w, i) => {
+        if (!w || !Number.isInteger(w.day) || w.day < 0 || w.day > 6) return details.push({ field: `weekly.${i}.day`, message: 'Choose a day of the week' })
+        if (!TIME.test(String(w.opens))) return details.push({ field: `weekly.${i}.opens`, message: 'Use a time on the hour or half hour' })
+        if (!TIME.test(String(w.closes))) return details.push({ field: `weekly.${i}.closes`, message: 'Use a time on the hour or half hour' })
+        if (w.closes <= w.opens) details.push({ field: `weekly.${i}.closes`, message: 'Closing time must be after opening time' })
+      })
+      if (details.length) return send(invalid(details))
+      storeHoursEdit = { timeZone: tz, weekly: weekly.map((w) => ({ day: w.day, opens: w.opens, closes: w.closes })).sort((a, b) => a.day - b.day || (a.opens < b.opens ? -1 : 1)) }
+      return send(ok({ ...storeHoursEdit, openNow: false, hoursToday: null, opensNext: null }))
+    }
     if (key === 'PUT /api/seller/shop') {
       const details = [], slug = String(body.slug || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
       if (!String(body.name || '').trim()) details.push({ field: 'name', message: 'Shop name is required' })
@@ -440,6 +456,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/seller/store-hours': () => ({ ...(storeHoursEdit || { timeZone: 'America/New_York', weekly: [] }), openNow: false, hoursToday: null, opensNext: null }),
+      // Fixed sample: the first two shops are open now, the next two open later today.
+      'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },
+        openNow: i < 2, hoursToday: ['9 AM – 1 PM ET', '10 AM – 3 PM ET', '2 PM – 6 PM ET', '5 PM – 8 PM ET'][i], opensNext: i < 2 ? null : ['2 PM ET', '5 PM ET'][i - 2] })),
       'GET /api/seller/payouts': () => payouts(),
       'GET /api/seller/verification': () => (verificationStatus === 'not_started' ? { status: 'not_started' } : { status: verificationStatus, businessType: 'individual', homeBased: true, submittedAt: '2026-10-01T00:00:00Z' }),
       'GET /api/seller/reviews': () => [],

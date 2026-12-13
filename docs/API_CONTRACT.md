@@ -348,3 +348,26 @@ staff cannot remove a seller's booth (only the seller can withdraw it). A seller
 the booth history is readable by staff only. The web follows these gaps: the Marketplace Admin form has no description
 field, the booths tab offers no "Remove booth" action, and a cancelled Bazaar Day points staff to the Audit log for
 its reason. A `claimClosesAt` equal to `startsAt` means "claims stay open until the start"; the form shows it as empty.
+
+## Live store hours (migration 0017)
+
+Each shop has a weekly schedule of when its maker is at the booth. Additive: no existing path or field changes.
+
+Shape `StoreHours`: `{ timeZone, weekly: [{ day, opens, closes }] }`
+- `timeZone`: one of `America/New_York`, `America/Chicago`, `America/Denver`, `America/Phoenix`, `America/Los_Angeles`, `America/Anchorage`, `Pacific/Honolulu`.
+- `day`: 0–6, where 0 is Sunday.
+- `opens` and `closes`: `"HH:MM"`, on the hour or half hour, with `closes` after `opens`.
+- At most 3 slots a day, and slots on the same day do not overlap.
+
+Derived on the backend at read time, in the shop's time zone (`StoreHoursStatus`):
+- `openNow`: boolean.
+- `hoursToday`: for example `"10 AM – 2 PM ET"`; `null` when the shop has no hours today.
+- `opensNext`: for example `"4 PM ET"`; `null` when the shop is open now or opens no more today.
+
+| Method | Path | Who | Body / result |
+|---|---|---|---|
+| GET | `/api/seller/store-hours` | seller, own shop | `StoreHours & StoreHoursStatus` |
+| PUT | `/api/seller/store-hours` | seller, own shop (`shop` permission) | body `StoreHours`; 422 `details` with `field` `timeZone`, `weekly`, or `weekly.N.day` / `.opens` / `.closes`; returns `StoreHours & StoreHoursStatus`; audited |
+| GET | `/api/store-hours/today` | public | up to 12 `{ shop: ShopSummary, openNow, hoursToday, opensNext }`, open shops first, then by next opening time; approved shops with hours today only |
+
+Every shop object (`/api/shops`, `/api/shops/:slug`, `/api/seller/shop`) also carries `storeHours`, `openNow`, `hoursToday` and `opensNext`. "Open" means the shop is inside its scheduled hours. Live video is not part of this.

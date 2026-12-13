@@ -1,14 +1,16 @@
 // Row → API shape mappers and catalog helpers.
 import { US_STATES } from '@voxbazaar/shared'
 import { sql, type Tx } from './db'
+import { readStoreHours, storeHoursStatus } from './store-hours'
 
-export const toShop = (s: any) => ({
+export const toShop = (s: any) => { const storeHours = readStoreHours(s.store_hours); return ({
   id: s.id, slug: s.slug, ownerId: s.owner_id, name: s.name, tagline: s.tagline, story: s.story, category: s.category, city: s.city, state: s.state,
   stateName: US_STATES[s.state] || s.state, brandColor: s.brand_color, logo: s.logo, cover: s.cover, instagram: s.instagram, website: s.website,
   status: s.status, statusReason: s.status_reason, founding: s.founding, featured: s.featured, shipping: s.shipping, policies: s.policies,
   verified: s.verification_status === 'verified', ratingAvg: s.rating_avg != null ? Number(s.rating_avg) : null, ratingCount: Number(s.rating_count || 0),
   productCount: s.product_count != null ? Number(s.product_count) : undefined, createdAt: s.created_at,
-})
+  storeHours, ...storeHoursStatus(storeHours),
+}) }
 export const publicShop = (s: any) => { const { ownerId, statusReason, ...rest } = toShop(s); return rest }
 
 export const shopSummary = (s: any) => ({
