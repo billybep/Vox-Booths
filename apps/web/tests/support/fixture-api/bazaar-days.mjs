@@ -178,3 +178,10 @@ export function handleBazaarDays(method, url, raw, user, shopApproved) {
   }
   return fail(method === 'GET' ? 404 : 405, 'NOT_FOUND', `Not available in the test fixture: ${method} ${p}`)
 }
+
+/** A published or cancelled Bazaar Day by id or slug, for the follows fixture (reminders). Drafts are hidden. */
+export function publicBazaarDay(idOrSlug) {
+  if (!state) resetBazaarDays()
+  const d = state.days.find((x) => x.id === idOrSlug || x.slug === idOrSlug)
+  return d && d.status !== 'draft' ? { ...publicDay(d), phase: phaseOf(d) } : null
+}

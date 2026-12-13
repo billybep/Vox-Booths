@@ -17,7 +17,8 @@ const staffMfa = JSON.parse(readFileSync(new URL('./staff-mfa.additive.json', im
 const siteImages = JSON.parse(readFileSync(new URL('./site-images.additive.json', import.meta.url), 'utf8'))
 const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json', import.meta.url), 'utf8'))
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
-const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
+const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
+const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
 /** Every API call the web client makes: http.<verb>('path' + id) or `template/${id}`, plus the client's own refresh. */
@@ -60,7 +61,7 @@ describe('error codes handled by the web (contract)', () => {
   for (const c of ['PAYMENTS_NOT_CONFIGURED', 'PAYMENT_SAFETY_DISABLED']) if (source('lib/apiErrors.ts').includes(`${c}:`)) handled.add(c)
 
   test('every error code the web reacts to is one the backend can return', () => {
-    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
+    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !follows.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
     assert.deepEqual(unknown, [])
     assert.ok(handled.has('PRODUCT_CHANGED') && handled.has('REFUND_REQUIRES_RECONCILIATION'), 'scan found the known handlers')
   })

@@ -82,6 +82,7 @@ function AccountMenu() {
       <a role="menuitem" className={item} href={href('/account')} onClick={() => setOpen(false)}>My Orders</a>
       <a role="menuitem" className={item} href={href('/account/messages')} onClick={() => setOpen(false)}>Messages</a>
       <a role="menuitem" className={item} href={href('/account/saved')} onClick={() => setOpen(false)}>Saved items</a>
+      <a role="menuitem" className={item} href={href('/account/following')} onClick={() => setOpen(false)}>Following</a>
       {user.role !== 'buyer' && <a role="menuitem" className={item} href={href(ws.path)} onClick={() => setOpen(false)}>{user.role === 'seller' ? 'My Shop Dashboard' : 'Marketplace Admin'}</a>}
       <button role="menuitem" type="button" className={'btn-reset mt-1 border-t border-line ' + item} onClick={async () => { setOpen(false); if (await logout()) navigate('/') }}><LogOut size={16} /> Sign out</button>
     </div>}
@@ -154,6 +155,7 @@ function MenuSheet({ open, onClose, categories, returnFocus }: { open: boolean; 
         <a className={link} href={href(user ? '/account' : '/login?next=/account')}>My Orders</a>
         <a className={link} href={href(user ? '/account/messages' : '/login?next=/account/messages')}>Messages</a>
         <a className={link} href={href('/account/saved')}>Saved items</a>
+        <a className={link} href={href(user ? '/account/following' : '/login?next=/account/following')}>Following</a>
         <p className={heading}>Sell on VoxBooths</p>
         <a className={link} href={href(ws.path)}>{user?.role === 'seller' ? 'My Shop Dashboard' : ws.label}</a>
         <p className={heading}>Help</p>

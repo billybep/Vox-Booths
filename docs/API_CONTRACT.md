@@ -371,3 +371,21 @@ Derived on the backend at read time, in the shop's time zone (`StoreHoursStatus`
 | GET | `/api/store-hours/today` | public | up to 12 `{ shop: ShopSummary, openNow, hoursToday, opensNext }`, open shops first, then by next opening time; approved shops with hours today only |
 
 Every shop object (`/api/shops`, `/api/shops/:slug`, `/api/seller/shop`) also carries `storeHours`, `openNow`, `hoursToday` and `opensNext`. "Open" means the shop is inside its scheduled hours. Live video is not part of this.
+
+## Follows and reminders (migration 0018)
+
+A signed-in member (any role) can follow an approved shop and ask to be emailed before a published Bazaar Day starts. The member is always the signed-in user; no route takes a user id. Until migration 0018 is applied, reads answer as if nothing is followed and writes answer `503 FEATURE_UNAVAILABLE`.
+
+| Method | Path | Access | Response |
+|---|---|---|---|
+| GET | `/api/shops/:slug/follow` | public | `{ following, followers }`; `following` is true only for the signed-in member who follows; `followers` counts active members; 404 for a shop that is not approved |
+| PUT | `/api/shops/:slug/follow` | signed in | follows (idempotent); returns `{ following: true, followers }` |
+| DELETE | `/api/shops/:slug/follow` | signed in | unfollows (idempotent); returns `{ following: false, followers }` |
+| GET | `/api/me/following` | signed in | up to 200 `{ shop: ShopSummary, followedAt, openNow, hoursToday, opensNext, nextBazaarDay: { slug, name, startsAt } \| null }`, newest follow first, approved shops only; `meta.total` |
+| GET | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded }` |
+| PUT | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded: true }`; 409 `BAZAAR_DAY_CANCELLED` or `BAZAAR_DAY_STARTED`; 404 for drafts and unknown days |
+| DELETE | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded: false }` (idempotent) |
+| GET | `/api/me/reminders` | signed in | up to 50 `{ id, slug, name, theme, startsAt, endsAt, timeZone, status, phase }` that have not ended, soonest first; `meta.total` |
+| GET | `/api/bazaar-days/:idOrSlug/calendar.ics` | public | `text/calendar` file (RFC 5545) with a 15-minute alarm; not a JSON envelope |
+
+Reminder emails are sent by the API itself once a minute (`REMINDERS=off` turns this off): one about 24 hours before a Bazaar Day starts (only for reminders set at least 24 hours ahead; sent until 2 hours before) and one from 15 minutes before until 30 minutes after the start. Each email names the followed makers that have a booth that day. Each reminder is claimed with a conditional update before it is sent, so several API instances never send the same email twice; a provider failure is not retried. Nothing is sent for a cancelled Bazaar Day or a disabled member.

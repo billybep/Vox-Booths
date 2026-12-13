@@ -8,18 +8,11 @@ import type { HomeShop } from './types'
 import { Countdown } from './Countdown'
 import { eyebrow, focusRing, pillOutline, pillPrimary } from './ui'
 import { WordReveal } from '../motion/WordReveal'
+import { RemindMeButton, calendarHref } from '../features/follows'
 
 const tz = 'America/New_York'
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })
-
-/** Builds an .ics file for "Add to calendar" from the event the page already has. */
-function icsHref(e: BazaarEvent) {
-  const stamp = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VoxBooths//Bazaar Day//EN', 'BEGIN:VEVENT', 'UID:' + e.id + '@voxbooths',
-    'DTSTAMP:' + stamp(new Date().toISOString()), 'DTSTART:' + stamp(e.startsAt), 'DTEND:' + stamp(e.endsAt), 'SUMMARY:' + e.name, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
-  return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(body)
-}
 
 export interface HeroLiveMaker { shop: HomeShop; live: boolean; activity?: string }
 
@@ -83,9 +76,9 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
             <p className="m-0 mt-2 text-[13px] text-ink-warm min-[40rem]:mt-0 min-[40rem]:pl-1.5 min-[40rem]:text-[14px]">{event.timeLabel}</p>
           </div>
           <div className="flex flex-col gap-2 min-[40rem]:flex-row min-[40rem]:flex-wrap min-[40rem]:gap-3">
-            <button type="button" className={'btn-reset min-h-12 w-full min-[40rem]:w-auto min-[40rem]:px-6 ' + pillPrimary} onClick={() => setNote('Bazaar Day reminders are coming soon. Add it to your calendar for now.')}>Remind me</button>
+            <RemindMeButton day={event} onNote={setNote} className={'btn-reset min-h-12 w-full gap-2 min-[40rem]:w-auto min-[40rem]:px-6 ' + pillPrimary} />
             <div className="flex gap-2 min-[40rem]:contents">
-              <a className={'min-h-11 flex-1 min-[40rem]:min-h-12 min-[40rem]:flex-none min-[40rem]:px-6 ' + pillOutline} href={event.calendarUrl || icsHref(event)} download={event.calendarUrl ? undefined : 'bazaar-day.ics'}>Add to calendar</a>
+              <a className={'min-h-11 flex-1 min-[40rem]:min-h-12 min-[40rem]:flex-none min-[40rem]:px-6 ' + pillOutline} href={event.calendarUrl || calendarHref(event.id)}>Add to calendar</a>
               {event.boothMapUrl && <a className={'inline-flex min-h-11 flex-1 items-center justify-center rounded px-1.5 text-[14px] font-semibold text-vb-blue-text no-underline hover:underline min-[40rem]:min-h-12 min-[40rem]:flex-none ' + focusRing} href={href(event.boothMapUrl)}><span className="min-[40rem]:hidden">Booth map →</span><span className="hidden min-[40rem]:inline">See the booth map →</span></a>}
             </div>
           </div>

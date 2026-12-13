@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-13 (after migration 0017).
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-13 (follows and reminders, migration 0018 pending).
 
 ## 1. Identity (binding)
 
@@ -46,7 +46,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
 - Applied migrations: **0001–0017**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13.
-- Pending: none.
+- Pending: **0018** (follows and Bazaar Day reminders). Rehearsed on a disposable Postgres 16 cluster with `docs/database/audit/tools/verify-follows.sh` (22/22). Apply it before (or together with) the release that ships the follows PR; until then the follow and reminder routes answer reads as empty and writes with 503 `FEATURE_UNAVAILABLE`.
 - Never touch the database without the owner's approval. The method:
   1. The owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry).
   2. Save it as a network secret for `api.supabase.com` through the session's credential form, never in chat.
@@ -60,7 +60,9 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Item | State |
 | --- | --- |
 | Bazaar Days (API, web, homepage, public pages) | Merged to `main` (#134, #135, #137, #138) |
-| Live store hours (migration 0017, API, My Shop Dashboard page, homepage, booth Open/Closed) | Merged to `dev` (#139); migration 0017 applied 2026-12-13; reaches users with the next `dev` → `main` release |
+| Live store hours (migration 0017, API, My Shop Dashboard page, homepage, booth Open/Closed) | Merged to `main` (#139, release #142); migration 0017 applied 2026-12-13 |
+| Storefront motion (GSAP word reveals, Motion cards, Lenis smooth scroll on desktop) | Merged to `dev` (#143) |
+| Follow a maker + Bazaar Day reminders (migration 0018, API, shop Follow button, Remind me, Add to calendar, `/account/following`) | PR to `dev`; migration 0018 not applied yet. Reminder emails need `RESEND_API_KEY` on Railway (without it the API only logs `[mail:dev]`) |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -70,12 +72,12 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 6. Next steps
 
-1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders, onboarding, and so on. Each one goes on a `feature/...` branch with its PR targeting `dev`.
+1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders (done, pending 0018), then onboarding, and so on. Web push ("live now") is deferred: it needs VAPID keys. Each one goes on a `feature/...` branch with its PR targeting `dev`.
 2. Move the web to the new Netlify account, following `docs/NETLIFY_ACCOUNT_SWITCH.md`:
    1. ~~Apply 0017, merge #139 into `dev`.~~ Done 2026-12-13.
    2. ~~Rewrite the 3 `voxbazaar.netlify.app` photo URLs.~~ Done 2026-12-13.
    3. ~~Update the Railway variables.~~ Done 2026-12-13.
-   4. Open one PR from `dev` to `main` and merge it only with the owner's explicit instruction.
+   4. ~~Open one PR from `dev` to `main`.~~ Done 2026-12-13 (#142). Later releases: same rule, merge only with the owner's explicit instruction.
    5. Create the new Netlify site with its variables set and branch deploys and deploy previews off, move the domain, and let the first build run once.
 
 ## 7. How to start a new session
