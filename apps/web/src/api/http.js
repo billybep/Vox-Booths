@@ -50,6 +50,10 @@ export const httpApi = {
   },
   // Bazaar Days (apps/api/src/routes/bazaar-days.ts; tests/contract/bazaar-days.additive.json). Only
   // src/lib/bazaarDays.ts calls these. No field here is a money field.
+  // Live store hours (apps/api/src/routes/catalog.ts). Public list of shops with hours today, open ones first.
+  storeHours: {
+    today: () => http.get('/api/store-hours/today'),
+  },
   bazaarDays: {
     month: (month) => http.get('/api/bazaar-days', { query: { month } }),
     next: () => http.get('/api/bazaar-days/next'),
@@ -71,6 +75,8 @@ export const httpApi = {
     updateOrder: (id, body) => http.patch('/api/seller/orders/' + id, body),
     shipping: () => http.get('/api/seller/shipping'),
     updateShipping: (body) => http.put('/api/seller/shipping', body),
+    storeHours: () => http.get('/api/seller/store-hours'),
+    updateStoreHours: (body) => http.put('/api/seller/store-hours', body),
     payouts: () => http.get('/api/seller/payouts'),
     startPayoutOnboarding: () => http.post('/api/seller/payouts/onboarding'),
     verification: () => http.get('/api/seller/verification'),

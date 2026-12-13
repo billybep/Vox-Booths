@@ -16,7 +16,8 @@ const source = (p) => readFileSync(join(SRC, p), 'utf8')
 const staffMfa = JSON.parse(readFileSync(new URL('./staff-mfa.additive.json', import.meta.url), 'utf8'))
 const siteImages = JSON.parse(readFileSync(new URL('./site-images.additive.json', import.meta.url), 'utf8'))
 const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json', import.meta.url), 'utf8'))
-const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
+const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
+const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
 /** Every API call the web client makes: http.<verb>('path' + id) or `template/${id}`, plus the client's own refresh. */

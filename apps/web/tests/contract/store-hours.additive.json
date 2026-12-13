@@ -1,0 +1,8 @@
+{
+  "description": "Live store hours (apps/api/src/routes/seller.ts and catalog.ts, schema 0017). GET /api/store-hours/today is public; the seller routes need the shop owner.",
+  "routes": [
+    "GET /api/store-hours/today",
+    "GET /api/seller/store-hours",
+    "PUT /api/seller/store-hours"
+  ]
+}

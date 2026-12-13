@@ -1,6 +1,8 @@
 import { US_STATES } from '@voxbazaar/shared'
 import { Router, notFound, invalid } from '../lib/http'
 import { sql, getSettings } from '../lib/db'
+import { readStoreHours, storeHoursStatus, todayOrder } from '../lib/store-hours'
+import { shopSummary } from '../lib/catalog'
 import { LISTING_SELECT, SHOP_COLUMNS, SHOP_PRODUCT_COUNT, toListing, publicShop, toProduct, totalStock, isFreeShipping, fromPrice } from '../lib/catalog'
 import { ok } from '../lib/http'
 import { getSiteImages } from './site-images'
@@ -73,6 +75,19 @@ export function catalogRoutes(r: Router) {
       ${search ? sql`and (s.name ilike ${'%' + search + '%'} or s.category ilike ${'%' + search + '%'})` : sql``}
       order by s.featured desc, s.created_at`
     return rows.map(publicShop)
+  })
+
+  // Store hours today (migration 0017): approved shops whose makers have hours today, open booths first. The schedule is
+  // read in code, so this route keeps answering (with an empty list) on a database that does not have the column yet.
+  r.get('/api/store-hours/today', async () => {
+    const now = new Date()
+    const rows = await sql`select ${SHOP_COLUMNS()} from shops s left join verifications v on v.shop_id = s.id where s.status = 'approved'`
+    return rows.map((s: any) => ({ s, hours: readStoreHours(s.store_hours) }))
+      .map(({ s, hours }) => ({ s, hours, status: storeHoursStatus(hours, now) }))
+      .filter(({ status }) => status.hoursToday)
+      .sort((a, b) => todayOrder(a.hours, now) - todayOrder(b.hours, now))
+      .slice(0, 12)
+      .map(({ s, status }) => ({ shop: shopSummary(s), ...status }))
   })
 
   r.get('/api/shops/:slug', async (ctx) => {

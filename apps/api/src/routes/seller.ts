@@ -30,6 +30,7 @@ const SUBMIT_VERIFICATION_ERRORS: ContractErrors = {
 }
 import { refundVendorOrderService } from '../lib/refunds'
 import { isAllowedMediaUrl } from '../lib/media-check'
+import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/store-hours'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -285,6 +286,22 @@ export function sellerRoutes(r: Router) {
     await sql`update shops set shipping = ${shipping} where id = ${shop.id}`
     await audit(user.email, 'Shipping settings updated')
     return shipping
+  })
+
+  // Live store hours (migration 0017): the seller's own weekly schedule. Only the caller's own shop is read or written.
+  r.get('/api/seller/store-hours', async (ctx) => {
+    const { shop } = await requireSeller(ctx)
+    const storeHours = readStoreHours(shop.store_hours)
+    return { ...storeHours, ...storeHoursStatus(storeHours) }
+  })
+  r.put('/api/seller/store-hours', async (ctx) => {
+    const { shop, user } = await requireSeller(ctx, 'shop')
+    const result = validateStoreHours(ctx.body)
+    if ('details' in result) invalid(result.details)
+    const storeHours = (result as { value: ReturnType<typeof readStoreHours> }).value
+    await sql`update shops set store_hours = ${storeHours} where id = ${shop.id}`
+    await audit(user.email, 'Store hours updated')
+    return { ...storeHours, ...storeHoursStatus(storeHours) }
   })
 
   r.get('/api/seller/payouts', async (ctx) => {

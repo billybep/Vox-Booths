@@ -1,9 +1,10 @@
 /**
- * Homepage Bazaar Day data. Bazaar Days come from the API; live status, store hours and the hero maker are still
+ * Homepage Bazaar Day data. Bazaar Days and store hours come from the API; the hero maker is still
  * TEMPORARY mock data (no API yet). The shape (HomepageBazaarData) stays when those get an API.
  * Shops are referenced by slug and joined with real /api/shops data on the page, so unknown slugs are skipped.
  * No prices here: prices only ever come from the backend.
  */
+import { api } from '../../api'
 import { dayWhen, getBazaarDays, getNextBazaarDay, monthKey, type BazaarDay } from '../bazaarDays'
 
 export interface BazaarEvent {
@@ -70,30 +71,29 @@ export function toHomepageEvent(day: BazaarDay): BazaarEvent {
   }
 }
 
-// Bazaar Days come from the API (GET /api/bazaar-days/next and ?month=). Live status, store hours and the hero photo
-// have no API yet and stay mocked below.
+/** One row of GET /api/store-hours/today (migration 0017). */
+export interface StoreHoursToday { shop: { slug: string }; openNow: boolean; hoursToday: string | null; opensNext: string | null }
+
+export function toStoreHours(h: StoreHoursToday): StoreHours {
+  return { shopSlug: h.shop.slug, hoursLabel: h.hoursToday ?? '', opensLabel: h.opensNext ?? '', liveNow: h.openNow }
+}
+
+// Bazaar Days (GET /api/bazaar-days/next and ?month=) and store hours (GET /api/store-hours/today) come from the API.
+// Only the hero photo is still mocked below.
 export async function getHomepageBazaarData(now: Date = new Date()): Promise<HomepageBazaarData> {
-  const [next, month] = await Promise.all([
+  const [next, month, hours] = await Promise.all([
     getNextBazaarDay().catch((e: any) => { if (e?.status === 404) return null; throw e }),
     getBazaarDays(monthKey(now)),
+    // Store hours are optional on the homepage: a failure hides the two sections instead of breaking the page.
+    (api.storeHours.today() as Promise<StoreHoursToday[]>).catch(() => [] as StoreHoursToday[]),
   ])
   const monthEvents = [...month].filter((d) => d.status === 'published')
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).map(toHomepageEvent)
   return {
     nextEvent: next ? toHomepageEvent(next) : null,
     heroMaker: { shopSlug: 'blue-ridge-clayworks', photo: '/images/hero/winter-makers-bazaar.webp', alt: 'A lantern-lit indoor winter makers market: booths of spices, textiles, ceramics and prints under a glass roof, with shoppers browsing' },
-    liveBooths: [
-      { shopSlug: 'blue-ridge-clayworks', activity: 'Throwing mugs' },
-      { shopSlug: 'indigo-and-oak', activity: 'Dyeing linen' },
-      { shopSlug: 'loom-and-thread', activity: 'Weaving a throw' },
-    ],
+    liveBooths: hours.filter((h) => h.openNow).slice(0, 3).map((h) => ({ shopSlug: h.shop.slug, activity: 'Open now' })),
     monthEvents,
-    storeHoursToday: [
-      { shopSlug: 'blue-ridge-clayworks', hoursLabel: '9 am – 1 pm ET', opensLabel: '9 am ET', liveNow: true },
-      { shopSlug: 'indigo-and-oak', hoursLabel: '10 am – 3 pm ET', opensLabel: '10 am ET', liveNow: true },
-      { shopSlug: 'loom-and-thread', hoursLabel: '11 am – 4 pm ET', opensLabel: '11 am ET', liveNow: true },
-      { shopSlug: 'green-mountain-woodshop', hoursLabel: '2 – 6 pm ET', opensLabel: '2 pm ET', liveNow: false },
-      { shopSlug: 'shenandoah-basket-co', hoursLabel: '5 – 8 pm ET', opensLabel: '5 pm ET', liveNow: false },
-    ],
+    storeHoursToday: hours.map(toStoreHours),
   }
 }

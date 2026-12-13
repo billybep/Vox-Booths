@@ -91,6 +91,8 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
             {shop.verified && <li><VerifiedBadge /></li>}
             {shop.ratingCount > 0 && <li><a href="#reviews" className="no-underline"><Stars value={shop.ratingAvg} count={shop.ratingCount} size={13} /></a></li>}
             <li className="flex items-center gap-1"><MapPin size={14} aria-hidden="true" /> {shop.city}, {shop.stateName || STATES[shop.state] || shop.state}</li>
+            {shop.hoursToday != null && <li className={'flex items-center gap-1 ' + (shop.openNow ? 'font-semibold text-live-ink' : '')}>
+              <Clock3 size={14} aria-hidden="true" />{shop.openNow ? <>Open now · {shop.hoursToday}</> : <>Closed now · {shop.opensNext ? `opens ${shop.opensNext}` : `today ${shop.hoursToday}`}</>}</li>}
             {shop.category && <li>{categoryLabel(shop.category)}</li>}
             <li>{products.length} {products.length === 1 ? 'item' : 'items'}</li>
             {since && <li>On VoxBooths since {since}</li>}

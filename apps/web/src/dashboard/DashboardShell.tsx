@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BadgeCheck, CalendarDays, ClipboardCheck, CreditCard, DollarSign, ExternalLink, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
+import { BadgeCheck, CalendarDays, ClipboardCheck, Clock, CreditCard, DollarSign, ExternalLink, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
 import { can, STAFF_ROLE_LABEL } from '@voxbazaar/shared'
 import { useSession } from '../state/session'
 import { href, navigate } from '../lib/router'
@@ -24,6 +24,7 @@ const sellerNavigation: NavGroup[] = [
   ] },
   { title: 'Settings', items: [
     { label: 'Shipping', url: '/studio/shipping', icon: Truck },
+    { label: 'Store hours', url: '/studio/store-hours', icon: Clock },
     { label: 'Payouts', url: '/studio/payouts', icon: CreditCard },
     { label: 'Verification', url: '/studio/verification', icon: BadgeCheck },
     { label: 'Account', url: '/studio/settings', icon: UserRound },

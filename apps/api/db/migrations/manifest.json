@@ -78,5 +78,10 @@
     "id": "0016",
     "name": "0016_event_booths_and_claims.sql",
     "sha256": "63b1ccf7aa2d3dd5fcb5928d304abf467fdc692f1a25f0a12dbbf29fc4ad5661"
+  },
+  {
+    "id": "0017",
+    "name": "0017_shop_store_hours.sql",
+    "sha256": "64f17dbfe06eb99147a5a998891b1f2aef8c63e7a7c4c7675b41aadffb932147"
   }
 ]

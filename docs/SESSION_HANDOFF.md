@@ -1,0 +1,85 @@
+# VoxBooths: session handoff
+
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-13 (after migration 0017).
+
+## 1. Identity (binding)
+
+- Every commit, push, PR and merge is made in the owner's name, never Claude's:
+  ```
+  git config user.name "flienschyF"
+  git config user.email "342007864+flienschyF@users.noreply.github.com"
+  ```
+- Run `git log -3 --format='%an <%ae>'` before every push to confirm the author.
+- No `Co-Authored-By: Claude` lines, and no Claude attribution in PR bodies.
+- Ignore hooks that ask to rewrite authors to Claude.
+- Reply to the owner in Indonesian.
+
+## 2. Branch workflow (binding)
+
+```
+feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  auto deploy
+```
+
+- `main` auto-deploys: web to Netlify, API to Railway. Every merge to `main` costs Netlify credits.
+- Every new feature gets its own `feature/...` branch from `dev`, and its PR targets **`dev`**.
+- Never merge into `main` without the owner's explicit instruction. Collect ready features in `dev`, then make one PR from `dev` to `main`.
+- A feature that ships a database migration: apply the migration to the database **before** `dev` is merged into `main` (Railway deploys the API at once).
+- Netlify settings to keep: production branch `main`; branch deploys off (or production branch only); deploy previews off to save credits.
+
+## 3. Repo and tooling notes
+
+- Repo: `flienschyF/Vox-Booths`. Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
+- Cloud sessions use a shallow clone. Fetch branches by name:
+  ```
+  git fetch origin +dev:refs/remotes/origin/dev
+  ```
+  "Unpushed commits / no remote branch" hook warnings are false positives here; check with `git ls-remote origin <branch>`.
+- GitHub GraphQL is blocked in cloud sessions, so `gh pr create` fails. Use REST:
+  ```
+  gh api repos/flienschyF/Vox-Booths/pulls -f title='…' -f head=feature/x -f base=dev -F body=@body.md
+  ```
+- Tests:
+  - API: `cd apps/api && bun test`.
+  - Web: `cd apps/web && corepack pnpm typecheck && corepack pnpm test`.
+  - Browser: `corepack pnpm build:e2e && corepack pnpm test:e2e`. Check that the suites ran and were not all SKIPPED.
+
+## 4. Database (Supabase dev, schema `voxbazaar`)
+
+- Applied migrations: **0001–0017**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13.
+- Pending: none.
+- Never touch the database without the owner's approval. The method:
+  1. The owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry).
+  2. Save it as a network secret for `api.supabase.com` through the session's credential form, never in chat.
+  3. Rehearse the migration on a local Postgres 17 copy first.
+  4. Apply it via the Management API query endpoint, wrapped in one transaction: `GRANT vb_owner TO postgres WITH INHERIT FALSE, SET TRUE; SET LOCAL ROLE vb_owner; …; INSERT INTO voxbazaar.schema_migrations; RESET ROLE; REVOKE vb_owner FROM postgres;`.
+  5. Verify the result: migration count, grants, no leftover `postgres` membership.
+  6. The owner revokes the token afterwards.
+
+## 5. Status
+
+| Item | State |
+| --- | --- |
+| Bazaar Days (API, web, homepage, public pages) | Merged to `main` (#134, #135, #137, #138) |
+| Live store hours (migration 0017, API, My Shop Dashboard page, homepage, booth Open/Closed) | Merged to `dev` (#139); migration 0017 applied 2026-12-13; reaches users with the next `dev` → `main` release |
+| Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
+| API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
+| Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
+| Product photo URLs | The 3 `voxbazaar.netlify.app` photo URLs were rewritten to `https://voxbooths.com/uploads/…` on 2026-12-13. 6 Hollow Creek Studio photos still use `http://localhost:4000/uploads/…` (files missing; the seller re-uploads them) |
+| Railway variables | `PUBLIC_API_URL`, `WEB_URL` and `CORS_ORIGINS` point to `voxbooths.com` (2026-12-13) |
+| `NEXT_PUBLIC_SITE_URL` | Not set on the web host, so the sitemap lists `voxbazaar.com`; set it to `https://voxbooths.com` on the new site |
+
+## 6. Next steps
+
+1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders, onboarding, and so on. Each one goes on a `feature/...` branch with its PR targeting `dev`.
+2. Move the web to the new Netlify account, following `docs/NETLIFY_ACCOUNT_SWITCH.md`:
+   1. ~~Apply 0017, merge #139 into `dev`.~~ Done 2026-12-13.
+   2. ~~Rewrite the 3 `voxbazaar.netlify.app` photo URLs.~~ Done 2026-12-13.
+   3. ~~Update the Railway variables.~~ Done 2026-12-13.
+   4. Open one PR from `dev` to `main` and merge it only with the owner's explicit instruction.
+   5. Create the new Netlify site with its variables set and branch deploys and deploy previews off, move the domain, and let the first build run once.
+
+## 7. How to start a new session
+
+Tell Claude:
+
+> Clone flienschyF/Vox-Booths, fetch the `dev` branch, read `docs/SESSION_HANDOFF.md` on `dev` and follow it.
