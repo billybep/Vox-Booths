@@ -83,5 +83,10 @@
     "id": "0017",
     "name": "0017_shop_store_hours.sql",
     "sha256": "64f17dbfe06eb99147a5a998891b1f2aef8c63e7a7c4c7675b41aadffb932147"
+  },
+  {
+    "id": "0018",
+    "name": "0018_follows_and_reminders.sql",
+    "sha256": "d2355e1ed96d623f7b02623e0379d1bac087ea63922c0506185ce057bb953493"
   }
 ]

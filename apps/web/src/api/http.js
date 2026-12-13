@@ -62,6 +62,19 @@ export const httpApi = {
     withdraw: (id) => http.del(`/api/bazaar-days/${encodeURIComponent(id)}/booths/mine`),
     myBooths: () => http.get('/api/me/bazaar-booths'),
   },
+  // Follow a maker and Bazaar Day reminders (apps/api/src/routes/follows.ts; tests/contract/follows.additive.json).
+  follows: {
+    state: (shopSlug) => http.get(`/api/shops/${encodeURIComponent(shopSlug)}/follow`),
+    follow: (shopSlug) => http.put(`/api/shops/${encodeURIComponent(shopSlug)}/follow`, {}),
+    unfollow: (shopSlug) => http.del(`/api/shops/${encodeURIComponent(shopSlug)}/follow`),
+    mine: () => http.get('/api/me/following'),
+  },
+  reminders: {
+    state: (idOrSlug) => http.get(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`),
+    remind: (idOrSlug) => http.put(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`, {}),
+    cancel: (idOrSlug) => http.del(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`),
+    mine: () => http.get('/api/me/reminders'),
+  },
   seller: {
     apply: (body) => http.post('/api/seller/applications', body),
     dashboard: () => http.get('/api/seller/dashboard'),

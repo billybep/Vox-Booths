@@ -12,6 +12,7 @@ import { Stars, ReviewList, VerifiedBadge } from '../components/Reviews'
 import { formatCents, processingLabel } from '../lib/format'
 import { href, navigate, withQuery } from '../lib/router'
 import { WordReveal } from '../motion/WordReveal'
+import { FollowButton, useFollow } from '../features/follows'
 
 const STATES = US_STATES as Record<string, string>
 const safeLink = (v: unknown) => { try { const u = new URL(String(v || '')); return ['http:', 'https:'].includes(u.protocol) ? u.href : null } catch { return null } }
@@ -44,6 +45,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('newest')
   const contactRef = useRef<HTMLElement>(null)
+  const follow = useFollow(shop.slug, shop.name)
   const accent = readableAccent(shop.brandColor)
   const site = safeLink(shop.website), insta = safeLink(shop.instagram)
   const s = shop.shipping || {}
@@ -96,14 +98,17 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
               <Clock3 size={14} aria-hidden="true" />{shop.openNow ? <>Open now · {shop.hoursToday}</> : <>Closed now · {shop.opensNext ? `opens ${shop.opensNext}` : `today ${shop.hoursToday}`}</>}</li>}
             {shop.category && <li>{categoryLabel(shop.category)}</li>}
             <li>{products.length} {products.length === 1 ? 'item' : 'items'}</li>
+            {follow.followersLabel && <li>{follow.followersLabel}</li>}
             {since && <li>On VoxBooths since {since}</li>}
           </ul>
         </div>
         <div className="flex flex-wrap gap-2 md:col-span-2 lg:col-span-1 lg:justify-end lg:pb-1">
           <button type="button" onClick={contact} className="vbx-btn flex-1 border-[var(--booth-accent)] bg-[var(--booth-accent)] hover:border-[var(--booth-accent)] hover:bg-[var(--booth-accent)] hover:brightness-110 sm:flex-none"><MessageCircle size={17} aria-hidden="true" /> Message the maker</button>
+          <FollowButton follow={follow} className="flex-1 sm:flex-none" />
           {site && <a className="vbx-btn-outline min-h-12" href={site} target="_blank" rel="noopener noreferrer"><Globe2 size={16} aria-hidden="true" /> Website</a>}
           {insta && <a className="vbx-btn-outline min-h-12" href={insta} target="_blank" rel="noopener noreferrer"><Camera size={16} aria-hidden="true" /> Instagram</a>}
         </div>
+        <p role="status" className="m-0 text-[14px] text-ink-soft empty:hidden md:col-span-2 lg:col-span-3 lg:text-right">{follow.note}</p>
       </div>
 
       <nav aria-label="Booth sections" className="mt-6 border-b border-line md:mt-8">

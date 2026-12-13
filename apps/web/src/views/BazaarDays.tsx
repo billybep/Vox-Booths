@@ -9,6 +9,7 @@ import { href } from '../lib/router'
 import { LiveBadge } from '../home/LiveBadge'
 import { StatusPill } from '../seller/ui'
 import { WordReveal } from '../motion/WordReveal'
+import { RemindMeButton, calendarHref } from '../features/follows'
 import {
   addMonths, boothsLabel, claimDeadline, dayWhen, getBazaarDay, getBazaarDays, monthKey, monthTitle, phaseAt, type BazaarDay,
 } from '../lib/bazaarDays'
@@ -79,6 +80,7 @@ export function BazaarDayPage({ slug, initial }: { slug: string; initial?: DayWi
 }
 
 function DayDetail({ day }: { day: DayWithBooths }) {
+  const [note, setNote] = useState('')
   const cancelled = day.status === 'cancelled'
   const phase = phaseAt(day)
   const deadline = claimDeadline(day)
@@ -93,6 +95,13 @@ function DayDetail({ day }: { day: DayWithBooths }) {
         ? <p className="m-0 mt-3 rounded-xl bg-warn-wash p-3.5 text-[14px] text-warn">This Bazaar Day was cancelled. The makers’ shops are still open: you can shop them any time.</p>
         : <p className="m-0 mt-2 flex items-center gap-2 text-[15px] text-muted"><Tent size={18} aria-hidden="true" className="shrink-0" />{boothsLabel(day)}</p>}
       {!cancelled && phase === 'upcoming' && deadline && <p className="m-0 mt-2 flex items-center gap-2 text-[14px] text-muted"><Clock size={16} aria-hidden="true" className="shrink-0" />Makers can claim a booth until {deadline}. <a className="font-semibold text-vb-blue" href={href('/sell')}>Open Your Shop</a></p>}
+      {!cancelled && phase === 'upcoming' && <>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <RemindMeButton day={day} onNote={setNote} className="vbx-btn min-h-12 flex-1 sm:flex-none" />
+          <a className="vbx-btn-outline min-h-12 flex-1 sm:flex-none" href={calendarHref(day.slug)}><CalendarDays size={17} aria-hidden="true" /> Add to calendar</a>
+        </div>
+        <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-muted">{note}</p>
+      </>}
     </header>
     <section aria-labelledby="booths-title">
       <h2 id="booths-title" className="m-0 mb-4 font-display text-[24px] font-normal text-ink"><WordReveal text="Meet the Makers at this Bazaar Day" /></h2>
