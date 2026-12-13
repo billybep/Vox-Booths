@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-11.
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-13.
 
 ## 1. Identity (binding)
 
@@ -61,15 +61,21 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | --- | --- |
 | Bazaar Days (API, web, homepage, public pages) | Merged to `main` (#134, #135, #137, #138) |
 | Live store hours (migration 0017, API, My Shop Dashboard page, homepage, booth Open/Closed) | PR #139, draft, targets `dev`, **not merged** |
-| Netlify | Out of credits; production deploys paused until the next billing cycle (about mid-January 2027) |
+| Netlify account switch checklist | PR #140, targets `dev` (`docs/NETLIFY_ACCOUNT_SWITCH.md`) |
+| API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
+| Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
+| Product photo URLs | 3 photos use `https://voxbazaar.netlify.app/uploads/…` (files exist; rewrite to `https://voxbooths.com/uploads/…` with the owner's approval before the old site is removed). 6 photos use `http://localhost:4000/uploads/…` (files missing; the seller re-uploads them) |
+| `NEXT_PUBLIC_SITE_URL` | Not set on the web host, so the sitemap lists `voxbazaar.com`; set it to `https://voxbooths.com` on the new site |
 
 ## 6. Next steps
 
 1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders, onboarding, and so on. Each one goes on a `feature/...` branch with its PR targeting `dev`.
-2. When Netlify is active again:
-   1. Apply 0017 to Supabase dev (section 4).
-   2. Merge #139 into `dev`.
-   3. Open one PR from `dev` to `main` and merge it with the owner's approval.
+2. Move the web to the new Netlify account, following `docs/NETLIFY_ACCOUNT_SWITCH.md`:
+   1. Apply 0017 to Supabase dev (section 4), then merge #139 into `dev`.
+   2. With the owner's approval, rewrite the 3 `voxbazaar.netlify.app` photo URLs (same token, SQL shown to the owner first).
+   3. Update the Railway variables `PUBLIC_API_URL`, `WEB_URL` and `CORS_ORIGINS` to `voxbooths.com`.
+   4. Open one PR from `dev` to `main` and merge it only with the owner's explicit instruction.
+   5. Create the new Netlify site with its variables set and branch deploys and deploy previews off, move the domain, and let the first build run once.
 
 ## 7. How to start a new session
 
