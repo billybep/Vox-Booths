@@ -5,12 +5,13 @@ import { loadGsap, prefersReducedMotion } from './gsap'
 
 /**
  * Lenis smooth scrolling for the storefront, driven by GSAP's ticker so ScrollTrigger animations stay in step.
- * Off with reduced motion. Nested scroll areas (menus, dialogs, filter sheets) keep native scrolling, and Lenis
+ * Off with reduced motion, and on touch-first devices (phones, tablets): Lenis leaves touch scrolling native there
+ * anyway, and its touch listeners would only sit in the way of swipe gestures such as the hero photo carousel. Nested scroll areas (menus, dialogs, filter sheets) keep native scrolling, and Lenis
  * stops while a dialog or the mobile menu locks the page (they set body overflow: hidden).
  */
 export function SmoothScroll() {
   useEffect(() => {
-    if (prefersReducedMotion()) return
+    if (prefersReducedMotion() || window.matchMedia('(hover: none) and (pointer: coarse)').matches) return
     const { gsap, ScrollTrigger } = loadGsap()
     const lenis = new Lenis({ duration: 1.1, allowNestedScroll: true, stopInertiaOnNavigate: true, autoRaf: false })
     lenis.on('scroll', ScrollTrigger.update)
