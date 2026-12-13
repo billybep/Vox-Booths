@@ -1,4 +1,5 @@
 'use client'
+import { SmoothScroll } from '../motion/SmoothScroll'
 import type { ReactNode } from 'react'
 import { Header, Footer, BottomNav, SiteLogoContext, type SiteLogo } from './Layout'
 import { useRoute } from '../lib/router'
@@ -9,6 +10,7 @@ export function StoreChrome({ children, logo = null }: { children: ReactNode; lo
   const { pathname, params } = useRoute()
   const productPage = pathname.startsWith('/product/')
   return <SiteLogoContext.Provider value={logo}>
+    <SmoothScroll />
     <a className="vb-skip-link" href="#main">Skip to main content</a>
     <Header pathname={pathname} params={params} />
     {/* Product pages show a sticky buy bar on phones and tablets instead of the tab bar. */}
