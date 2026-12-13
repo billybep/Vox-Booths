@@ -7,6 +7,7 @@ import { href } from '../lib/router'
 import type { HomeProduct } from './types'
 import { LiveBadge } from './LiveBadge'
 import { focusRing } from './ui'
+import { RevealCard } from '../motion/RevealCard'
 
 /**
  * Homepage product card. The price is the backend's integer cents, formatted for display only.
@@ -20,7 +21,7 @@ export function ProductCard({ product: p, live = false, eager = false }: { produ
   const price = p.fromPriceCents ?? p.salePriceCents ?? p.priceCents
   const rated = (p.ratingCount ?? 0) > 0 && p.ratingAvg != null
   const rating = rated ? <><span aria-hidden="true">★ </span><span className="vb-sr-only">Rated </span>{p.ratingAvg!.toFixed(1)}<span className="vb-sr-only"> out of 5</span></> : null
-  return <article className="group relative flex h-full flex-col">
+  return <RevealCard><article className="group relative flex h-full flex-col">
     <div className="relative aspect-square overflow-hidden rounded-[10px] bg-[light-dark(#EFE6D9,#201D19)] md:rounded-xl">
       <Media src={p.images?.[0]} alt={p.title} eager={eager} className="size-full transition-transform duration-(--vb-duration-slow) ease-vb group-hover:scale-[1.03] motion-reduce:transition-none" />
       {live && <LiveBadge className="absolute left-2 top-2 md:left-2.5 md:top-2.5" />}
@@ -43,5 +44,5 @@ export function ProductCard({ product: p, live = false, eager = false }: { produ
         <p className="m-0 text-[13px] text-ink-2">{madeToOrder ? 'Made to order' : 'Ready to ship'}</p>
       </div>
     </div>
-  </article>
+  </article></RevealCard>
 }

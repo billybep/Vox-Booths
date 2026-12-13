@@ -9,6 +9,7 @@ import { ProductCard, ProductGrid } from '../components/Cards'
 import { EmptyState, ErrorState, Skeleton, FieldError } from '../components/ui'
 import { href, navigate, withQuery } from '../lib/router'
 import { centsToInput, parseDollars, priceLabel, readCents } from '../lib/priceFilter'
+import { WordReveal } from '../motion/WordReveal'
 
 const STATES = US_STATES as Record<string, string>
 const PAGE_SIZE = 24
@@ -150,7 +151,7 @@ export function Products({ params }: { params: URLSearchParams }) {
 
   return <div className="vb-shell pb-16 pt-6 md:pt-8">
     <p className="m-0 mb-2 text-[11px] font-bold uppercase tracking-[.14em] text-vb-blue-text">Discover &amp; Shop</p>
-    <h1 className="m-0 font-display text-[30px] font-semibold leading-tight tracking-[-.02em] [text-wrap:balance] md:text-[40px]">{title}</h1>
+    <h1 className="m-0 font-display text-[30px] font-semibold leading-tight tracking-[-.02em] [text-wrap:balance] md:text-[40px]"><WordReveal text={String(title)} /></h1>
     <p className="m-0 mt-2 max-w-[42rem] text-[15px] leading-relaxed text-muted">Handmade, personalized and vintage goods from independent makers across the United States.</p>
 
     <div className="mt-6 lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-10">

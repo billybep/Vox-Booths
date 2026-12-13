@@ -21,6 +21,7 @@ import { NewMakersRow } from '../home/NewMakersRow'
 import { SellBand } from '../home/SellBand'
 import { NewsletterBand } from '../home/NewsletterBand'
 import { EmptyNote, HomeHeading, HomeSection, ScrollRow } from '../home/ui'
+import { WordReveal } from '../motion/WordReveal'
 
 // Section order follows docs/DESIGN_BRIEF.md (Voxlumedia plan). Catalog data comes from the existing
 // /api endpoints; Bazaar Days come from the API via getHomepageBazaarData(); live status and store hours are still mocked there.
@@ -81,7 +82,7 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
     <section id="bazaar-days" aria-label="This month's Bazaar Days" className="scroll-mt-32 mx-auto max-w-[1240px] px-4 pb-2 pt-[26px] md:px-6 md:py-12">
       <div className="flex flex-col gap-[22px] md:flex-row md:flex-wrap md:gap-10">
         <div className="min-w-0 md:flex-[2_1_560px]">
-          <h2 className="m-0 mb-3 font-display text-[26px] font-normal leading-tight text-navy md:mb-[18px] md:text-[34px]">This month's Bazaar Days</h2>
+          <h2 className="m-0 mb-3 font-display text-[26px] font-normal leading-tight text-navy md:mb-[18px] md:text-[34px]"><WordReveal text="This month's Bazaar Days" /></h2>
           {b ? <BazaarDaysMonth events={b.monthEvents} nextId={b.nextEvent?.id} /> : <Skeletons count={2} />}
         </div>
         {b && <div className="min-w-0 md:flex-[1_1_320px]"><StoreHoursToday hours={b.storeHoursToday} shops={shops} /></div>}

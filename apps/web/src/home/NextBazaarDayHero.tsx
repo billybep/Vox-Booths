@@ -7,6 +7,7 @@ import type { BazaarEvent, HeroMaker } from '../lib/mocks/bazaarDay'
 import type { HomeShop } from './types'
 import { Countdown } from './Countdown'
 import { eyebrow, focusRing, pillOutline, pillPrimary } from './ui'
+import { WordReveal } from '../motion/WordReveal'
 
 const tz = 'America/New_York'
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })
@@ -75,7 +76,7 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
       <div className="min-w-0 px-4 pb-[26px] pt-2 min-[40rem]:w-[58%] min-[40rem]:px-0 min-[40rem]:pb-24 min-[40rem]:pt-16 lg:w-[50%] lg:pb-[104px]">
         {event ? <>
           <p className={eyebrow}><span className="min-[40rem]:hidden">Next Bazaar Day · {shortDate(event.startsAt)}</span><span className="hidden min-[40rem]:inline">Next Bazaar Day · {longDate(event.startsAt)}</span></p>
-          <h1 id="hero-title" className="m-0 mb-2.5 mt-2.5 font-display text-[36px] font-normal leading-[1.08] text-navy [text-wrap:balance] min-[40rem]:mb-4 min-[40rem]:mt-3.5 min-[40rem]:text-[48px] min-[40rem]:leading-[1.04] lg:text-[60px]">{event.name}</h1>
+          <h1 id="hero-title" className="m-0 mb-2.5 mt-2.5 font-display text-[36px] font-normal leading-[1.08] text-navy [text-wrap:balance] min-[40rem]:mb-4 min-[40rem]:mt-3.5 min-[40rem]:text-[48px] min-[40rem]:leading-[1.04] lg:text-[60px]"><WordReveal text={event.name} /></h1>
           {event.blurb && <p className="m-0 mb-4 max-w-[480px] text-[15px] leading-[1.55] text-ink-warm min-[40rem]:mb-6 min-[40rem]:text-[17px] min-[40rem]:leading-relaxed">{event.blurb}</p>}
           <div className="mb-4 min-[40rem]:mb-[26px] min-[40rem]:flex min-[40rem]:flex-wrap min-[40rem]:items-center min-[40rem]:gap-2.5">
             <Countdown startsAt={event.startsAt} endsAt={event.endsAt} booths={event.boothCount} />
@@ -90,7 +91,7 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
           </div>
           <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-ink-2">{note}</p>
         </> : <>
-          <h1 id="hero-title" className="m-0 font-display text-[36px] font-normal leading-[1.06] text-navy min-[40rem]:text-[48px] lg:text-[60px]">Every booth is open 24/7</h1>
+          <h1 id="hero-title" className="m-0 font-display text-[36px] font-normal leading-[1.06] text-navy min-[40rem]:text-[48px] lg:text-[60px]"><WordReveal text="Every booth is open 24/7" /></h1>
           <p className="m-0 mt-4 max-w-[480px] text-[16px] leading-relaxed text-ink-warm">The next Bazaar Day will be announced soon. Until then, shop independent makers any time.</p>
           <div className="mt-6"><a className={pillPrimary} href={href('/products')}>Shop All</a></div>
         </>}

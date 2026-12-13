@@ -6,6 +6,7 @@ import { useSaved } from '../state/saved'
 import { formatCents } from '../lib/format'
 import { href } from '../lib/router'
 import { Stars, VerifiedBadge } from './Reviews'
+import { RevealCard } from '../motion/RevealCard'
 
 const stockOf = (p: any) => (p.variants?.options?.some((o: any) => o.stock != null) ? p.variants.options.reduce((a: number, o: any) => a + (o.stock ?? 0), 0) : p.stock)
 
@@ -65,7 +66,7 @@ export function ProductCard({ product: p, showShop = true, eager = false }: { pr
   const saved = useSaved()
   const isSaved = saved.has(p.slug)
   const badge = badgeFor(p)
-  return <article className="group relative flex h-full flex-col rounded-xl has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-4 has-[a:focus-visible]:outline-vb-blue">
+  return <RevealCard><article className="group relative flex h-full flex-col rounded-xl has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-4 has-[a:focus-visible]:outline-vb-blue">
     <div className="relative aspect-square overflow-hidden rounded-xl bg-photo">
       <Media src={p.images?.[0]} alt="" eager={eager} className="size-full transition-transform duration-(--vb-duration-slow) ease-vb group-hover:scale-[1.03] motion-reduce:transition-none" />
       {badge && <span className={'absolute left-2 top-2 rounded-full px-2.5 py-1 text-[11px] font-bold leading-none shadow-sm ' + (badge.tone === 'warn' ? 'bg-warn-wash text-warn' : 'bg-surface/95 text-chip-deep')}>{badge.label}</span>}
@@ -87,7 +88,7 @@ export function ProductCard({ product: p, showShop = true, eager = false }: { pr
       {showShop && p.shop && <p className="m-0 truncate text-xs text-muted">{p.shop.name} · {p.shop.city}, {p.shop.state}</p>}
       {p.freeShipping && <p className="m-0 text-xs font-semibold text-success">Free shipping</p>}
     </div>
-  </article>
+  </article></RevealCard>
 }
 
 /**
@@ -107,7 +108,7 @@ export function CategoryTileImage({ name, image }: { name: string; image?: strin
 }
 
 export function ShopCard({ shop, eager = false }: { shop: any; eager?: boolean }) {
-  return <article className="vb-booth-card">
+  return <RevealCard><article className="vb-booth-card">
     <a href={href('/shop/' + shop.slug)} aria-label={`Visit ${shop.name}`}><Media src={shop.cover} alt={`${shop.name} storefront`} eager={eager} className="vb-booth-image" /></a>
     <div className="vb-booth-content">
       <span className="vb-category-label">{shop.city}, {shop.stateName || shop.state}{shop.founding ? ' · Founding Maker' : ''}</span>
@@ -117,5 +118,5 @@ export function ShopCard({ shop, eager = false }: { shop: any; eager?: boolean }
       <span className="vb-shop-tag">{shopMetaLine(shop)}</span>
       <a className="vb-card-action" href={href('/shop/' + shop.slug)}><span>Visit booth</span><ArrowUpRight size={17} /></a>
     </div>
-  </article>
+  </article></RevealCard>
 }
