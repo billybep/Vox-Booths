@@ -1,5 +1,6 @@
 // Demo data for the development database, created only through the running local API: no SQL, no seed.ts, no env file.
 // Pure except for the injected fetch, so the loopback guard and the idempotency can be tested with a mocked fetch.
+import { MIN_LISTING_PHOTOS } from '@voxbazaar/shared'
 import { deflateSync } from 'node:zlib'
 import { SetupCheckError } from './supabase-env'
 
@@ -153,9 +154,12 @@ export async function populateDemoData(o: DemoOptions): Promise<DemoCounts> {
       if (haveTitles.has(product.title.toLowerCase())) { counts.productsSkipped++; continue }
       let images: string[] = []
       if (o.makeFormData) {
-        const form = o.makeFormData(placeholderPng(SWATCHES[i % SWATCHES.length]), 'demo-' + (i + 1) + '.png')
-        const uploaded = await client.call('media-upload', 'POST', '/api/media', { session: seller, form })
-        images = [uploaded.url]
+        // Three photos: publishing a listing needs MIN_LISTING_PHOTOS (lib/listing-rules.ts).
+        for (let k = 0; k < MIN_LISTING_PHOTOS; k++) {
+          const form = o.makeFormData(placeholderPng(SWATCHES[(i + k) % SWATCHES.length]), `demo-${i + 1}-${k + 1}.png`)
+          const uploaded = await client.call('media-upload', 'POST', '/api/media', { session: seller, form })
+          images.push(uploaded.url)
+        }
       }
       await client.call('product-create', 'POST', '/api/seller/products', { session: seller, body: { ...product, images, status: 'published' } })
       counts.productsCreated++

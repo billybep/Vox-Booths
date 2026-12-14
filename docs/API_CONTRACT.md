@@ -416,3 +416,7 @@ Clients must tolerate an older API without these fields (the web falls back to i
 
 Additive field on `GET /api/shops/:slug` (no new route, no migration): `bazaarDays`, the published Bazaar Days that have not ended where the shop holds a claimed booth, soonest first, at most 4 (`apps/api/src/lib/shop-bazaar-days.ts`). Each item has the Bazaar Day summary shape `{ id, slug, name, startsAt, endsAt, timeZone, phase, status }`. It is read under the public row level security of 0015-0016 and is `[]` when those migrations are absent. The web shows a "Find us at Bazaar Days" section with Remind me and hides it when the list is empty.
 
+## Listing photo rule (WP4)
+
+`POST /api/seller/products` and `PUT /api/seller/products/:id` with `status: "published"` need at least 3 photos (`MIN_LISTING_PHOTOS` in `packages/shared`, rule in `apps/api/src/lib/listing-rules.ts`). With fewer, the API answers 422 with `details: [{ field: "images", message: "Add at least 3 photos to publish (you have N). You can save it as a draft for now." }]`. Drafts still need only one photo. A listing that was already published with fewer photos before this rule stays published and may be edited, but may not drop below `min(3, the photos it had)`. No migration; no existing listing is changed.
+

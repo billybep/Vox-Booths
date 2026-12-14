@@ -41,6 +41,25 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.ok(await successShown(page, 'Product saved') > 0)
   })
 
+  test('publishing needs 3 photos: the API error shows, and the listing can be saved as a draft', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const { page } = await open('/studio/products/new')
+    await hydrated(page, 'form button[type=submit]')
+    await page.getByLabel('Title (required)').fill('Photo rule listing')
+    await page.getByLabel('Category (required)').selectOption({ index: 1 })
+    await page.getByLabel('Price (required)').fill('25')
+    await page.locator('input[type=file][accept^="image"]').setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
+    assert.ok(await until(async () => (await text(page.locator('[data-photo-count]'))) === '1 of 3 needed to publish'), 'upload counted')
+    await saveEditor(page)
+    assert.match(await text(page.locator('form')), /Add at least 3 photos to publish \(you have 1\)\. You can save it as a draft for now\./)
+    assert.equal(await successShown(page, 'Product saved'), 0)
+    await page.locator('input[name=product-status][value=draft]').check()
+    assert.equal(await text(page.locator('[data-photo-count]')), '1 of 8 photos')
+    await saveEditor(page)
+    await until(() => /^\/studio\/products\/prd_new_/.test(new URL(page.url()).pathname))
+    assert.equal(lastBody('POST', '/api/seller/products').status, 'draft')
+  })
+
   test('editing sends the loaded version, and variant stock goes with it', async () => {
     const { page } = await open('/studio/products/prd_001')
     const loaded = api.product('prd_001').updatedAt

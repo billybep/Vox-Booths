@@ -302,6 +302,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
 
     // ---- Follows and Bazaar Day reminders (apps/api/src/routes/follows.ts); before Bazaar Days, which owns /api/bazaar-days/* ----
+    // Media upload (multipart, so before the handlers below that read the body as JSON; the file itself is not kept).
+    if (req.method === 'POST' && url.pathname === '/api/media') return send(ok({ url: `/uploads/fx-upload-${++seq}.jpg` }))
     const fl = handleFollows(req.method, url, user, (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null); if (fl) return send(fl)
 
     // ---- Bazaar Days (apps/api/src/routes/bazaar-days.ts) ----
@@ -447,6 +449,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
         const details = [!String(body.title || '').trim() && { field: 'title', message: 'Title is required (max 140 characters)' }, !body.category && { field: 'category', message: 'Choose a category' },
           !(Number.isInteger(body.priceCents) && body.priceCents >= 100) && { field: 'priceCents', message: 'Price must be between $1.00 and $100,000' }].filter(Boolean)
         // Like the API at 95cfbf4: updates must carry the version they were based on (ISO 8601 with milliseconds).
+        // Like apps/api/src/lib/listing-rules.ts: publishing needs 3 photos; a listing already published with fewer keeps them.
+        const photoCount = Array.isArray(body.images) ? body.images.length : 0, had = prev?.status === 'published' ? (prev.images || []).length : 0
+        if (body.status === 'published' && photoCount > 0 && photoCount < (had ? Math.min(3, had) : 3))
+          details.push({ field: 'images', message: `Add at least 3 photos to publish (you have ${photoCount}). You can save it as a draft for now.` })
         if (pm[2] && !(typeof body.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.updatedAt))) details.push({ field: 'updatedAt', message: 'Reload the listing, then save again. Updates must include the listing’s updatedAt.' })
         if (details.length) return send(invalid(details))
         if (pm[2] && body.updatedAt !== versionOf(prev)) return send(err(409, 'PRODUCT_CHANGED', 'This listing changed since you opened it, for example an item sold. Reload it to see the current stock, then save again.'))
