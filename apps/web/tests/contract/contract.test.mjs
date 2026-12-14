@@ -19,6 +19,7 @@ const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json'
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
 const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
 const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
+const boothBazaarDays = JSON.parse(readFileSync(new URL('./booth-bazaar-days.additive.json', import.meta.url), 'utf8'))
 const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
@@ -108,6 +109,14 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
     for (const o of (await call('GET', '/api/seller/orders')).json.data) expectShape('sellerOrder', o)
     expectShape('payouts', (await call('GET', '/api/seller/payouts')).json.data)
     expectShape('dashboard', (await call('GET', '/api/seller/dashboard')).json.data)
+  })
+  test('booth page: the Bazaar Days where the maker has a booth (additive field)', async () => {
+    api.reset('busy'); api.setRole(null)
+    const has = (kind, obj) => assert.deepEqual(boothBazaarDays.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    const page = (await call('GET', '/api/shops/green-mountain-woodshop')).json.data
+    has('shopPage', page); assert.ok(page.bazaarDays.length > 0)
+    for (const d of page.bazaarDays) has('bazaarDaySummary', d)
+    assert.deepEqual((await call('GET', '/api/shops/blue-ridge-clayworks')).json.data.bazaarDays, [])
   })
   test('seller dashboard: launch checklist, today and audience (additive fields)', async () => {
     const has = (kind, obj) => assert.deepEqual(sellerOnboarding.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)

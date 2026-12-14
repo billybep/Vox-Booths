@@ -412,3 +412,7 @@ Additive fields on `GET /api/seller/dashboard` (no new route, no migration). All
 
 Clients must tolerate an older API without these fields (the web falls back to its original four steps and hides the Today and audience panels).
 
+## Your Booth: Bazaar Days
+
+Additive field on `GET /api/shops/:slug` (no new route, no migration): `bazaarDays`, the published Bazaar Days that have not ended where the shop holds a claimed booth, soonest first, at most 4 (`apps/api/src/lib/shop-bazaar-days.ts`). Each item has the Bazaar Day summary shape `{ id, slug, name, startsAt, endsAt, timeZone, phase, status }`. It is read under the public row level security of 0015-0016 and is `[]` when those migrations are absent. The web shows a "Find us at Bazaar Days" section with Remind me and hides it when the list is empty.
+

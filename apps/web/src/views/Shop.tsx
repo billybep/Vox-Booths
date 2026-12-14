@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
-import { CalendarOff, Camera, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
+import { CalendarDays, CalendarOff, Camera, ChevronRight, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
 import { US_STATES, categoryLabel } from '@voxbazaar/shared'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -12,7 +12,8 @@ import { Stars, ReviewList, VerifiedBadge } from '../components/Reviews'
 import { formatCents, processingLabel } from '../lib/format'
 import { href, navigate, withQuery } from '../lib/router'
 import { WordReveal } from '../motion/WordReveal'
-import { FollowButton, useFollow } from '../features/follows'
+import { FollowButton, RemindMeButton, useFollow } from '../features/follows'
+import { dayWhen } from '../lib/bazaarDays'
 
 const STATES = US_STATES as Record<string, string>
 const safeLink = (v: unknown) => { try { const u = new URL(String(v || '')); return ['http:', 'https:'].includes(u.protocol) ? u.href : null } catch { return null } }
@@ -41,7 +42,30 @@ const SORTS: [string, string, (a: any, b: any) => number][] = [
   ['price-desc', 'Price: high to low', (a, b) => b.fromPriceCents - a.fromPriceCents],
 ]
 
-function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?: any[]; reviews?: any[] }) {
+type BoothDay = { id: string; slug: string; name: string; startsAt: string; endsAt: string; timeZone: string; phase: string; status?: string }
+
+/** The Bazaar Days where this maker has a booth (from GET /api/shops/:slug; published days that have not ended). */
+function BoothBazaarDays({ shopName, days, accentTitle }: { shopName: string; days: BoothDay[]; accentTitle: string }) {
+  const [note, setNote] = useState('')
+  return <section id="bazaar-days" className="vb-shell mt-8 scroll-mt-32 md:mt-10" aria-labelledby="booth-days-title">
+    <h2 id="booth-days-title" className={accentTitle}><WordReveal text="Find us at Bazaar Days" /></h2>
+    <p className="m-0 mt-1 text-sm text-muted">{shopName} has a booth at {days.length === 1 ? 'this live market day' : 'these live market days'}.</p>
+    <ul className="m-0 mt-4 grid list-none gap-3 p-0 md:grid-cols-2">
+      {days.map((d) => <li key={d.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center" data-booth-day={d.slug}>
+        <a href={href('/bazaar-days/' + d.slug)} className="flex min-w-0 flex-1 items-center gap-3 text-ink no-underline hover:text-vb-link">
+          <CalendarDays size={20} aria-hidden="true" className="shrink-0 text-[var(--booth-accent)]" />
+          <span className="min-w-0 flex-1"><b className="flex flex-wrap items-center gap-2 text-[15px]">{d.name}{d.phase === 'live' && <span className="rounded-full bg-live/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-[.08em] text-live-ink">Live now</span>}</b>
+            <span className="block text-[14px] text-muted">{dayWhen(d)}</span></span>
+          <ChevronRight size={17} aria-hidden="true" className="shrink-0 text-muted sm:hidden" />
+        </a>
+        {d.phase === 'upcoming' && <RemindMeButton day={d} onNote={setNote} className="vbx-btn-outline min-h-11 shrink-0" />}
+      </li>)}
+    </ul>
+    <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-muted">{note}</p>
+  </section>
+}
+
+function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop: any; products?: any[]; reviews?: any[]; bazaarDays?: BoothDay[] }) {
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('newest')
   const contactRef = useRef<HTMLElement>(null)
@@ -68,7 +92,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
   }, [products, active, sort])
 
   const contact = () => { contactRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => contactRef.current?.querySelector<HTMLElement>('textarea, input')?.focus({ preventScroll: true }), 400) }
-  const sectionNav = [['shop', 'Shop'], ['about', 'About the Maker'], ['policies', 'Policies'], ['reviews', `Reviews${shop.ratingCount ? ` (${shop.ratingCount})` : ''}`]]
+  const sectionNav = [['shop', 'Shop'], ...(bazaarDays.length ? [['bazaar-days', 'Bazaar Days']] : []), ['about', 'About the Maker'], ['policies', 'Policies'], ['reviews', `Reviews${shop.ratingCount ? ` (${shop.ratingCount})` : ''}`]]
   const sectionTitle = 'm-0 font-display text-[24px] leading-tight md:text-[28px]'
   const kicker = 'm-0 mb-2 text-[11px] font-bold uppercase tracking-[.13em]'
 
@@ -120,6 +144,8 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
         </ul>
       </nav>
     </div>
+
+    {bazaarDays.length > 0 && <BoothBazaarDays shopName={shop.name} days={bazaarDays} accentTitle={sectionTitle} />}
 
     {featured.length > 0 && <section className="vb-shell mt-10" aria-labelledby="featured-title">
       <h2 id="featured-title" className={sectionTitle}><WordReveal text="Featured" /></h2>

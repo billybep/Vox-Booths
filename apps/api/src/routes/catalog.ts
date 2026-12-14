@@ -6,6 +6,7 @@ import { shopSummary } from '../lib/catalog'
 import { LISTING_SELECT, SHOP_COLUMNS, SHOP_PRODUCT_COUNT, toListing, publicShop, toProduct, totalStock, isFreeShipping, fromPrice } from '../lib/catalog'
 import { ok } from '../lib/http'
 import { getSiteImages } from './site-images'
+import { shopBazaarDays } from '../lib/shop-bazaar-days'
 
 const LIVE = sql`p.status = 'published' and s.status = 'approved'`
 
@@ -95,7 +96,8 @@ export function catalogRoutes(r: Router) {
     if (!s) notFound('Shop')
     const products = (await sql`${LISTING_SELECT()} where ${LIVE} and p.shop_id = ${s.id} order by p.created_at desc`).map(toListing)
     const reviews = (await sql`select r.*, p.title as product_title from reviews r join products p on p.id = r.product_id where r.shop_id = ${s.id} and r.status = 'published' order by r.created_at desc limit 20`).map(toReview)
-    return { shop: { ...publicShop(s), productCount: products.length }, products, reviews }
+    const bazaarDays = await shopBazaarDays(sql as any, s.id)
+    return { shop: { ...publicShop(s), productCount: products.length }, products, reviews, bazaarDays }
   })
 
   // Home page content managed in Marketplace Admin → Settings.
