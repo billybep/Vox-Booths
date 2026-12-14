@@ -32,6 +32,7 @@ import { refundVendorOrderService } from '../lib/refunds'
 import { isAllowedMediaUrl } from '../lib/media-check'
 import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/store-hours'
 import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
+import { publishPhotoProblem } from '../lib/listing-rules'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -160,6 +161,8 @@ export function sellerRoutes(r: Router) {
     const images = (Array.isArray(b.images) ? b.images : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 8)
     if (!images.length) details.push({ field: 'images', message: 'Add at least one photo' })
     else if (!images.every(allowedMedia)) details.push({ field: 'images', message: 'Upload your photos to VoxBooths; links to other sites can’t be used' })
+    const photoProblem = publishPhotoProblem(b.status === 'published' ? 'published' : 'draft', images.length, base)
+    if (photoProblem) details.push({ field: 'images', message: photoProblem })
     if (b.videoUrl && !allowedMedia(b.videoUrl)) details.push({ field: 'videoUrl', message: 'Upload your video to VoxBooths; links to other sites can’t be used' })
     let variants: { name: string; options: { label: string; priceCents?: number; stock?: number }[] } | null = null
     if (b.variants?.options?.length) {

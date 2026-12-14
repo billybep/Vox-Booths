@@ -210,8 +210,11 @@ describe('seller', () => {
     const t = state.seller
     const bad = await call('POST', '/api/seller/products', { title: '', priceCents: 50, images: [] }, t)
     expect(bad.error.details.map((d: any) => d.field)).toEqual(expect.arrayContaining(['title', 'category', 'priceCents', 'images']))
+    const onePhoto = await call('POST', '/api/seller/products', { title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, stock: 1, images: ['https://cdn.example.com/a.jpg'], status: 'published' }, t)
+    expect(onePhoto.status).toBe(422)
+    expect(onePhoto.error.details).toEqual([{ field: 'images', message: 'Add at least 3 photos to publish (you have 1). You can save it as a draft for now.' }])
     const created = await call('POST', '/api/seller/products', {
-      title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, images: ['https://cdn.example.com/a.jpg'], status: 'published',
+      title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, images: ['https://cdn.example.com/a.jpg', 'https://cdn.example.com/b.jpg', 'https://cdn.example.com/c.jpg'], status: 'published',
       variants: { name: 'Glaze', options: [{ label: 'Sea', stock: 2 }, { label: 'Sand', stock: 0, priceCents: 4200 }] },
     }, t)
     expect(created.status).toBe(201)

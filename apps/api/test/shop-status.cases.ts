@@ -97,7 +97,8 @@ async function call(status: string, method: string, path: string, body?: unknown
   return { status: res.status, json: await res.json() as any }
 }
 const touched = (prefix: string) => queries.some(q => q.text.startsWith(prefix))
-const listing = { title: 'Hand-thrown mug', category: 'ceramics', priceCents: 2500, images: ['https://img.example.test/mug.jpg'], stock: 3, status: 'published' }
+// A draft: publishing needs 3 photos (lib/listing-rules.ts, tested on its own); these cases are about other rules.
+const listing = { title: 'Hand-thrown mug', category: 'ceramics', priceCents: 2500, images: ['https://img.example.test/mug.jpg'], stock: 3, status: 'draft' }
 
 describe('shop status enforcement (D5)', () => {
   test.each(STATUSES)('a %s seller keeps read-only access to their own shop data', async (status) => {

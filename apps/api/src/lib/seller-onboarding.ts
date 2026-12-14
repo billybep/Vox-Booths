@@ -1,6 +1,7 @@
 // My Shop Dashboard: the booth launch checklist and the audience summary (Product Audit WP3 and WP9). Derived on the
 // backend from data the API already has; the web only displays it. No money here.
 import type { SQL } from 'bun'
+import { MIN_LISTING_PHOTOS } from '@voxbazaar/shared'
 import { readStoreHours, storeHoursStatus } from './store-hours'
 
 /** The launch steps, in the order a new maker does them (PDF onboarding steps 2-5; the subscription is not built yet). */
@@ -8,7 +9,7 @@ export const ONBOARDING_STEPS = ['booth', 'verification', 'payouts', 'product', 
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 /** A product needs at least this many photos for the "first product" step (PDF: guided photo checklist, 3 minimum). */
-export const MIN_PRODUCT_PHOTOS = 3
+export const MIN_PRODUCT_PHOTOS = MIN_LISTING_PHOTOS
 
 export interface OnboardingInput {
   shop: { logo?: string | null; cover?: string | null; tagline?: string | null }
