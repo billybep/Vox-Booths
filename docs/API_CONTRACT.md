@@ -306,6 +306,8 @@ session: `staff` for Marketplace Admin, `seller` for a seller, nothing for publi
 drafts and booth history to staff only, and a seller's withdrawn booths to that seller only. Times are ISO 8601 UTC;
 `?month=YYYY-MM` means a month in America/New_York. `phase` (`upcoming` / `live` / `ended`) is derived from the clock.
 A booth's `id` is its shop id (the database key is Bazaar Day + shop). No field is a money field.
+Every Bazaar Day carries `description` (plain text, `''` when none; migration 0020). Admin routes add `cancelReason`
+(staff-facing; `null` for days cancelled before 0020, whose reason is only in the audit log); public routes never return it.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
@@ -325,8 +327,10 @@ A booth's `id` is its shop id (the database key is Bazaar Day + shop). No field 
 
 Body of POST/PUT: `{ name (2–80), slug (3–60, a-z0-9 and single hyphens), theme (≤60, optional), startsAt, endsAt,
 timeZone (IANA, default America/New_York), capacity (1–500), claimClosesAt (optional; empty = until the start) }`.
-`description` is accepted and ignored. Create, edit, publish and cancel are written to the audit log; the cancel reason is
-kept there.
+`description` (≤1000, optional, plain text) is stored by 0020. Create, edit, publish and cancel are written to the audit
+log; the cancel reason is also stored on the day (0020), in the same update as the status. Before 0020 is applied, a
+body with a non-empty `description` answers `503 BAZAAR_DETAILS_UNAVAILABLE` (an empty one saves as before) and the
+cancel reason is kept in the audit log only.
 
 Errors (claim and withdraw codes as agreed with the web on 2026-12-08):
 
@@ -342,13 +346,12 @@ Errors (claim and withdraw codes as agreed with the web on 2026-12-08):
 | 409 | `CONFLICT` | Status change not allowed, already in that status, or editing a cancelled day |
 | 422 | `VALIDATION_ERROR` | Field errors, including a taken or locked `slug`, an unknown `timeZone`, `capacity` below claimed booths |
 | 409 | `NOT_SUPPORTED` | Booth removal by Marketplace Admin |
+| 503 | `BAZAAR_DETAILS_UNAVAILABLE` | A non-empty `description` before migration 0020 is applied |
 
-Known gaps against the Marketplace Admin screen (#130), which need a migration after 0016:
-`description` and `cancelReason` have no column (always `''` and `null`; the cancel reason is in the audit log), and
-staff cannot remove a seller's booth (only the seller can withdraw it). A seller's own `withdrawnAt` is `null` because
-the booth history is readable by staff only. The web follows these gaps: the Marketplace Admin form has no description
-field, the booths tab offers no "Remove booth" action, and a cancelled Bazaar Day points staff to the Audit log for
-its reason. A `claimClosesAt` equal to `startsAt` means "claims stay open until the start"; the form shows it as empty.
+Known gaps against the Marketplace Admin screen (#130): staff cannot remove a seller's booth (only the seller can
+withdraw it), and a seller's own `withdrawnAt` is `null` because the booth history is readable by staff only. The web
+follows these gaps: the booths tab offers no "Remove booth" action. A day cancelled before 0020 has no stored reason, so
+its page points staff to the Audit log. A `claimClosesAt` equal to `startsAt` means "claims stay open until the start"; the form shows it as empty.
 
 ## Live store hours (migration 0017)
 

@@ -196,6 +196,8 @@ function DayForm({ initial, existing, onSaved }: { initial: BazaarDayForm; exist
         <TextField name="theme" label="Theme (optional)" value={f.theme} error={errors.theme} onChange={set} maxLength={LIMITS.theme} />
         <TextField name="capacity" label="Booths (capacity)" type="number" value={f.capacity} error={errors.capacity} onChange={set}
           hint={existing && existing.status !== 'draft' ? `At least ${Math.max(1, existing.claimedCount)} (already claimed).` : 'How many shops can claim a booth.'} />
+        <TextField name="description" label="Description (optional)" multiline className="md:col-span-2" value={f.description} error={errors.description} onChange={set} maxLength={LIMITS.description}
+          hint={`${f.description.length}/${LIMITS.description} · Shown on the public Bazaar Day page: what to expect, where, and anything buyers should bring.`} />
       </div>
     </Panel>
     <Panel title="When (Eastern Time, ET)">

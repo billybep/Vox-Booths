@@ -1,0 +1,22 @@
+-- Reverse of 0020. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Removes bazaar_events.description and cancel_reason, their checks and the
+-- two column grants. DATA LOSS: descriptions and cancel reasons exist only in these columns (cancel reasons are also in
+-- the audit log); refused while any Bazaar Day has either. Deploy an API without them first, or saving a description
+-- gets 503.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0020' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0020 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.bazaar_events WHERE description <> '' OR cancel_reason IS NOT NULL) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: Bazaar Days with a description or cancel reason exist; export them first';
+  END IF;
+END
+$pre$;
+REVOKE INSERT (description) ON voxbazaar.bazaar_events FROM vb_app;
+REVOKE UPDATE (description, cancel_reason) ON voxbazaar.bazaar_events FROM vb_app;
+ALTER TABLE voxbazaar.bazaar_events DROP CONSTRAINT bazaar_events_cancel_reason_valid;
+ALTER TABLE voxbazaar.bazaar_events DROP CONSTRAINT bazaar_events_description_len;
+ALTER TABLE voxbazaar.bazaar_events DROP COLUMN cancel_reason;
+ALTER TABLE voxbazaar.bazaar_events DROP COLUMN description;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0020';

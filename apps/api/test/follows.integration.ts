@@ -41,7 +41,7 @@ async function day(slug: string, startsInMs: number, publish = true) {
   const starts = new Date(Date.now() + startsInMs)
   await bazaar.transaction({ kind: 'staff', id: STAFF }, async (tx) => {
     await tx.insertDay(id, { slug: `${slug}-${run}`, name: `Day ${slug}`, theme: 'Clay', starts_at: starts, ends_at: new Date(starts.getTime() + 8 * 3600e3),
-      time_zone: 'America/New_York', capacity: 5, claim_closes_at: starts } as any)
+      time_zone: 'America/New_York', capacity: 5, claim_closes_at: starts, description: '' } as any, await tx.hasDetails())
     if (publish) await tx.setStatus(id, 'published')
   })
   return { id, slug: `${slug}-${run}` }

@@ -1,5 +1,5 @@
 {
-  "description": "Bazaar Day routes (apps/api/src/routes/bazaar-days.ts, schema 0015-0016). The web reaches them only through src/lib/bazaarDays.ts. PATCH \u2026/booths/:boothId always answers 409 NOT_SUPPORTED until the schema lets staff remove a booth; the web does not call it.",
+  "description": "Bazaar Day routes (apps/api/src/routes/bazaar-days.ts, schema 0015-0016). The web reaches them only through src/lib/bazaarDays.ts. PATCH \u2026/booths/:boothId always answers 409 NOT_SUPPORTED until the schema lets staff remove a booth; the web does not call it. 0020 adds `description` (public and admin; '' when none) and `cancelReason` (admin only; null for days cancelled before 0020). Before 0020 is applied, saving a non-empty description answers 503 BAZAAR_DETAILS_UNAVAILABLE.",
   "routes": [
     "GET /api/bazaar-days",
     "GET /api/bazaar-days/next",
@@ -36,6 +36,9 @@
     ],
     "NOT_SUPPORTED": [
       409
+    ],
+    "BAZAAR_DETAILS_UNAVAILABLE": [
+      503
     ]
   }
 }

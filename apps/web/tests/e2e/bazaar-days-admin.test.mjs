@@ -43,6 +43,7 @@ describe('Marketplace Admin › Bazaar Days', { skip: suite.skip }, () => {
     await page.getByLabel('Claims close on (optional)').fill('')
     await page.getByLabel('Claims close at (ET)').fill('')
     await page.getByLabel('Theme (optional)').fill('Test theme')
+    await page.getByLabel('Description (optional)').fill('Pottery demos at noon.\nBring a bag.')
     await page.getByRole('button', { name: 'Save as draft' }).click()
     await until(() => /\/admin\/bazaar-days\/bzd_/.test(page.url()))
     await until(async () => (await text(page.locator('main'))).includes('saved as a draft'))
@@ -89,7 +90,12 @@ describe('Marketplace Admin › Bazaar Days', { skip: suite.skip }, () => {
     await page.getByRole('button', { name: 'Cancel Bazaar Day' }).click()
     await page.getByRole('alertdialog').getByLabel('Reason (required)').fill('Weather warning')
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel Bazaar Day' }).click()
-    await until(async () => (await text(page.locator('main'))).includes('This Bazaar Day was cancelled. The reason is in the Audit log.'))
+    await until(async () => (await text(page.locator('main'))).includes('This Bazaar Day was cancelled: Weather warning.'))
+
+    // The public page shows the description; the cancel reason stays with Marketplace Admin.
+    await page.goto(url + '/bazaar-days/test-makers-day'); await hydrated(page, 'main h1')
+    assert.equal(await page.locator('[data-bazaar-description]').innerText(), 'Pottery demos at noon.\nBring a bag.')
+    assert.doesNotMatch(await text(page.locator('main')), /Weather warning/)
 
     api.setRole('seller')
     await page.goto(url + '/studio/bazaar-days'); await hydrated(page, 'main article')
