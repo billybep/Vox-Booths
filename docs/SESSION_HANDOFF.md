@@ -67,7 +67,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Store hours days off (holidays, closures; stored in `shops.store_hours`, no migration) | Merged to `dev` (#147) |
 | Your Booth: Find us at Bazaar Days (`bazaarDays` on `GET /api/shops/:slug`, no migration) | Merged to `dev` (#148) |
 | Listing photo rule: 3 photos to publish (existing listings grandfathered; demo script uploads 3) | Merged to `dev` (#153) |
-| Booth tagline + About required to launch (checklist `missing`, admin `boothProfileMissing`, approval not blocked; no migration) | `feature/booth-tagline-about`, PR to `dev` |
+| Booth tagline + About required to launch (checklist `missing`, admin `boothProfileMissing`, approval not blocked; no migration) | PR #156 to `dev` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -87,10 +87,10 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 6a. Feature backlog (Product Audit plan), in the suggested order
 
-Done in `dev` (not yet on `main`): follow + reminders (#144), launch checklist + Today + Your audience (#146), store hours days off (#147), booth "Find us at Bazaar Days" (#148), 3 photos to publish (#153), booth tagline + About required (`feature/booth-tagline-about`, PR number to fill in).
+Done in `dev` (not yet on `main`): follow + reminders (#144), launch checklist + Today + Your audience (#146), store hours days off (#147), booth "Find us at Bazaar Days" (#148), 3 photos to publish (#153), booth tagline + About required (#156).
 
 No outside service needed:
-1. ~~**Booth tagline and About required (WP4).**~~ Done (`feature/booth-tagline-about`): launch checklist `missing`, admin `boothProfileMissing`, approval not blocked. Add them to the launch checklist and to Marketplace Admin's approval view. Do not block existing shops.
+1. ~~**Booth tagline and About required (WP4).**~~ Done (#156): launch checklist `missing`, admin `boothProfileMissing`, approval not blocked. Add them to the launch checklist and to Marketplace Admin's approval view. Do not block existing shops.
 2. **Review photos + "Verified purchase" label (WP8).** Needs migration 0019 (for example `reviews.photos jsonb`, at most 3) and an owner-approved token. Show the photos on product pages and in the seller's Reviews page.
 3. **Bazaar Day description and cancel reason.** Also migration 0019: `bazaar_events.description` and `cancel_reason`. The API returns `''` and `null` today (see `docs/API_CONTRACT.md`). Could ship together with item 2.
 4. **My Shop Dashboard Money view (WP9).** Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
