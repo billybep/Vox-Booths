@@ -13,6 +13,7 @@ import { formatCents, processingLabel } from '../lib/format'
 import { href, navigate, withQuery } from '../lib/router'
 import { WordReveal } from '../motion/WordReveal'
 import { FollowButton, RemindMeButton, useFollow } from '../features/follows'
+import { DoorbellButton, LiveBadge, LiveViewer, useBoothLive } from '../features/live'
 import { dayWhen } from '../lib/bazaarDays'
 
 const STATES = US_STATES as Record<string, string>
@@ -70,6 +71,8 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
   const [sort, setSort] = useState('newest')
   const contactRef = useRef<HTMLElement>(null)
   const follow = useFollow(shop.slug, shop.name)
+  const live = useBoothLive(shop.slug)
+  const [bellNote, setBellNote] = useState('')
   const accent = readableAccent(shop.brandColor)
   const site = safeLink(shop.website), insta = safeLink(shop.instagram)
   const s = shop.shipping || {}
@@ -111,7 +114,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
           <Media src={shop.logo} alt={`${shop.name} logo`} eager className="size-full" fallback={<span aria-hidden="true" className="grid size-full place-items-center bg-[var(--booth-accent)] font-display text-3xl font-semibold text-white">{shop.name[0]}</span>} />
         </div>
         <div className="min-w-0 md:pt-4">
-          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent)]'}><Store size={13} aria-hidden="true" /> {shop.founding ? 'Founding Maker' : 'Independent maker'}</p>
+          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent)]'}><Store size={13} aria-hidden="true" /> {shop.founding ? 'Founding Maker' : 'Independent maker'}{live.live && <a href="#live" className="ml-1 no-underline"><LiveBadge /></a>}</p>
           <h1 className="m-0 font-display text-[30px] font-semibold leading-[1.1] tracking-[-.02em] [text-wrap:balance] md:text-[40px]"><WordReveal text={shop.name} /></h1>
           {shop.tagline && <p className="m-0 mt-2 max-w-[44rem] text-[16px] leading-relaxed text-ink-soft">{shop.tagline}</p>}
           <ul className="m-0 mt-3 flex list-none flex-wrap items-center gap-x-4 gap-y-2 p-0 text-[13px] text-muted [&_.vb-stars]:m-0">
@@ -132,10 +135,11 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
         <div className="flex flex-wrap gap-2 md:col-span-2 lg:col-span-1 lg:justify-end lg:pb-1">
           <button type="button" onClick={contact} className="vbx-btn flex-1 border-[var(--booth-accent)] bg-[var(--booth-accent)] hover:border-[var(--booth-accent)] hover:bg-[var(--booth-accent)] hover:brightness-110 sm:flex-none"><MessageCircle size={17} aria-hidden="true" /> Message the maker</button>
           <FollowButton follow={follow} className="flex-1 sm:flex-none" />
+          {live.enabled && !live.live && <DoorbellButton shopSlug={shop.slug} shopName={shop.name} onNote={setBellNote} className="flex-1 sm:flex-none" />}
           {site && <a className="vbx-btn-outline min-h-12" href={site} target="_blank" rel="noopener noreferrer"><Globe2 size={16} aria-hidden="true" /> Website</a>}
           {insta && <a className="vbx-btn-outline min-h-12" href={insta} target="_blank" rel="noopener noreferrer"><Camera size={16} aria-hidden="true" /> Instagram</a>}
         </div>
-        <p role="status" className="m-0 text-[14px] text-ink-soft empty:hidden md:col-span-2 lg:col-span-3 lg:text-right">{follow.note}</p>
+        <p role="status" className="m-0 text-[14px] text-ink-soft empty:hidden md:col-span-2 lg:col-span-3 lg:text-right">{bellNote || follow.note}</p>
       </div>
 
       <nav aria-label="Booth sections" className="mt-6 border-b border-line md:mt-8">
@@ -144,6 +148,8 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
         </ul>
       </nav>
     </div>
+
+    {live.live && <div id="live" className="vb-shell mt-8 scroll-mt-24"><LiveViewer shopSlug={shop.slug} shopName={shop.name} session={live.live} /></div>}
 
     {bazaarDays.length > 0 && <BoothBazaarDays shopName={shop.name} days={bazaarDays} accentTitle={sectionTitle} />}
 

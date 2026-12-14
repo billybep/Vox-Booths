@@ -98,5 +98,10 @@
     "id": "0020",
     "name": "0020_bazaar_day_details.sql",
     "sha256": "15339bb7d7a5232f0dd72317554e53cb972a0fdcfc4897cc7a6241a3eb513ec6"
+  },
+  {
+    "id": "0021",
+    "name": "0021_live_booths_and_push.sql",
+    "sha256": "f9e30f8ed32293934a464c25c97a8674a6d1b4b3d654c1581e5c83ba3c9ca370"
   }
 ]

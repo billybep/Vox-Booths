@@ -74,6 +74,23 @@ export const httpApi = {
     unfollow: (shopSlug) => http.del(`/api/shops/${encodeURIComponent(shopSlug)}/follow`),
     mine: () => http.get('/api/me/following'),
   },
+  // Live booths, doorbell and web push (apps/api/src/routes/live.ts; tests/contract/live.additive.json).
+  push: {
+    config: () => http.get('/api/push/config'),
+    subscribe: (subscription) => http.put('/api/push/subscription', subscription),
+    unsubscribe: (endpoint) => http.del('/api/push/subscription', { body: { endpoint } }),
+    test: () => http.post('/api/push/test', {}),
+  },
+  live: {
+    now: () => http.get('/api/live'),
+    booth: (shopSlug) => http.get(`/api/shops/${encodeURIComponent(shopSlug)}/live`),
+    watch: (shopSlug) => http.post(`/api/shops/${encodeURIComponent(shopSlug)}/live/viewer`, {}),
+    ring: (shopSlug) => http.post(`/api/shops/${encodeURIComponent(shopSlug)}/doorbell`, {}),
+    mine: () => http.get('/api/seller/live'),
+    start: (title) => http.post('/api/seller/live/start', { title }),
+    heartbeat: () => http.post('/api/seller/live/heartbeat', {}),
+    end: () => http.post('/api/seller/live/end', {}),
+  },
   reminders: {
     state: (idOrSlug) => http.get(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`),
     remind: (idOrSlug) => http.put(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`, {}),

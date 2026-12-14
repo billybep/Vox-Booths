@@ -11,6 +11,7 @@ import { useSession } from '../state/session'
 import { formatCents, formatDate } from '../lib/format'
 import { href } from '../lib/router'
 import { dayWhen } from '../lib/bazaarDays'
+import { NotificationsPanel } from '../features/live'
 
 function AccountTabs({ current }: { current: string }) {
   const tabs = [['/account', 'Orders'], ['/account/saved', 'Saved'], ['/account/following', 'Following'], ['/account/messages', 'Messages']]
@@ -118,6 +119,10 @@ export function AccountFollowing() {
           {d.phase === 'upcoming' && <button type="button" className={small} onClick={() => cancel(d.id)}>Cancel reminder</button>}
         </li>)}</ul>
         : <p className="m-0 flex items-center gap-2 text-[15px] text-muted"><CalendarDays size={18} aria-hidden="true" />No reminders yet. <a className="font-semibold text-vb-blue" href={href('/bazaar-days')}>See upcoming Bazaar Days</a></p>}</Async>
+    </section>
+    <section aria-labelledby="live-alerts-title" className="mb-10">
+      <h2 id="live-alerts-title" className="m-0 mb-1 font-display text-[22px] font-normal text-ink">Live now alerts</h2>
+      <NotificationsPanel intro="Get a notification on this device when a maker you follow goes live at their booth." />
     </section>
     <section aria-labelledby="following-title">
       <h2 id="following-title" className="m-0 mb-4 font-display text-[22px] font-normal text-ink">Makers you follow</h2>

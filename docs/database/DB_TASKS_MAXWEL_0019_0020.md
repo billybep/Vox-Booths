@@ -18,7 +18,7 @@ These features in the same release need **no** database change. Their data lives
 | Scheduled featured slots | #161 | `voxbazaar.settings` key `featuredSchedule` (written by Marketplace Admin) |
 | Quick Open Your Shop | #162 | `''` in the existing `shops.city`, `shops.state` and `shops.category` columns; approval is blocked by the API until they are set |
 
-There is no migration 0021. Please don't create settings rows by hand: the API uses safe defaults when a key is missing
+Migration 0021 (live booths and push) is the last one; see its section below. Please don't create settings rows by hand: the API uses safe defaults when a key is missing
 (hold off, empty schedule).
 
 ## Migration 0019: review photos (PR #157)
@@ -43,11 +43,24 @@ There is no migration 0021. Please don't create settings rows by hand: the API u
   - `verify-bazaar-day-api.sh`: 40/40 both with 0020 and without it (`VBX_STOP_AT=0019`).
 - **Reverse script:** `docs/database/rollback/0020_bazaar_day_details.down.sql.draft.txt`. It refuses to run if any Bazaar Day already has a description or a cancel reason.
 
+## Migration 0021: live booths, doorbell and web push (PR: see `docs/SESSION_HANDOFF.md` §4)
+
+- **File:** `apps/api/db/migrations/0021_live_booths_and_push.sql`, sha256 `f9e30f8ed32293934a464c25c97a8674a6d1b4b3d654c1581e5c83ba3c9ca370`.
+- **New tables in `voxbazaar`:**
+  - `push_subscriptions` (endpoint PK, https only; user_id FK; p256dh; auth; created_at; last_used_at);
+  - `doorbell_rings` (id, shop_id, user_id, rung_at);
+  - `live_sessions` (id, shop_id, title at most 120, room unique, started_at, last_seen_at, ended_at, notified_at), with a partial unique index: one open session per shop.
+- **Grants to vb_app:** push_subscriptions SELECT, DELETE, INSERT (endpoint, user_id, p256dh, auth), UPDATE (user_id, p256dh, auth, last_used_at); doorbell_rings SELECT, INSERT (id, shop_id, user_id); live_sessions SELECT, INSERT (id, shop_id, title, room), UPDATE (last_seen_at, ended_at, notified_at).
+- **Existing rows:** none change.
+- **Rehearsal:** `docs/database/audit/tools/verify-live.sh`, 25/25 integration checks plus 5/5 reverse-script checks.
+- **Reverse script:** `docs/database/rollback/0021_live_booths_and_push.down.sql.draft.txt`. It refuses to run if 0021 is not the latest migration or a booth is live.
+- **Until applied:** the API answers 503 `FEATURE_UNAVAILABLE` on the live and push writes, and the public reads say "not live".
+
 ## How to apply (same method as 0017 and 0018)
 
-1. **Token:** the owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry). Never paste it in chat or commit it.
+1. **Access:** Maxwel uses his own Supabase access; no token from the owner is needed. Never paste credentials in chat or commit them.
 2. **Rehearse first** on a local Postgres 17 copy, or with the verify scripts above.
-3. **Apply each migration in its own transaction**, 0019 first, then 0020:
+3. **Apply each migration in its own transaction**, 0019 first, then 0020, then 0021:
 
    ```sql
    BEGIN;
@@ -66,7 +79,7 @@ There is no migration 0021. Please don't create settings rows by hand: the API u
 4. **Verify** (each query should return what its comment says):
 
    ```sql
-   -- 0001 … 0020, the last two being 0019 and 0020
+   -- 0001 … 0021: the last three are 0021, 0020, 0019
    SELECT id, name FROM voxbazaar.schema_migrations ORDER BY id DESC LIMIT 3;
    -- photos | jsonb | NO | '[]'::jsonb
    SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
@@ -78,12 +91,15 @@ There is no migration 0021. Please don't create settings rows by hand: the API u
    SELECT privilege_type, column_name FROM information_schema.column_privileges
     WHERE table_schema = 'voxbazaar' AND table_name = 'bazaar_events' AND grantee = 'vb_app'
       AND column_name IN ('description', 'cancel_reason') ORDER BY 1, 2;
+   -- 3 rows: doorbell_rings, live_sessions, push_subscriptions
+   SELECT table_name FROM information_schema.tables
+    WHERE table_schema = 'voxbazaar' AND table_name IN ('push_subscriptions', 'doorbell_rings', 'live_sessions') ORDER BY 1;
    -- no rows: postgres no longer holds vb_owner
    SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
     WHERE r.rolname = 'vb_owner' AND u.rolname = 'postgres';
    ```
 
-5. **After:** the owner revokes the token. Update `docs/SESSION_HANDOFF.md` §4: "Applied migrations: 0001–0020", with the date.
+5. **After:** update `docs/SESSION_HANDOFF.md` §4: "Applied migrations: 0001–0021", with the date.
 
 ## If something goes wrong
 

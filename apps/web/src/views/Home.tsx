@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
+import { LiveNowRow } from '../features/live'
 import { href } from '../lib/router'
 import { ErrorState } from '../components/ui'
 import { getHomepageBazaarData, type HomepageBazaarData } from '../lib/mocks/bazaarDay'
@@ -77,6 +78,7 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
       maker={heroShop ? { shop: heroShop, live: liveSlugs.has(heroShop.slug), activity: b?.liveBooths.find((x) => x.shopSlug === heroShop.slug)?.activity } : undefined} />
     <TrustBar />
 
+    <LiveNowRow />
     {b && <OpenNowRow booths={b.liveBooths} shops={shops} />}
 
     <section id="bazaar-days" aria-label="This month's Bazaar Days" className="scroll-mt-32 mx-auto max-w-[1240px] px-4 pb-2 pt-[26px] md:px-6 md:py-12">
