@@ -35,7 +35,8 @@ function SettingsPage() {
 
 function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) => void }) {
   const { user } = useSession()
-  const start = useMemo(() => ({ fee: pct(initial.platformFeeRate), quota: String(initial.foundingQuota), banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '', ...initial.homeBanner }, featured: [...(initial.featuredProductIds || [])] as string[] }), [initial])
+  const start = useMemo(() => ({ fee: pct(initial.platformFeeRate), quota: String(initial.foundingQuota), banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '', ...initial.homeBanner }, featured: [...(initial.featuredProductIds || [])] as string[],
+    hold: { enabled: initial.payoutHold?.enabled === true, days: String(initial.payoutHold?.days ?? 14) } }), [initial])
   const [f, setF] = useState(start)
   const [busy, setBusy] = useState(false), [error, setError] = useState<any>(null)
   const errs = fieldErrors(error)
@@ -45,6 +46,7 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
   const changed = {
     platformFeeRate: f.fee.trim() !== start.fee, foundingQuota: f.quota.trim() !== start.quota,
     homeBanner: JSON.stringify(f.banner) !== JSON.stringify(start.banner), featuredProductIds: f.featured.join() !== start.featured.join(),
+    payoutHold: f.hold.enabled !== start.hold.enabled || f.hold.days.trim() !== start.hold.days,
   }
   const dirty = Object.values(changed).some(Boolean)
 
@@ -54,6 +56,7 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
     const local = [
       changed.platformFeeRate && !/^\d+(\.\d{1,2})?$/.test(f.fee.trim()) && { field: 'platformFeeRate', message: 'Enter a percentage, like 5 or 4.5' },
       changed.foundingQuota && !/^\d+$/.test(f.quota.trim()) && { field: 'foundingQuota', message: 'Enter a whole number' },
+      changed.payoutHold && !(/^\d+$/.test(f.hold.days.trim()) && +f.hold.days >= 1 && +f.hold.days <= 60) && { field: 'payoutHold.days', message: 'Enter a whole number of days from 1 to 60' },
       changed.homeBanner && f.banner.linkUrl && !/^\/(?!\/)/.test(f.banner.linkUrl.trim()) && { field: 'linkUrl', message: 'Use a VoxBooths path that starts with /, like /products' },
       changed.homeBanner && f.banner.enabled && !f.banner.title.trim() && { field: 'title', message: 'Add a title, or turn the banner off' },
     ].filter(Boolean)
@@ -63,6 +66,7 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
     if (changed.foundingQuota) body.foundingQuota = Number.parseInt(f.quota, 10)
     if (changed.homeBanner) body.homeBanner = { ...f.banner, title: f.banner.title.trim(), body: f.banner.body.trim(), linkText: f.banner.linkText.trim(), linkUrl: f.banner.linkUrl.trim() }
     if (changed.featuredProductIds) body.featuredProductIds = f.featured
+    if (changed.payoutHold) body.payoutHold = { enabled: f.hold.enabled, days: Number.parseInt(f.hold.days, 10) }
     setBusy(true); setError(null)
     try { const next = await api.admin.saveSettings(body); onSaved(next) }
     catch (err) { setError(err); setBusy(false) }
@@ -79,6 +83,15 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
           </div>}</Field>
         <Field label="Founding Makers quota" hint="How many early shops get the Founding Maker badge." error={errs.foundingQuota}>{({ id, describedBy, invalid }) =>
           <input id={id} inputMode="numeric" value={f.quota} onChange={(e) => set({ quota: e.target.value })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass} />}</Field>
+      </div>
+    </Panel>
+
+    <Panel title="New-seller payouts">
+      <CheckRow checked={f.hold.enabled} onChange={(v) => set({ hold: { ...f.hold, enabled: v } })} label="Hold payouts for new sellers"
+        hint="A new shop’s Stripe transfers wait until this many days after its first paid sale. Buyers are charged as usual; nothing is cancelled." />
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <Field label="Hold length (days)" hint="1–60 days. Transfers whose hold has ended, or all held ones once the hold is off, are sent the next time transfer recovery runs." error={errs['payoutHold.days']}>{({ id, describedBy, invalid }) =>
+          <input id={id} inputMode="numeric" value={f.hold.days} onChange={(e) => set({ hold: { ...f.hold, days: e.target.value } })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass} />}</Field>
       </div>
     </Panel>
 

@@ -3,6 +3,7 @@ import { stripe } from './services'
 import { requirePaymentSafety, expectedStripeLivemode } from './payment-policy'
 import { paymentStore, type PaymentStore, type PaymentTransaction, type TransferOperation, type TransferState } from './payment-store'
 import { assertShopAccess, shopAllows } from './shop-policy'
+import { PAYOUT_HOLD_CODE, payoutHeld } from './payout-hold'
 
 const LEASE_MS = 120_000
 const complete = (status: string) => status === 'delivered' || status === 'picked_up'
@@ -53,6 +54,9 @@ export function createSellerTransferService(store: PaymentStore = paymentStore, 
         if (!shopAllows(account.shop_status, 'transfers')) {
           op.last_error_code = 'SHOP_NOT_ACTIVE'; await tx.saveOperation(op); return null
         } // Held, not failed: it resumes if the shop is reinstated, or Marketplace Admin resolves the order.
+        if (tx.payoutHoldUntil && payoutHeld(await tx.payoutHoldUntil(vo.shop_id), now())) {
+          op.last_error_code = PAYOUT_HOLD_CODE; await tx.saveOperation(op); return null
+        } // New-seller hold: stays pending with its frozen amount; transfer recovery sends it on its first run after the hold ends.
         const refunds = await tx.refundTotal(id)
         const valid = complete(vo.status) && order.payment?.status === 'paid' && order.payment.provider === 'stripe' &&
           !order.payment.reconciliationRequired && !order.payment.refundReconciliationRequired && !order.payment.pendingRefund && refunds === 0 &&

@@ -326,6 +326,18 @@ describe('admin', () => {
     expect(home.data.banner.title).toBe('Holiday Market')
     expect(home.data.featuredShops.map((x: any) => x.id)).toEqual(['shp_loom'])
     expect((await call('PUT', '/api/admin/settings', { platformFeeRate: 0.04 }, state.mod)).status).toBe(403)
+    // New-seller payout hold: off by default, validated, and computed from the shop's first paid sale in the database.
+    expect((await call('GET', '/api/admin/settings', undefined, state.admin)).data.payoutHold).toEqual({ enabled: false, days: 14 })
+    const badHold = await call('PUT', '/api/admin/settings', { payoutHold: { enabled: true, days: 90 } }, state.admin)
+    expect([badHold.status, badHold.error.details[0].field]).toEqual([422, 'payoutHold.days'])
+    const { sql: db } = await import('../src/lib/db'), { SqlPaymentTransaction } = await import('../src/lib/payment-store')
+    const holdOf = (shopId: string) => db.begin((tx: any) => new SqlPaymentTransaction(tx).payoutHoldUntil(shopId))
+    expect(await holdOf('shp_blueridge')).toBeNull()
+    expect((await call('PUT', '/api/admin/settings', { payoutHold: { enabled: true, days: 10 } }, state.admin)).data.payoutHold).toEqual({ enabled: true, days: 10 })
+    const [{ first }] = await db`select min(vo.created_at) as first from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = 'shp_blueridge' and o.payment->>'status' = 'paid'`
+    expect(await holdOf('shp_blueridge')).toBe(first ? new Date(new Date(first).getTime() + 10 * 86_400_000).toISOString() : null)
+    expect((await call('PUT', '/api/admin/settings', { payoutHold: { enabled: false, days: 10 } }, state.admin)).status).toBe(200)
+    expect(await holdOf('shp_blueridge')).toBeNull()
     // finance
     const f = await call('GET', '/api/admin/finance', undefined, state.admin)
     expect(f.data.orders).toBe(2)

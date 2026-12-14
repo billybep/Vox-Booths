@@ -1,5 +1,6 @@
 import { sql, audit, type Tx } from './db'
 import { adjustStock } from './inventory'
+import { payoutHoldUntil, readPayoutHold } from './payout-hold'
 
 export type TransferState = 'pending' | 'in_flight' | 'succeeded' | 'failed' | 'needs_reconciliation'
 export interface TransferOperation {
@@ -31,6 +32,8 @@ export interface PaymentTransaction {
   insertRefund(refund: RefundRow): Promise<void>
   restoreStock(items: any[]): Promise<void>
   updateAccount(id: string, status: string): Promise<boolean>
+  /** New-seller payout hold: when this shop's transfers may be sent (ISO), or null for no hold. Optional for test stores. */
+  payoutHoldUntil?(shopId: string): Promise<string | null>
   audit(actor: string, action: string): Promise<void>
 }
 export interface RefundRow { id: string; order_id: string; vendor_order_id: string; amount_cents: number; reason: string; actor: string; provider_ref: string }
@@ -46,6 +49,14 @@ export interface PaymentStore {
 /** Lock order for all financial writers: parent order, vendor order(s), operation. */
 export class SqlPaymentTransaction implements PaymentTransaction {
   constructor(private raw: Tx) {}
+  async payoutHoldUntil(shopId: string) {
+    const [s] = await this.raw`select value from settings where key = 'payoutHold'`
+    const setting = readPayoutHold(s?.value)
+    if (!setting.enabled) return null
+    const [f] = await this.raw`select min(vo.created_at) as first from vendor_orders vo join orders o on o.id = vo.order_id
+      where vo.shop_id = ${shopId} and o.payment->>'status' = 'paid'`
+    return payoutHoldUntil(f?.first ?? null, setting)
+  }
   async lockOrder(id: string) { const [r] = await this.raw`select * from orders where id = ${id} for update`; return r || null }
   async lockVendorOrder(id: string) { const [r] = await this.raw`select * from vendor_orders where id = ${id} for update`; return r || null }
   async vendorOrders(orderId: string) { return [...await this.raw`select * from vendor_orders where order_id = ${orderId} order by id for update`] }

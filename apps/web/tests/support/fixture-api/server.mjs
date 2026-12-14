@@ -180,13 +180,15 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const money = (status, readyCents, inProgressCents) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((x) => [x.type, x.value]))
     const monday = new Date(Date.UTC(+p.year, +p.month - 1, +p.day)); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
-    const sample = scenario === 'pending' ? Array(12).fill(0) : [0, 2, 1, 3, 0, 2, 4, 3, 5, 2, 6, 3]
+    const sample = scenario === 'pending' ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] : [0, 2, 1, 3, 0, 2, 4, 3, 5, 2, 6, 3]
     const weeks = sample.map((n, i) => { const d = new Date(monday); d.setUTCDate(d.getUTCDate() - (11 - i) * 7)
       return { weekStart: d.toISOString().slice(0, 10), orders: n, salesCents: n * 4600, feeCents: n * 210, earningsCents: n * 4390 } })
     const totals = weeks.reduce((a, w) => ({ orders: a.orders + w.orders, salesCents: a.salesCents + w.salesCents, feeCents: a.feeCents + w.feeCents, earningsCents: a.earningsCents + w.earningsCents }), { orders: 0, salesCents: 0, feeCents: 0, earningsCents: 0 })
     const paid = scenario === 'pending' ? 0 : 87800
-    return { timeZone: 'America/New_York', weeks, totals,
-      payouts: { paidCents: paid, sendingCents: paid ? 4390 : 0, needsReviewCents: 0, readyCents: status === 'active' ? 0 : readyCents, inProgressCents, lastPaidAt: paid ? '2026-12-11T17:00:00.000Z' : null } }
+    // The pending scenario is a new shop under the new-seller payout hold: its first sale waits until the hold ends.
+    const held = scenario === 'pending'
+    return { timeZone: 'America/New_York', weeks, totals, hold: held ? { until: '2027-01-04T15:00:00.000Z' } : null,
+      payouts: { paidCents: paid, heldCents: held ? 4390 : 0, sendingCents: paid ? 4390 : 0, needsReviewCents: 0, readyCents: status === 'active' ? 0 : readyCents, inProgressCents, lastPaidAt: paid ? '2026-12-11T17:00:00.000Z' : null } }
   }
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },

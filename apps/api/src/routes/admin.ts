@@ -16,6 +16,7 @@ import { toReview } from './catalog'
 import { mfaRoutes } from './mfa'
 import { parseOptionalImage } from '../lib/site-images'
 import { boothProfileMissing } from '../lib/seller-onboarding'
+import { payoutHoldErrors } from '../lib/payout-hold'
 import { mediaRules } from './site-images'
 
 const SHOP_STATUSES = ['approved', 'rejected', 'suspended', 'pending']
@@ -337,6 +338,7 @@ export function adminRoutes(r: Router) {
     const b = ctx.body || {}, details: any[] = []
     if (b.platformFeeRate !== undefined && !(typeof b.platformFeeRate === 'number' && b.platformFeeRate >= 0 && b.platformFeeRate <= 0.3)) details.push({ field: 'platformFeeRate', message: 'Fee must be between 0% and 30%' })
     if (b.foundingQuota !== undefined && !(Number.isInteger(b.foundingQuota) && b.foundingQuota >= 0)) details.push({ field: 'foundingQuota', message: 'Enter a whole number' })
+    if (b.payoutHold !== undefined) details.push(...payoutHoldErrors(b.payoutHold))
     if (details.length) invalid(details)
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
       if (b[key] === undefined) continue
