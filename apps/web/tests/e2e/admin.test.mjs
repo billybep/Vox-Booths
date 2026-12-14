@@ -58,6 +58,16 @@ describe('marketplace admin (mock-backed)', { skip: suite.skip }, () => {
     assert.deepEqual(lastBody('PATCH', '/api/admin/sellers/shp_greenmtn'), { status: 'rejected', reason: 'Photos do not show handmade work' })
   })
 
+  test('sellers: an incomplete booth profile (tagline, About) is flagged but approval is not blocked', async () => {
+    const { page } = await asRole('admin', '/admin/sellers')
+    await page.locator('button:has-text("Review"):has-text("Loom & Thread")').first().click(); await page.waitForSelector('[role=dialog]')
+    assert.match(await text(page.locator('[data-booth-profile=incomplete]')), /Still needed: tagline and About the Maker story\./)
+    await page.click('[role=dialog] button.vbx-btn:has-text("Approve")'); await page.waitForSelector('[role=alertdialog]')
+    assert.match(await text(page.locator('[role=alertdialog]')), /booth profile still needs: tagline and About the Maker story/)
+    await page.click('[role=alertdialog] button.vbx-btn'); await page.waitForSelector('[role=dialog]', { state: 'detached' })
+    assert.equal(lastBody('PATCH', '/api/admin/sellers/shp_loom').status, 'approved')
+  })
+
   test('refunds: input is checked, provider outcomes are explained, and the request follows the contract', async () => {
     const { page } = await asRole('admin', '/admin/orders')
     await page.locator('button:has-text("View"):has-text("ord_sample_5")').click(); await page.waitForSelector('[role=dialog]')

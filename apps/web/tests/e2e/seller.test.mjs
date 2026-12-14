@@ -175,6 +175,7 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.match(await text(page.locator('text=/\\d of 6 done/')), /0 of 6 done/)
     for (const [label, to] of [['Set your store hours', '/studio/store-hours'], ['Claim a booth at a Bazaar Day', '/studio/bazaar-days']])
       assert.equal(new URL(await page.locator(`ol a:has-text("${label}")`).getAttribute('href'), suite.url).pathname, to)
+    assert.match(await text(page.locator('ol a:has-text("Personalize your booth")')), /Still needed: tagline and About the Maker story\./)
     assert.equal(await text(page.locator('[data-today=hours]')), 'Not set yet')
     assert.match(await text(page.locator('[data-today=bazaar-day]')), /Claim a booth by/)
 

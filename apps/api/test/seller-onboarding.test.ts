@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { buyerCounts, onboardingChecklist, type OnboardingInput } from '../src/lib/seller-onboarding'
+import { boothProfileMissing, buyerCounts, onboardingChecklist, type OnboardingInput } from '../src/lib/seller-onboarding'
 
-const empty: OnboardingInput = { shop: { logo: '', cover: '', tagline: '' }, verificationStatus: 'not_started', payoutStatus: 'not_connected',
+const empty: OnboardingInput = { shop: { logo: '', cover: '', tagline: '', story: '' }, verificationStatus: 'not_started', payoutStatus: 'not_connected',
   publishedPhotoCounts: [], storeHoursWindows: 0, hasBooth: false, bazaarDayOpen: true }
 
 describe('onboardingChecklist', () => {
@@ -10,9 +10,17 @@ describe('onboardingChecklist', () => {
     expect(c.steps.map((s) => s.key)).toEqual(['booth', 'verification', 'payouts', 'product', 'storeHours', 'bazaarDay'])
     expect([c.done, c.total, c.next]).toEqual([0, 6, 'booth'])
   })
-  test('the booth step needs a logo, a cover photo and a tagline', () => {
-    expect(onboardingChecklist({ ...empty, shop: { logo: '/l.png', cover: '/c.png', tagline: '  ' } }).steps[0]!.done).toBe(false)
-    expect(onboardingChecklist({ ...empty, shop: { logo: '/l.png', cover: '/c.png', tagline: 'Hand-thrown mugs' } }).steps[0]!.done).toBe(true)
+  test('the booth step needs a logo, a cover photo, a tagline and an About the Maker story', () => {
+    const blankTagline = onboardingChecklist({ ...empty, shop: { logo: '/l.png', cover: '/c.png', tagline: '  ', story: 'I throw every mug by hand.' } }).steps[0]!
+    expect([blankTagline.done, blankTagline.missing]).toEqual([false, ['tagline']])
+    const noStory = onboardingChecklist({ ...empty, shop: { logo: '/l.png', cover: '/c.png', tagline: 'Hand-thrown mugs', story: null } }).steps[0]!
+    expect([noStory.done, noStory.missing]).toEqual([false, ['story']])
+    const full = onboardingChecklist({ ...empty, shop: { logo: '/l.png', cover: '/c.png', tagline: 'Hand-thrown mugs', story: 'I throw every mug by hand.' } }).steps[0]!
+    expect([full.done, full.missing]).toEqual([true, []])
+  })
+  test('only the booth step carries missing fields', () => {
+    expect(onboardingChecklist(empty).steps[0]!.missing).toEqual(['logo', 'cover', 'tagline', 'story'])
+    expect(onboardingChecklist(empty).steps.slice(1).every((s) => !('missing' in s))).toBe(true)
   })
   test('a submitted verification counts; payouts must be active', () => {
     const c = onboardingChecklist({ ...empty, verificationStatus: 'submitted', payoutStatus: 'onboarding' })
@@ -30,9 +38,17 @@ describe('onboardingChecklist', () => {
     expect(had.steps.find((s) => s.key === 'bazaarDay')!.done).toBe(true)
   })
   test('everything done: next is null', () => {
-    const c = onboardingChecklist({ shop: { logo: 'l', cover: 'c', tagline: 't' }, verificationStatus: 'verified', payoutStatus: 'active',
+    const c = onboardingChecklist({ shop: { logo: 'l', cover: 'c', tagline: 't', story: 's' }, verificationStatus: 'verified', payoutStatus: 'active',
       publishedPhotoCounts: [4], storeHoursWindows: 2, hasBooth: true, bazaarDayOpen: false })
     expect([c.done, c.total, c.next]).toEqual([6, 6, null])
+  })
+})
+
+describe('boothProfileMissing', () => {
+  test('lists empty or blank fields in a fixed order; missing keys count as empty', () => {
+    expect(boothProfileMissing({})).toEqual(['logo', 'cover', 'tagline', 'story'])
+    expect(boothProfileMissing({ logo: 'l', cover: 'c', tagline: ' \n', story: 'About' })).toEqual(['tagline'])
+    expect(boothProfileMissing({ logo: 'l', cover: 'c', tagline: 't', story: 's' })).toEqual([])
   })
 })
 

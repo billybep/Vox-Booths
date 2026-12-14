@@ -125,9 +125,18 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
       const d = (await call('GET', '/api/seller/dashboard')).json.data
       has('dashboard', d); has('onboarding', d.onboarding); has('today', d.today); has('audience', d.audience)
       for (const s of d.onboarding.steps) { has('onboardingStep', s); assert.ok(sellerOnboarding.stepKeys.includes(s.key), s.key) }
+      const booth = d.onboarding.steps.find((s) => s.key === 'booth'); has('boothStep', booth)
+      assert.ok(booth.missing.every((k) => sellerOnboarding.boothFields.includes(k)), 'booth.missing uses known fields')
+      assert.equal(booth.done, booth.missing.length === 0)
       assert.equal(d.onboarding.total, d.onboarding.steps.length)
       if (d.today.nextBazaarDay) has('nextBazaarDay', d.today.nextBazaarDay)
     }
+  })
+  test('admin sellers: boothProfileMissing (additive, informational)', async () => {
+    api.reset('busy'); api.setRole('admin')
+    const list = (await call('GET', '/api/admin/sellers')).json.data
+    for (const s of list) { assert.deepEqual(sellerOnboarding.responseFields.adminSeller.filter((f) => !Object.hasOwn(s, f)), []); assert.ok(s.boothProfileMissing.every((k) => sellerOnboarding.boothFields.includes(k))) }
+    assert.ok(list.some((s) => s.boothProfileMissing.length > 0), 'the fixture has an incomplete booth')
   })
   test('buyer orders', async () => {
     api.reset('busy'); api.setRole('buyer')
