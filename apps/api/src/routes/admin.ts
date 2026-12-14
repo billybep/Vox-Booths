@@ -15,6 +15,7 @@ import { refundVendorOrder } from './seller'
 import { toReview } from './catalog'
 import { mfaRoutes } from './mfa'
 import { parseOptionalImage } from '../lib/site-images'
+import { boothProfileMissing } from '../lib/seller-onboarding'
 import { mediaRules } from './site-images'
 
 const SHOP_STATUSES = ['approved', 'rejected', 'suspended', 'pending']
@@ -84,7 +85,7 @@ export function adminRoutes(r: Router) {
       from shops s join users u on u.id = s.owner_id left join verifications v on v.shop_id = s.id left join payout_accounts pa on pa.shop_id = s.id
       where true ${status ? sql`and s.status = ${status}` : sql``} ${q ? sql`and (s.name ilike ${'%' + q + '%'} or u.email ilike ${'%' + q + '%'})` : sql``}
       order by s.created_at desc`
-    return rows.map((s: any) => ({ ...toShop(s), owner: { email: s.owner_email, fullName: s.owner_name },
+    return rows.map((s: any) => ({ ...toShop(s), owner: { email: s.owner_email, fullName: s.owner_name }, boothProfileMissing: boothProfileMissing(s),
       verificationDetail: { status: s.verification_status, businessType: s.verification_data?.businessType, businessName: s.verification_data?.businessName, legalName: s.verification_data?.legalName,
         phone: s.verification_data?.phone, city: s.verification_data?.city, state: s.verification_data?.state,
         ...(reviewer ? { digest: s.verification_digest ?? null } : {}) }, payoutStatus: s.payout_status }))

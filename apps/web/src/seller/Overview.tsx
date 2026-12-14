@@ -10,6 +10,7 @@ import { boothAddress, useSiteOrigin } from '../lib/origin'
 import { formatCents, formatDate } from '../lib/format'
 import { href } from '../lib/router'
 import { Panel, StatusPill, payoutStatusLabel } from './ui'
+import { missingBoothText } from '../lib/booth-profile'
 
 const SHOP_STATUS: Record<string, string> = { approved: 'Live', pending: 'Under review', rejected: 'Not approved', suspended: 'Suspended' }
 
@@ -26,7 +27,7 @@ function Stat({ label, value, detail, icon: Icon }: { label: string; value: Reac
 // The booth launch checklist. The API decides what is done (d.onboarding, WP3); an older API without it falls back to
 // the four steps the dashboard always had.
 const STEP_COPY: Record<string, { label: string; detail: string; url: string }> = {
-  booth: { label: 'Personalize your booth', detail: 'Add your logo, cover photo and tagline.', url: '/studio/booth' },
+  booth: { label: 'Personalize your booth', detail: 'Add your logo, cover photo, tagline and About the Maker story.', url: '/studio/booth' },
   verification: { label: 'Verify your identity', detail: 'Our team reviews your details.', url: '/studio/verification' },
   payouts: { label: 'Connect payouts', detail: 'Stripe sends your earnings to your bank.', url: '/studio/payouts' },
   product: { label: 'Publish your first product', detail: 'With at least 3 photos, a price and shipping details.', url: '/studio/products/new' },
@@ -34,9 +35,14 @@ const STEP_COPY: Record<string, { label: string; detail: string; url: string }> 
   bazaarDay: { label: 'Claim a booth at a Bazaar Day', detail: 'Join the next live market day.', url: '/studio/bazaar-days' },
 }
 
+function boothDetail(missing: unknown) {
+  const text = missingBoothText(missing)
+  return text ? { detail: `Still needed: ${text}.` } : {}
+}
+
 function launchSteps(d: any) {
   const list = Array.isArray(d.onboarding?.steps) ? d.onboarding.steps.filter((s: any) => STEP_COPY[s.key]) : null
-  if (list?.length) return list.map((s: any) => ({ key: s.key, done: !!s.done, ...STEP_COPY[s.key] }))
+  if (list?.length) return list.map((s: any) => ({ key: s.key, done: !!s.done, ...STEP_COPY[s.key], ...(s.key === 'booth' && !s.done ? boothDetail(s.missing) : {}) }))
   const shop = d.shop
   return [
     { key: 'booth', done: !!shop.story && !!shop.logo, ...STEP_COPY.booth, detail: 'Add your logo, cover photo and story.' },

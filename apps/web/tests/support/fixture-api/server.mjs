@@ -172,7 +172,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
       recentOrders: [], unreadThreads: 0, lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
     // Like lib/seller-onboarding.ts: the checklist, today and audience are decided by the API.
-    const steps = (done) => { const list = Object.entries(done).map(([key, d]) => ({ key, done: d })); const n = list.filter((x) => x.done).length
+    const steps = (done) => { const list = Object.entries(done).map(([key, d]) => (key === 'booth' ? { key, done: d, missing: d ? [] : ['tagline', 'story'] } : { key, done: d })); const n = list.filter((x) => x.done).length
       return { steps: list, done: n, total: list.length, next: list.find((x) => !x.done)?.key ?? null } }
     const nextBazaarDay = { slug: 'harvest-makers-market', name: 'Harvest Makers Market', startsAt: '2027-01-16T15:00:00.000Z', claimClosesAt: '2027-01-15T15:00:00.000Z', boothClaimed: false }
     const today = { storeHours: { openNow: true, hoursToday: '10:00 AM – 6:00 PM ET', opensNext: null }, hasStoreHours: true, nextBazaarDay }
@@ -189,7 +189,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   }
   const BUSY_SHOPS = {
     shp_greenmtn: { status: 'pending', verification: { status: 'submitted', businessType: 'individual', legalName: 'Sample Legal Name', phone: '(555) 010-0100', city: 'Burlington', state: 'VT' }, payoutStatus: 'not_connected' },
-    shp_loom: { status: 'pending', verification: { status: 'not_started' }, payoutStatus: 'not_connected' },
+    shp_loom: { status: 'pending', verification: { status: 'not_started' }, payoutStatus: 'not_connected', boothProfileMissing: ['tagline', 'story'] },
     shp_indigooak: { status: 'suspended', statusReason: 'Sample: repeated late shipments' },
     shp_steelcity: { status: 'rejected', statusReason: 'Sample: items not handmade' },
   }
@@ -203,7 +203,9 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const detail = status === 'approved' && verification.status === 'submitted' ? { ...verification, status: 'verified' } : verification
     return { ...publicShop(sh), ownerId: sh.ownerId, status, statusReason: e.statusReason ?? o.statusReason ?? '', featured: e.featured ?? !!sh.featured, createdAt: '2026-10-01T00:00:00Z',
       owner: { fullName: sh.name + ' owner', email: sh.slug + '@example.com' },
-      verificationDetail: reviewer ? { ...detail, digest: detail.status === 'submitted' ? digestOf(sh.id) : null } : detail, payoutStatus: o.payoutStatus || 'active' }
+      verificationDetail: reviewer ? { ...detail, digest: detail.status === 'submitted' ? digestOf(sh.id) : null } : detail, payoutStatus: o.payoutStatus || 'active',
+      // Like lib/seller-onboarding.ts boothProfileMissing; a scenario can override it.
+      boothProfileMissing: o.boothProfileMissing || ['logo', 'cover', 'tagline', 'story'].filter((k) => !String(publicShop(sh)[k] ?? '').trim()) }
   })
   const adminProducts = () => {
     const extra = scenario === 'busy' ? [{ ...PRODUCTS[4], id: 'prd_sample_draft', slug: 'sample-draft', title: 'Sample draft listing', status: 'draft' }] : []

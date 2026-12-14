@@ -11,8 +11,18 @@ export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 /** A product needs at least this many photos for the "first product" step (PDF: guided photo checklist, 3 minimum). */
 export const MIN_PRODUCT_PHOTOS = MIN_LISTING_PHOTOS
 
+/** What a booth needs before it launches (WP4): branding plus a tagline and an About the Maker story (`shops.story`). */
+export const BOOTH_PROFILE_FIELDS = ['logo', 'cover', 'tagline', 'story'] as const
+export type BoothProfileField = (typeof BOOTH_PROFILE_FIELDS)[number]
+type BoothProfile = Partial<Record<BoothProfileField, string | null>>
+
+/** The booth profile fields still empty (blank text counts as empty), in BOOTH_PROFILE_FIELDS order. */
+export function boothProfileMissing(shop: BoothProfile): BoothProfileField[] {
+  return BOOTH_PROFILE_FIELDS.filter((k) => { const v = shop[k]; return typeof v !== 'string' || v.trim() === '' })
+}
+
 export interface OnboardingInput {
-  shop: { logo?: string | null; cover?: string | null; tagline?: string | null }
+  shop: BoothProfile
   verificationStatus: string | null | undefined
   payoutStatus: string | null | undefined
   /** Image counts of the shop's published products. */
@@ -25,16 +35,16 @@ export interface OnboardingInput {
 }
 
 export function onboardingChecklist(i: OnboardingInput) {
-  const filled = (v: unknown) => typeof v === 'string' && v.trim() !== ''
+  const missing = boothProfileMissing(i.shop)
   const done: Record<OnboardingStep, boolean> = {
-    booth: filled(i.shop.logo) && filled(i.shop.cover) && filled(i.shop.tagline),
+    booth: missing.length === 0,
     verification: ['submitted', 'verified'].includes(String(i.verificationStatus)),
     payouts: i.payoutStatus === 'active',
     product: i.publishedPhotoCounts.some((n) => n >= MIN_PRODUCT_PHOTOS),
     storeHours: i.storeHoursWindows > 0,
     bazaarDay: i.hasBooth,
   }
-  const steps = ONBOARDING_STEPS.filter((key) => key !== 'bazaarDay' || i.hasBooth || i.bazaarDayOpen).map((key) => ({ key, done: done[key] }))
+  const steps = ONBOARDING_STEPS.filter((key) => key !== 'bazaarDay' || i.hasBooth || i.bazaarDayOpen).map((key) => (key === 'booth' ? { key, done: done[key], missing } : { key, done: done[key] }))
   return { steps, done: steps.filter((s) => s.done).length, total: steps.length, next: steps.find((s) => !s.done)?.key ?? null }
 }
 
@@ -59,7 +69,7 @@ export async function dashboardExtras(sql: SQL, shop: any, products: any[], veri
   const [{ booked }] = await q`select exists(select 1 from event_booths b join bazaar_events e on e.id = b.event_id
     where b.shop_id = ${shop.id} and b.status = 'claimed' and e.status = 'published') as booked`
   const onboarding = onboardingChecklist({
-    shop: { logo: shop.logo, cover: shop.cover, tagline: shop.tagline }, verificationStatus, payoutStatus,
+    shop: { logo: shop.logo, cover: shop.cover, tagline: shop.tagline, story: shop.story }, verificationStatus, payoutStatus,
     publishedPhotoCounts: products.filter((p) => p.status === 'published').map((p) => (Array.isArray(p.images) ? p.images.length : 0)),
     storeHoursWindows: hours.weekly.length, hasBooth: booked === true,
     bazaarDayOpen: !!nextDay && new Date(nextDay.claim_closes_at) > now,

@@ -88,7 +88,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/admin/stats` | GMV, fees, sellers, pending, live products, open reports, recent orders |
-| GET | `/api/admin/sellers?status=` | includes owner, verification detail, payout status |
+| GET | `/api/admin/sellers?status=` | includes owner, verification detail, payout status, `boothProfileMissing` (empty fields among `logo`, `cover`, `tagline`, `story`; informational, approval is not blocked) |
 | PATCH | `/api/admin/sellers/:id` | `{ status: approved\|rejected\|suspended\|pending, reason }` (reason required to reject/suspend) |
 | GET | `/api/admin/products?status=` | |
 | PATCH | `/api/admin/products/:id` | `{ status: published\|removed, reason }` |
@@ -406,7 +406,7 @@ Reminder emails are sent by the API itself once a minute (`REMINDERS=off` turns 
 
 Additive fields on `GET /api/seller/dashboard` (no new route, no migration). All are computed by the API (`apps/api/src/lib/seller-onboarding.ts`) for the caller's own shop; the web only displays them.
 
-- `onboarding: { steps: [{ key, done }], done, total, next }`. `key` is one of `booth` (logo, cover photo and tagline all set), `verification` (`submitted` or `verified`), `payouts` (`active`), `product` (a published product with at least 3 photos), `storeHours` (at least one weekly window) and `bazaarDay` (a claimed booth at a published Bazaar Day, past or upcoming). The `bazaarDay` step is left out (`total` 5) while no published Bazaar Day takes booth claims and the shop never had a booth. `next` is the first step not done, or `null`.
+- `onboarding: { steps: [{ key, done, missing? }], done, total, next }`. `key` is one of `booth` (logo, cover photo, tagline and About the Maker story all set; this step also carries `missing`, the empty fields among `logo`, `cover`, `tagline`, `story`), `verification` (`submitted` or `verified`), `payouts` (`active`), `product` (a published product with at least 3 photos), `storeHours` (at least one weekly window) and `bazaarDay` (a claimed booth at a published Bazaar Day, past or upcoming). The `bazaarDay` step is left out (`total` 5) while no published Bazaar Day takes booth claims and the shop never had a booth. `next` is the first step not done, or `null`.
 - `today: { storeHours, hasStoreHours, nextBazaarDay }`. `storeHours` has the same shape as a shop's `openNow`/`hoursToday`/`opensNext` status. `nextBazaarDay` is the earliest published Bazaar Day that has not ended, `{ slug, name, startsAt, claimClosesAt, boothClaimed }`, or `null`.
 - `audience: { followers, newFollowers30d, buyers, repeatBuyers }`. Followers count active members only (migration 0018); both follower fields are `null` when 0018 is not applied. `buyers` is the distinct order emails of the shop's paid, not cancelled or refunded orders; `repeatBuyers` is the number of those with more than one order.
 
