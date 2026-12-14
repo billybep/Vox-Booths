@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
+import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -153,7 +154,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const reset = (s = 'seed') => {
     scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
     reviewsPosted = []
-    payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows()
+    payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
   }
   // Synthetic stand-in for verification_digest(data): changes whenever the submission changes (changeVerification).
@@ -359,6 +360,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
       if (!['delivered', 'picked_up'].includes(vo.v.status)) return send(err(409, 'NOT_DELIVERED', 'You can review this item once it has been delivered or picked up.'))
       return send(ok({ url: `${PRODUCTS[(++seq) % PRODUCTS.length].images[0]}#fx-review-${seq}`, type: 'image/jpeg', bytes: 1234 }))
     }
+    // Live booths, doorbell and push (apps/api/src/routes/live.ts); off unless a test calls api.setLive().
+    { const approved = (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null
+      const lv = handleLive(req.method, url, user, approved, () => (user?.shopId ? SHOPS.find((s) => s.id === user.shopId) : null) || null)
+      if (lv) return send([lv[0], lv[1]], lv[2] || {}) }
     const fl = handleFollows(req.method, url, user, (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null); if (fl) return send(fl)
 
     // ---- Bazaar Days (apps/api/src/routes/bazaar-days.ts) ----
@@ -602,6 +607,9 @@ export function startFixtureApi({ port = 4000 } = {}) {
     setNoVersion: (on) => { noVersion = !!on },
     /** H3: the seller resubmits, so the digest a reviewer already loaded becomes stale. */
     /** Test hook: a shop from the quick signup with no city/state yet (boothProfileMissing gains 'location'). */
+    /** Test hook: live booths and push (see live.mjs setLive). */
+    setLive: (opts) => setLive(opts),
+    liveRings: () => liveRings(),
     clearLocation: (shopId) => { noLocation.add(shopId) },
     changeVerification: (shopId) => { digestVersions[shopId] = (digestVersions[shopId] || 0) + 1 },
     digestOf: (shopId) => digestOf(shopId),

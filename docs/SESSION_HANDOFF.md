@@ -48,7 +48,8 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 - Applied migrations: **0001–0018**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14.
 - Pending: **0019** (`0019_review_photos`, PR #157): adds `reviews.photos jsonb` (at most 3 strings), no new grant. Rehearsed on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-review-photos.sh`, 13/13, including the reverse draft `docs/database/rollback/0019_review_photos.down.sql.draft.txt`). Not applied: waits for the owner's approval and a temporary token. Apply it before `dev` goes to `main`; until then reviews without photos work and reviews with photos get 503.
 - Pending: **0020** (`0020_bazaar_day_details`, PR #158): adds `bazaar_events.description` (text, default `''`, at most 1000) and `cancel_reason` (only on a cancelled row, at most 500), with `vb_app` column grants `INSERT (description)` and `UPDATE (description, cancel_reason)`. Rehearsed on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-bazaar-day-details.sh`, 18/18, including the reverse draft `docs/database/rollback/0020_bazaar_day_details.down.sql.draft.txt`; `verify-bazaar-day-api.sh` 40/40 with and without 0020 via `VBX_STOP_AT=0019`). Not applied: same approval and token as 0019, apply 0019 then 0020 before `dev` goes to `main`. Until then a Bazaar Day without a description saves as before, one with a description gets 503, and the cancel reason stays in the audit log.
-- Instructions for the database team (Maxwel) for 0019 and 0020: `docs/database/DB_TASKS_MAXWEL_0019_0020.md`.
+- Pending: **0021** (`0021_live_booths_and_push`, PR #LIVEPR): tables `push_subscriptions`, `doorbell_rings`, `live_sessions` with narrow `vb_app` grants. Rehearsed with `docs/database/audit/tools/verify-live.sh` (25/25 plus 5/5 reverse). Not applied; until then live and push writes answer 503 and booths read as not live.
+- Instructions for the database team (Maxwel, who has his own access) for 0019, 0020 and 0021: `docs/database/DB_TASKS_MAXWEL_0019_0020.md`.
 - 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
   1. The owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry).
@@ -74,7 +75,10 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Review photos + Verified purchase label (migration 0019, not applied yet) | Merged to `dev` (#157) |
 | Bazaar Day description + cancel reason (migration 0020, not applied yet) | Merged to `dev` (#158) |
 | My Shop Dashboard Money view: earnings by week, pending vs paid payouts (`money` on `GET /api/seller/payouts`; no migration) | Merged to `dev` (#159) |
-| New-seller payout hold: Marketplace Admin switch `payoutHold` in Settings, transfers wait N days after the first paid sale (no migration) | PR #160 to `dev` |
+| New-seller payout hold: Marketplace Admin switch `payoutHold` in Settings, transfers wait N days after the first paid sale (no migration) | Merged to `dev` (#160) |
+| Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
+| Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
+| Live booths (LiveKit), doorbell and web push "live now" (migration 0021, not applied yet; `/studio/live`, booth room, Following alerts) | PR #LIVEPR to `dev`. Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -84,7 +88,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 6. Next steps
 
-1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders (done), seller onboarding checklist (done), and so on. Web push ("live now") is deferred: it needs VAPID keys. Each one goes on a `feature/...` branch with its PR targeting `dev`.
+1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders (done), seller onboarding checklist (done), and so on. Each one goes on a `feature/...` branch with its PR targeting `dev`.
 2. Move the web to the new Netlify account, following `docs/NETLIFY_ACCOUNT_SWITCH.md`:
    1. ~~Apply 0017, merge #139 into `dev`.~~ Done 2026-12-13.
    2. ~~Rewrite the 3 `voxbazaar.netlify.app` photo URLs.~~ Done 2026-12-13.
@@ -106,14 +110,13 @@ No outside service needed:
 7. **3-field seller signup (WP3).** Done (#162). No migration after all: `''` means "not added yet" in the NOT NULL text columns, the contract keeps its types (mobile-compatible), and approval needs a city and state (409 `LOCATION_REQUIRED`).
 
 Needs an outside service or the owner's keys:
-- Live booths with video (WP6): LiveKit Cloud account and keys; pages `/studio/live` and the booth room.
-- Web push "live now" and doorbell alerts: VAPID keys.
+- ~~Live booths with video (WP6), web push "live now" and doorbell alerts.~~ Built (#LIVEPR, migration 0021). To switch on: a LiveKit Cloud project (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) and VAPID keys (`bun run src/jobs/vapid-keys.ts`) on Railway.
 - $19.99 seller subscription, Apple Pay / Google Pay, tax calculation: Stripe production setup.
 
 Operations (owner):
 - Release `dev` → `main` only on the owner's "merge ke main".
 - New Netlify site (`docs/NETLIFY_ACCOUNT_SWITCH.md`), set `NEXT_PUBLIC_SITE_URL`.
-- Revoke the temporary Supabase token used for 0018; check `RESEND_API_KEY` on Railway (reminder emails).
+- Check `RESEND_API_KEY` on Railway (reminder emails).
 - Remove test products from the live site; the seller re-uploads the 6 Hollow Creek Studio photos.
 - Database team brief (post-rollout tidy-up, PG 17.11 tests, reverse scripts for 0017-0018, proposal for 0019) was handed over on 2026-12-14.
 

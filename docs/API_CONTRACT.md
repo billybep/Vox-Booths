@@ -482,3 +482,26 @@ clients that still send them, such as the mobile app, work unchanged. Until city
   `boothProfileMissing`;
 - `PATCH /api/admin/sellers/:id` with `status: approved` answers 409 `LOCATION_REQUIRED`, so the shop never appears
   publicly without its city and state (buyers see city and state only, never a home address).
+
+## Live booths, doorbell and web push (migration 0021)
+
+All of it is off unless the API has its keys: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (video) and
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (push; `bun run src/jobs/vapid-keys.ts` prints a pair).
+Without migration 0021 the reads answer "not live" and the writes answer 503 `FEATURE_UNAVAILABLE`.
+
+| Route | Who | Answer |
+| --- | --- | --- |
+| `GET /api/push/config` | anyone | `{ enabled, publicKey }` |
+| `PUT /api/push/subscription` | member | body `{ endpoint, keys: { p256dh, auth } }` (https endpoint); `{ subscribed: true }`; 503 `PUSH_UNAVAILABLE` without VAPID keys |
+| `DELETE /api/push/subscription` | member | body `{ endpoint }`; removes only the caller's own subscription; `{ subscribed: false }` |
+| `POST /api/push/test` | member | sends a test notification to the caller's devices: `{ devices, sent }` |
+| `GET /api/live` | anyone | booths live now: `{ enabled, booths: [{ shop, session }] }` |
+| `GET /api/shops/:slug/live` | anyone | `{ enabled, live }`, where `live` is the open session or `null` |
+| `POST /api/shops/:slug/live/viewer` | member | `{ url, token, room, session }` (view-only, hidden, 2 h); 409 `NOT_LIVE`, 503 `LIVE_UNAVAILABLE` |
+| `POST /api/shops/:slug/doorbell` | member | `{ rung, notified }`; 409 `OWN_SHOP`; 429 `RATE_LIMITED` with `Retry-After` (one ring per member and booth every 10 minutes) |
+| `GET /api/seller/live` | approved seller | `{ enabled, canGoLive, pushEnabled, devices, session, rings: [{ at, firstName }] }` |
+| `POST /api/seller/live/start` | approved seller | body `{ title }` (at most 120); `{ session, url, token, room }` (camera and microphone only, 4 h). Followers get one "live now" push per session |
+| `POST /api/seller/live/heartbeat` | approved seller | `{ session }`; keeps the session open; a session with no heartbeat for 90 s counts as ended |
+| `POST /api/seller/live/end` | approved seller | `{ ended }` |
+
+Buyers see a first name only on a doorbell ring, never an email.

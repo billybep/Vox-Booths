@@ -9,7 +9,7 @@ const WEB = fileURLToPath(new URL('../../', import.meta.url))
 const png = (file) => { const b = readFileSync(join(WEB, file)); return { signature: b.subarray(0, 8).toString('hex'), width: b.readUInt32BE(16), height: b.readUInt32BE(20) } }
 const PNG_SIGNATURE = '89504e470d0a1a0a'
 
-describe('web app manifest (installable, no service worker)', () => {
+describe('web app manifest (installable, push-only service worker)', () => {
   const m = manifest()
   test('identity, start URL and standalone display', () => {
     assert.equal(m.name, 'VoxBooths'); assert.equal(m.short_name, 'VoxBooths')
@@ -42,10 +42,13 @@ describe('web app manifest (installable, no service worker)', () => {
     assert.deepEqual(script.match(/https?:\/\/[^\s'"`]+/g), null)
     assert.doesNotMatch(script, /\bfetch\(/)
   })
-  test('there is no service worker', () => {
+  test('the only service worker is public/sw.js, for push alone (no fetch handler, no caching)', () => {
     const files = (dir) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : [p] })
-    assert.deepEqual(files(join(WEB, 'public')).filter((p) => /(^|[\\/])(sw|service-?worker)[^\\/]*\.js$/i.test(p)), [])
+    assert.deepEqual(files(join(WEB, 'public')).filter((p) => /(^|[\\/])(sw|service-?worker)[^\\/]*\.js$/i.test(p)).map((p) => p.slice(WEB.length).replace(/\\/g, '/')), ['public/sw.js'])
+    const sw = readFileSync(join(WEB, 'public/sw.js'), 'utf8')
+    assert.doesNotMatch(sw, /addEventListener\(\s*['"]fetch['"]/); assert.doesNotMatch(sw, /\bcaches\b/)
+    assert.match(sw, /addEventListener\(\s*['"]push['"]/)
     const sources = [...files(join(WEB, 'src')), ...files(join(WEB, 'app'))].filter((p) => /\.(t|j)sx?$/.test(p))
-    assert.deepEqual(sources.filter((p) => readFileSync(p, 'utf8').includes('serviceWorker')), [])
+    assert.deepEqual(sources.filter((p) => readFileSync(p, 'utf8').includes('serviceWorker')).map((p) => p.slice(WEB.length).replace(/\\/g, '/')), ['src/features/push.ts'])
   })
 })

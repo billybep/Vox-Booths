@@ -13,6 +13,7 @@ export const SHOP_ACCESS = {
   communication: ['approved', 'pending'], // review replies and replies to buyer messages
   fulfillment: ['approved'],
   transfers: ['approved'],
+  live: ['approved'], // live booth video and its "live now" alerts (routes/live.ts)
 } as const
 export type ShopAccess = keyof typeof SHOP_ACCESS
 

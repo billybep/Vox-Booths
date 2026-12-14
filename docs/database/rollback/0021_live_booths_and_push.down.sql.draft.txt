@@ -1,0 +1,20 @@
+-- Reverse of 0021. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Drops push_subscriptions, doorbell_rings and live_sessions with their
+-- indexes and grants. DATA LOSS: browsers' notification subscriptions (members must turn notifications on again),
+-- doorbell history and live session history exist only in these tables. Deploy an API without routes/live.ts first, or
+-- its writes answer 503 FEATURE_UNAVAILABLE (reads answer "nothing is live").
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0021' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0021 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.live_sessions WHERE ended_at IS NULL) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: a booth is live right now; end it first';
+  END IF;
+END
+$pre$;
+REVOKE ALL ON TABLE voxbazaar.push_subscriptions, voxbazaar.doorbell_rings, voxbazaar.live_sessions FROM vb_app;
+DROP TABLE voxbazaar.live_sessions;
+DROP TABLE voxbazaar.doorbell_rings;
+DROP TABLE voxbazaar.push_subscriptions;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0021';

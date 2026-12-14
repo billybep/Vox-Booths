@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BadgeCheck, CalendarDays, ClipboardCheck, Clock, CreditCard, DollarSign, ExternalLink, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
+import { BadgeCheck, CalendarDays, ClipboardCheck, Clock, CreditCard, DollarSign, ExternalLink, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, Radio, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
 import { can, STAFF_ROLE_LABEL } from '@voxbazaar/shared'
 import { useSession } from '../state/session'
 import { href, navigate } from '../lib/router'
@@ -16,6 +16,7 @@ const sellerNavigation: NavGroup[] = [
     { label: 'Your Booth', url: '/studio/booth', icon: Store },
     { label: 'Products', url: '/studio/products', icon: Package },
     { label: 'Bazaar Days', url: '/studio/bazaar-days', icon: CalendarDays },
+    { label: 'Live booth', url: '/studio/live', icon: Radio },
   ] },
   { title: 'Sales', items: [
     { label: 'Orders', url: '/studio/orders', icon: ListChecks },
