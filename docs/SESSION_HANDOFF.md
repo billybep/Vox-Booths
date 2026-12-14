@@ -46,7 +46,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
 - Applied migrations: **0001–0018**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14.
-- Pending: **0019** (`0019_review_photos`, branch `feature/review-photos`): adds `reviews.photos jsonb` (at most 3 strings), no new grant. Rehearsed on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-review-photos.sh`, 13/13, including the reverse draft `docs/database/rollback/0019_review_photos.down.sql.draft.txt`). Not applied: waits for the owner's approval and a temporary token. Apply it before `dev` goes to `main`; until then reviews without photos work and reviews with photos get 503.
+- Pending: **0019** (`0019_review_photos`, PR #157): adds `reviews.photos jsonb` (at most 3 strings), no new grant. Rehearsed on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-review-photos.sh`, 13/13, including the reverse draft `docs/database/rollback/0019_review_photos.down.sql.draft.txt`). Not applied: waits for the owner's approval and a temporary token. Apply it before `dev` goes to `main`; until then reviews without photos work and reviews with photos get 503.
 - 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
   1. The owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry).
@@ -69,7 +69,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Your Booth: Find us at Bazaar Days (`bazaarDays` on `GET /api/shops/:slug`, no migration) | Merged to `dev` (#148) |
 | Listing photo rule: 3 photos to publish (existing listings grandfathered; demo script uploads 3) | Merged to `dev` (#153) |
 | Booth tagline + About required to launch (checklist `missing`, admin `boothProfileMissing`, approval not blocked; no migration) | Merged to `dev` (#156) |
-| Review photos + Verified purchase label (migration 0019, not applied yet) | `feature/review-photos`, PR to `dev` (PR number to fill in) |
+| Review photos + Verified purchase label (migration 0019, not applied yet) | PR #157 to `dev` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -93,7 +93,7 @@ Done in `dev` (not yet on `main`): follow + reminders (#144), launch checklist +
 
 No outside service needed:
 1. ~~**Booth tagline and About required (WP4).**~~ Done (#156): launch checklist `missing`, admin `boothProfileMissing`, approval not blocked. Add them to the launch checklist and to Marketplace Admin's approval view. Do not block existing shops.
-2. ~~**Review photos + "Verified purchase" label (WP8).**~~ Done (`feature/review-photos`, PR number to fill in; 0019 not applied yet). Needs migration 0019 (for example `reviews.photos jsonb`, at most 3) and an owner-approved token. Show the photos on product pages and in the seller's Reviews page.
+2. ~~**Review photos + "Verified purchase" label (WP8).**~~ Done (#157; 0019 not applied yet). Needs migration 0019 (for example `reviews.photos jsonb`, at most 3) and an owner-approved token. Show the photos on product pages and in the seller's Reviews page.
 3. **Bazaar Day description and cancel reason.** Also migration 0019: `bazaar_events.description` and `cancel_reason`. The API returns `''` and `null` today (see `docs/API_CONTRACT.md`). Could ship together with item 2.
 4. **My Shop Dashboard Money view (WP9).** Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
 5. **Payout hold for new sellers (WP5/WP10).** Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
