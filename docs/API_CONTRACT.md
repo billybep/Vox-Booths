@@ -80,7 +80,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | GET | `/api/seller/orders` | vendor orders incl. `buyer`, `shipTo`, `platformFeeCents`, `payoutCents` |
 | PATCH | `/api/seller/orders/:id` | `{ status?, carrier?, tracking? }` (409 on invalid transition) |
 | GET/PUT | `/api/seller/shipping` | `{ flatRateCents, freeOverCents, pickup, processingDays }` |
-| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders }` |
+| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders, money }` (`money`: see "My Shop Dashboard Money view") |
 | POST | `/api/seller/payouts/onboarding` | → `{ url }` Stripe Connect Express onboarding link |
 | GET/PUT | `/api/seller/verification` | INFORM Consumers Act details: `{ businessType, legalName, businessName, phone, addressLine1, city, state, zip, homeBased, agreement }`. Tax ID and bank details are collected by Stripe, never by VoxBazaar. |
 
@@ -431,3 +431,21 @@ Additive field on `GET /api/shops/:slug` (no new route, no migration): `bazaarDa
 - Rate limit: `POST /api/reviews/photos` 60 per 10 minutes per address, 30 per account.
 - Photos are written once, with the review. Moderation removes the whole review (`status: removed`); the public routes only return published reviews.
 - Before migration 0019 is applied, reviews without photos work as before; a review sent with photos gets 503 `REVIEW_PHOTOS_UNAVAILABLE`.
+
+## My Shop Dashboard Money view (WP9)
+
+Additive `money` on `GET /api/seller/payouts` (no new route, no migration), computed by the API
+(`apps/api/src/lib/seller-money.ts`) from the caller's own paid vendor orders and their `seller_transfer_operations`.
+All amounts are integer cents.
+
+- `money.timeZone`: `America/New_York`.
+- `money.weeks: [{ weekStart, orders, salesCents, feeCents, earningsCents }]`: 12 weeks, oldest first, ending with the
+  current week. `weekStart` is the Monday (`YYYY-MM-DD`, ET calendar). An order counts in the week it was placed;
+  cancelled and refunded orders count nowhere. `salesCents` is items plus shipping, `feeCents` the platform fee,
+  `earningsCents` the seller's payout amount.
+- `money.totals: { orders, salesCents, feeCents, earningsCents }`: the sum of the 12 weeks.
+- `money.payouts: { paidCents, sendingCents, needsReviewCents, readyCents, inProgressCents, lastPaidAt }`: every live
+  order (any age) is in exactly one bucket. By its transfer first: `succeeded` is paid (`lastPaidAt` is the latest
+  `completed_at`), `pending`/`in_flight` is sending, `failed`/`needs_reconciliation` is needs review. Without a transfer:
+  delivered or picked up is ready, otherwise in progress.
+

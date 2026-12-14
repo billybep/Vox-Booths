@@ -149,6 +149,22 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(await card.locator('[role=alert]').count(), 0)
   })
 
+  test('money view: earnings by week and pending vs paid payouts, with a table of every week', async () => {
+    api.setPayout('active')
+    const { page, errors } = await open('/studio/payouts')
+    await hydrated(page, '[data-money=total]')
+    assert.equal(await text(page.locator('[data-money=total]')), '$1,360.90')   // 31 sample orders × $43.90, from the API
+    assert.match(await text(page.locator('main')), /from 31 orders/)
+    assert.match(await text(page.locator('[data-payout=paid]')), /Paid to your bank.*Last payout sent Dec 11, 2026.*\$878\.00/s)
+    assert.match(await text(page.locator('[data-payout=sending]')), /\$43\.90/)
+    assert.equal(await page.locator('[data-payout=needsReview]').count(), 0, 'no review row when nothing needs it')
+    await page.getByText('Show as a table').click()
+    const rows = page.locator('table[data-money=weeks] tbody tr')
+    assert.equal(await rows.count(), 12)
+    assert.match(await text(rows.first()), /3\s*\$138\.00\s*−\$6\.30\s*\$131\.70/)   // this week first
+    assert.deepEqual(errors, [])
+  })
+
   test('payout setup when Stripe is unavailable explains it and changes nothing', async () => {
     api.setPayout('not_connected')
     const { page } = await open('/studio/payouts')

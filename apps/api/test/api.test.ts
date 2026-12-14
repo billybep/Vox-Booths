@@ -191,6 +191,15 @@ describe('seller', () => {
     // buyer can't review before delivery
     expect((await call('POST', '/api/reviews', { vendorOrderId: vo.id, productId: 'prd_002', rating: 5, key: state.key })).status).toBe(409)
     expect((await call('PATCH', `/api/seller/orders/${vo.id}`, { status: 'delivered' }, t)).data.status).toBe('delivered')
+    // WP9 Money view: the delivered order is in this week's earnings and ready to pay out (no transfer queued without Stripe).
+    const pay = (await call('GET', '/api/seller/payouts', undefined, t)).data
+    expect(pay.money.weeks).toHaveLength(12)
+    expect(pay.money.weeks.at(-1).earningsCents).toBeGreaterThanOrEqual(vo.payoutCents)
+    expect(pay.money.payouts.readyCents).toBe(pay.availableCents)
+    expect(pay.money.payouts.paidCents + pay.money.payouts.sendingCents + pay.money.payouts.needsReviewCents + pay.money.payouts.readyCents + pay.money.payouts.inProgressCents)
+      .toBe(pay.availableCents + pay.pendingCents)
+    const otherPay = (await call('GET', '/api/seller/payouts', undefined, await loginFixture('usr_seller_lonestar'))).data
+    expect(otherPay.money.weeks.some((w: any) => w.earningsCents === vo.payoutCents && w.orders > 0) && otherPay.orders.some((o: any) => o.id === vo.id)).toBe(false)
     const rev = await call('POST', '/api/reviews', { vendorOrderId: vo.id, productId: 'prd_002', rating: 5, body: 'Beautiful glaze, even nicer in person.', key: state.key })
     expect(rev.status).toBe(201)
     expect(rev.data.authorName).toBe('Guest B.')
