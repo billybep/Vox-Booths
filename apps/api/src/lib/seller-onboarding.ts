@@ -3,6 +3,7 @@
 import type { SQL } from 'bun'
 import { MIN_LISTING_PHOTOS } from '@voxbazaar/shared'
 import { readStoreHours, storeHoursStatus } from './store-hours'
+import { locationMissing } from './seller-signup'
 
 /** The launch steps, in the order a new maker does them (PDF onboarding steps 2-5; the subscription is not built yet). */
 export const ONBOARDING_STEPS = ['booth', 'verification', 'payouts', 'product', 'storeHours', 'bazaarDay'] as const
@@ -17,12 +18,15 @@ export type BoothProfileField = (typeof BOOTH_PROFILE_FIELDS)[number]
 type BoothProfile = Partial<Record<BoothProfileField, string | null>>
 
 /** The booth profile fields still empty (blank text counts as empty), in BOOTH_PROFILE_FIELDS order. */
-export function boothProfileMissing(shop: BoothProfile): BoothProfileField[] {
-  return BOOTH_PROFILE_FIELDS.filter((k) => { const v = shop[k]; return typeof v !== 'string' || v.trim() === '' })
+export function boothProfileMissing(shop: BoothProfile & { city?: unknown; state?: unknown }): (BoothProfileField | 'location')[] {
+  const missing: (BoothProfileField | 'location')[] = BOOTH_PROFILE_FIELDS.filter((k) => { const v = shop[k]; return typeof v !== 'string' || v.trim() === '' })
+  // Quick signup (lib/seller-signup.ts) leaves city and state blank; only flagged when the shop row carries them.
+  if (('city' in shop || 'state' in shop) && locationMissing(shop)) missing.push('location')
+  return missing
 }
 
 export interface OnboardingInput {
-  shop: BoothProfile
+  shop: BoothProfile & { city?: unknown; state?: unknown }
   verificationStatus: string | null | undefined
   payoutStatus: string | null | undefined
   /** Image counts of the shop's published products. */

@@ -72,7 +72,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 ### Seller (role `seller`, own shop only)
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/seller/applications` | `{ shopName, category, city, state, fullName?, email?, password? }` creates a **pending** shop (US states only) and upgrades the user to seller |
+| POST | `/api/seller/applications` | `{ shopName, fullName?, email?, password?, category?, city?, state? }` creates a **pending** shop and upgrades the user to seller. `category`, `city` and `state` are optional (quick signup, see "Quick Open Your Shop"); when sent they are validated as before (US states only) |
 | GET | `/api/seller/dashboard` | `{ onboarding, today, audience, shop, verification, payouts, stats, lowStock, recentOrders, unreadThreads }` (see "My Shop Dashboard launch checklist") |
 | GET/PUT | `/api/seller/shop` | booth profile; slug unique and not reserved |
 | GET/POST | `/api/seller/products` | list / create |
@@ -89,7 +89,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | --- | --- | --- |
 | GET | `/api/admin/stats` | GMV, fees, sellers, pending, live products, open reports, recent orders |
 | GET | `/api/admin/sellers?status=` | includes owner, verification detail, payout status, `boothProfileMissing` (empty fields among `logo`, `cover`, `tagline`, `story`; informational, approval is not blocked) |
-| PATCH | `/api/admin/sellers/:id` | `{ status: approved\|rejected\|suspended\|pending, reason }` (reason required to reject/suspend) |
+| PATCH | `/api/admin/sellers/:id` | `{ status: approved\|rejected\|suspended\|pending, reason }` (reason required to reject/suspend). Approving a shop that has no city and state yet answers **409 `LOCATION_REQUIRED`** |
 | GET | `/api/admin/products?status=` | |
 | PATCH | `/api/admin/products/:id` | `{ status: published\|removed, reason }` |
 | GET | `/api/admin/orders` | |
@@ -470,3 +470,15 @@ Marketplace Admin › Settings › "Scheduled features" stores `featuredSchedule
 `featuredShops` / `featuredProducts`, followed by the standing picks (`featuredShopIds`, `featuredProductIds`, or
 approved shops marked Featured plus Founding Makers) without repeats. Only approved shops and live listings appear;
 an ended or not-yet-started slot changes nothing. The response shape is unchanged.
+
+## Quick Open Your Shop
+
+Open Your Shop asks for the shop name and, when signed out, the account (name, email, password). What the seller makes,
+city and state are added later in My Shop Dashboard › Booth settings (`PATCH /api/seller/shop`). No migration: a shop
+created without them stores `''` in `category`, `city` and `state`, so every field keeps its type (string) and older
+clients that still send them, such as the mobile app, work unchanged. Until city and state are set:
+
+- the launch checklist's booth step lists `location` in `missing`, and `GET /api/admin/sellers` lists it in
+  `boothProfileMissing`;
+- `PATCH /api/admin/sellers/:id` with `status: approved` answers 409 `LOCATION_REQUIRED`, so the shop never appears
+  publicly without its city and state (buyers see city and state only, never a home address).

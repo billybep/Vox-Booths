@@ -102,7 +102,7 @@ No outside service needed:
 4. ~~**My Shop Dashboard Money view (WP9).**~~ Done (#159): Payouts page, `money` on `GET /api/seller/payouts`. Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
 5. ~~**Payout hold for new sellers (WP5/WP10).**~~ Done (#160): `payoutHold` setting, off by default; held transfers go out on the next run of transfer recovery after the hold ends (an operator command, no scheduler yet). Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
 6. **Featured slots in Marketplace Admin (WP10).** Done (#161): settings key `featuredSchedule`, no migration.
-7. **3-field seller signup (WP3).** Name, email and shop name; the rest later. This changes the API contract (shops.city/state are NOT NULL), so it needs a migration and a mobile-compatible plan.
+7. **3-field seller signup (WP3).** Done (`feature/quick-signup`, PR number to fill in). No migration after all: `''` means "not added yet" in the NOT NULL text columns, the contract keeps its types (mobile-compatible), and approval needs a city and state (409 `LOCATION_REQUIRED`).
 
 Needs an outside service or the owner's keys:
 - Live booths with video (WP6): LiveKit Cloud account and keys; pages `/studio/live` and the booth room.

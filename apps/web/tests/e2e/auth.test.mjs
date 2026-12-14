@@ -145,4 +145,23 @@ describe('authentication (mock-backed)', { skip: suite.skip }, () => {
       assert.match(html, /Checking your account/, path)
     }
   })
+
+  test('Open Your Shop asks for four details only and sends nothing else', async () => {
+    const { page } = await open('/sell')
+    await hydrated(page, '.vb-sell-form form button[type=submit]')
+    for (const gone of ['City', 'State', 'What do you make?']) assert.equal(await page.locator('.vb-sell-form').getByLabel(gone, { exact: true }).count(), 0, gone)
+    api.clearRequests()
+    await page.check('.vb-check-row input'); await page.click('.vb-sell-form form button[type=submit]')
+    assert.match(await text(page.locator('.vb-sell-form form')), /at least 3 characters/)
+    assert.equal(api.requests((r) => r.path === '/api/seller/applications').length, 0, 'checked locally first')
+    await page.locator('.vb-sell-form').getByLabel('Shop name').fill('Handmade by Anna'); await page.locator('.vb-sell-form').getByLabel('Your name').fill('Anna Lee')
+    await page.locator('.vb-sell-form').getByLabel('Email').fill('buyer.a@example.com'); await page.locator('.vb-sell-form').getByLabel('Password').fill('Pottery2026')
+    await page.click('.vb-sell-form form button[type=submit]')
+    await until(async () => api.requests((r) => r.path === '/api/seller/applications').length > 0, 5000)
+    const [req] = api.requests((r) => r.path === '/api/seller/applications')
+    assert.deepEqual(Object.keys(req.body).sort(), ['email', 'fullName', 'password', 'shopName'])
+    // The API's field error lands on the email field ("An account with this email exists. Sign in first.").
+    await until(async () => (await page.locator('.vb-sell-form').getByLabel('Email').getAttribute('aria-invalid')) === 'true', 5000)
+    assert.match(await text(page.locator('.vb-sell-form form')), /An account with this email exists/)
+  })
 })

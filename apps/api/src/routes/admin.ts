@@ -1,7 +1,7 @@
 import type { ContractErrors } from '../lib/database-errors'
 import { callContract, STAFF_SESSION_ERRORS } from '../lib/database-contract'
 import { currentSessionId } from '../lib/auth'
-import { requireCookieOrigin } from '../lib/http'
+import { requireCookieOrigin, ApiError } from '../lib/http'
 import { isEmail, isStrongPassword, slugify, formatCents, STAFF_ROLE_LABEL, can } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound, type Ctx } from '../lib/http'
 import { sql, uid, audit, getSettings, DEFAULT_SETTINGS } from '../lib/db'
@@ -18,6 +18,7 @@ import { parseOptionalImage } from '../lib/site-images'
 import { boothProfileMissing } from '../lib/seller-onboarding'
 import { payoutHoldErrors } from '../lib/payout-hold'
 import { featuredScheduleErrors } from '../lib/featured-schedule'
+import { LOCATION_REQUIRED, locationMissing } from '../lib/seller-signup'
 import { mediaRules } from './site-images'
 
 const SHOP_STATUSES = ['approved', 'rejected', 'suspended', 'pending']
@@ -105,6 +106,8 @@ export function adminRoutes(r: Router) {
     const credential = await boundStaffCredential(ctx, me)
     const [s] = await sql`select s.*, u.email as owner_email from shops s join users u on u.id = s.owner_id where s.id = ${ctx.params.id}`
     if (!s) notFound('Shop')
+    // A shop goes public on approval, and buyers must see its city and state (lib/seller-signup.ts).
+    if (status === 'approved' && s.status !== 'approved' && locationMissing(s)) throw new ApiError(409, LOCATION_REQUIRED.code, LOCATION_REQUIRED.message)
     if (hasStatus || hasFeatured) {
       // One audited call; the database records the change under the staff session's account (review_shop, 0008).
       await callContract('review_shop_error', REVIEW_SHOP_ERRORS, () => sql`select * from review_shop(${credential}::text, ${s.id}::text,

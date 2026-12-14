@@ -1,6 +1,6 @@
 // Booth profile completeness (WP4). The API decides which fields are empty (`missing` on the launch checklist's booth step,
 // `boothProfileMissing` on Marketplace Admin's seller list); this only turns those keys into words.
-export const BOOTH_FIELD_LABEL: Record<string, string> = { logo: 'logo', cover: 'cover photo', tagline: 'tagline', story: 'About the Maker story' }
+export const BOOTH_FIELD_LABEL: Record<string, string> = { logo: 'logo', cover: 'cover photo', tagline: 'tagline', story: 'About the Maker story', location: 'city and state' }
 
 /** ['tagline', 'story'] → "tagline and About the Maker story". Unknown keys are skipped; nothing known gives ''. */
 export function missingBoothText(missing: unknown): string {
