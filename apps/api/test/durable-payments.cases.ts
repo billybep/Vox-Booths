@@ -377,6 +377,31 @@ describe('persistent seller transfer operations',()=>{
     store.data.accounts.get('shop-fixture').shop_status='approved'
     expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'succeeded'}]);expect(postCount()).toBe(1)
   })
+  test('a new-seller payout hold keeps the transfer pending with its frozen amount, then sends it once the hold ends',async()=>{
+    fixtures('paid');await queue()
+    const frozen=structuredClone(store.data.operations.get('vo-fixture')!)
+    store.holds.set('shop-fixture',new Date(store.clock+3*86_400_000).toISOString())
+    expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'});expect(postCount()).toBe(0)
+    expect(store.data.operations.get('vo-fixture')).toMatchObject({state:'pending',attempt_count:0,last_error_code:'PAYOUT_HOLD',amount_cents:frozen.amount_cents,idempotency_key:frozen.idempotency_key,destination_account_id:frozen.destination_account_id})
+    store.clock+=3*86_400_000-1
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'none'}]);expect(postCount()).toBe(0)
+    store.clock+=1
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'succeeded'}]);expect(postCount()).toBe(1)
+    expect(providerTransfers[0]).toMatchObject({amount:frozen.amount_cents,destination:frozen.destination_account_id,metadata:{operation_key:frozen.idempotency_key}})
+  })
+  test('switching the hold off releases a held transfer on the next recovery run',async()=>{
+    fixtures('paid');await queue();store.holds.set('shop-fixture',new Date(store.clock+86_400_000).toISOString())
+    await transfers.process('vo-fixture');expect(postCount()).toBe(0)
+    store.holds.delete('shop-fixture')
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'succeeded'}]);expect(postCount()).toBe(1)
+  })
+  test('the hold never touches a transfer already in flight: reconciliation still runs',async()=>{
+    fixtures('paid');await queue()
+    const op=store.data.operations.get('vo-fixture')!;op.state='in_flight';op.attempt_count=1;op.lease_expires_at=new Date(store.clock-1).toISOString()
+    store.holds.set('shop-fixture',new Date(store.clock+86_400_000).toISOString())
+    await transfers.recover(10)
+    expect(store.data.operations.get('vo-fixture')!.last_error_code).not.toBe('PAYOUT_HOLD')
+  })
   test('legacy completed orders without an operation are never automatically paid',async()=>{
     fixtures('paid');expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'})
     expect(store.data.operations.size).toBe(0);expect(postCount()).toBe(0)

@@ -122,7 +122,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | POST | `/api/admin/staff` | `{ email, fullName, staffRole, password }` add or promote staff |
 | GET/POST/PATCH | `/api/admin/categories[/:slug]` | `{ name, image, position, active }` (food categories rejected) |
 | GET | `/api/admin/finance?from=&to=` | GMV, fees, payable/pending payouts, refunds, by shop, by month |
-| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates }` |
+| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates, payoutHold }`. `payoutHold: { enabled, days }` (boolean, whole days 1–60; default `{ enabled: false, days: 14 }`); field errors `payoutHold` and `payoutHold.days` (see "New-seller payout hold") |
 | POST | `/api/webhooks/stripe` | Stripe events (signature verified) |
 
 Order responses include `vendorOrders[].reviewedProductIds`. `POST /api/orders` returns `{ order, accessKey, payment: { mode: 'stripe', clientSecret } | { mode: 'none' } }`; guests open `/orders/:id?key=<accessKey>`.
@@ -447,5 +447,18 @@ All amounts are integer cents.
 - `money.payouts: { paidCents, sendingCents, needsReviewCents, readyCents, inProgressCents, lastPaidAt }`: every live
   order (any age) is in exactly one bucket. By its transfer first: `succeeded` is paid (`lastPaidAt` is the latest
   `completed_at`), `pending`/`in_flight` is sending, `failed`/`needs_reconciliation` is needs review. Without a transfer:
-  delivered or picked up is ready, otherwise in progress.
+  delivered or picked up is ready, otherwise in progress. `heldCents` is the transfers waiting for the new-seller payout
+  hold (a pending transfer with `PAYOUT_HOLD`); they are not counted as sending.
+- `money.hold`: `{ until }` (ISO) while the shop's new-seller payout hold runs, otherwise `null`.
+
+## New-seller payout hold (WP5/WP10)
+
+Marketplace Admin switches it with `payoutHold` in `PUT /api/admin/settings` (off by default). While it is on, a shop's
+Stripe transfers wait until `days` days after its first paid sale (`lib/payout-hold.ts`). Nothing changes at checkout,
+and a transfer is still queued when the order is delivered or picked up, with its amount and destination frozen. The
+transfer worker leaves it `pending` with `last_error_code = 'PAYOUT_HOLD'`, as it does for a Connect account that is
+not active yet. Transfer recovery (`bun src/jobs/recover-transfers.ts --run`, an operator command; there is no
+scheduler) sends it on its first run after the hold ends. Turning the hold off releases every held transfer on the next
+run. A transfer already in flight or sent is never affected. Funds are never pooled: Stripe Connect sends each transfer
+(separate charges and transfers).
 

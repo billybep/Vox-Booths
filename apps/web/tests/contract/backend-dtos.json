@@ -34,7 +34,7 @@
     "productCreate": { "source": "routes/seller.ts saveProduct (POST)", "required": ["title", "category", "priceCents", "images"], "forbidden": ["updatedAt"] },
     "adminRefund": { "source": "routes/admin.ts POST /api/admin/orders/:id/refunds", "required": ["vendorOrderId", "amountCents", "reason"] },
     "sellerOrderUpdate": { "source": "routes/seller.ts PATCH /api/seller/orders/:id", "allowed": ["status", "carrier", "tracking"] },
-    "settingsSave": { "source": "routes/admin.ts PUT /api/admin/settings", "allowed": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates"] },
+    "settingsSave": { "source": "routes/admin.ts PUT /api/admin/settings", "allowed": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates", "payoutHold"] },
     "reportResolve": { "source": "routes/admin.ts PATCH /api/admin/reports/:id", "allowed": ["status", "note"] }
   },
   "clientOnlyCodes": ["VERSION_MISSING", "NETWORK_ERROR"]

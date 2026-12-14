@@ -3,7 +3,7 @@
 // Sunday) and where each payout stands. The API computes every amount in integer cents; this file only displays them.
 // An older API without `money` renders nothing.
 import { useState } from 'react'
-import { AlertTriangle, Banknote, CheckCircle2, Clock, Hourglass, Send } from 'lucide-react'
+import { AlertTriangle, Banknote, CheckCircle2, Clock, Hourglass, Lock, Send } from 'lucide-react'
 import { formatCents } from '../lib/format'
 import { Panel } from './ui'
 
@@ -12,7 +12,9 @@ export interface SellerMoney {
   timeZone: string
   weeks: MoneyWeek[]
   totals: { orders: number; salesCents: number; feeCents: number; earningsCents: number }
-  payouts: { paidCents: number; sendingCents: number; needsReviewCents: number; readyCents: number; inProgressCents: number; lastPaidAt: string | null }
+  payouts: { paidCents: number; heldCents?: number; sendingCents: number; needsReviewCents: number; readyCents: number; inProgressCents: number; lastPaidAt: string | null }
+  /** New-seller payout hold, while it runs (API from the payout-hold release on; older APIs leave it out). */
+  hold?: { until: string } | null
 }
 
 const weekLabel = (ymd: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
@@ -89,16 +91,21 @@ function EarningsByWeek({ money }: { money: SellerMoney }) {
   </Panel>
 }
 
+const etDate = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }).format(new Date(iso))
+
 function PayoutStatus({ money }: { money: SellerMoney }) {
   const p = money.payouts
   const rows: { key: string; label: string; detail: string; cents: number; icon: typeof Send; tone?: 'warn' }[] = [
     { key: 'paid', label: 'Paid to your bank', detail: p.lastPaidAt ? `Last payout sent ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }).format(new Date(p.lastPaidAt))}` : 'Stripe sends these to your bank', cents: p.paidCents, icon: CheckCircle2 },
+    ...(money.hold || p.heldCents ? [{ key: 'held', label: 'On hold for new shops', detail: money.hold ? `Sent after ${etDate(money.hold.until)}` : 'Sent soon: the hold has ended', cents: p.heldCents ?? 0, icon: Lock }] : []),
     { key: 'sending', label: 'Being sent', detail: 'Stripe is sending these now', cents: p.sendingCents, icon: Send },
     { key: 'ready', label: 'Ready to send', detail: 'Delivered or picked up; sent once payouts are active', cents: p.readyCents, icon: Banknote },
     { key: 'inProgress', label: 'Waiting for delivery', detail: 'Paid orders not yet delivered or picked up', cents: p.inProgressCents, icon: Clock },
     ...(p.needsReviewCents > 0 ? [{ key: 'needsReview', label: 'Being checked', detail: 'Our team is looking into these transfers. You don’t need to do anything.', cents: p.needsReviewCents, icon: AlertTriangle, tone: 'warn' as const }] : []),
   ]
   return <Panel title="Payouts: pending and paid">
+    {money.hold && <p data-payout-hold className="m-0 mb-4 flex items-start gap-2 rounded-xl bg-vb-wash px-3.5 py-3 text-sm leading-relaxed text-chip-ink">
+      <Lock size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span><b>Your first payouts are on hold until {etDate(money.hold.until)}.</b> VoxBooths holds a new shop’s payouts for a short time after its first sale. Your earnings are safe and are sent to your bank by Stripe after that date.</span></p>}
     <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
       {rows.map(({ key, label, detail, cents, icon: Icon, tone }) => <li key={key} data-payout={key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
         <Icon size={18} aria-hidden="true" className={'mt-0.5 shrink-0 ' + (tone === 'warn' ? 'text-warn' : 'text-muted')} />

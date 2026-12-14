@@ -1,4 +1,4 @@
-import { sellerMoney } from '../lib/seller-money'
+import { sellerMoney, transfersFor } from '../lib/seller-money'
 import { startConnectOnboarding } from '../lib/connect-onboarding'
 import { US_STATES, slugify, isEmail, isStrongPassword, isZip, RESERVED_SLUGS, VENDOR_ORDER_FLOW, OPEN_VENDOR_STATUSES, formatCents, cityLooksLikeState, CITY_NOT_STATE_MESSAGE } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound } from '../lib/http'
@@ -319,9 +319,9 @@ export function sellerRoutes(r: Router) {
     const vos = await sql`select vo.* from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
     const sum = (f: (v: any) => boolean) => vos.filter(f).reduce((a: number, v: any) => a + v.payout_cents, 0)
     // WP9 Money view: weekly earnings and payout states from the same orders plus their transfer operations.
-    const transfers = vos.length ? await sql`select vendor_order_id, state, amount_cents, completed_at from seller_transfer_operations
-      where vendor_order_id in ${sql(vos.map((v: any) => v.id))}` : []
-    const money = sellerMoney(vos as any, transfers as any)
+    const transfers = await transfersFor(sql, vos.map((v: any) => v.id))
+    const hold = await new SqlPaymentTransaction(sql).payoutHoldUntil(shop.id)
+    const money = sellerMoney(vos as any, transfers, new Date(), undefined, hold)
     return { money, status: p?.status || 'not_connected', availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
       feeRate: settings.platformFeeRate, orders: vos.map((v: any) => ({ id: v.id, status: v.status, subtotalCents: v.subtotal_cents, shippingCents: v.shipping_cents, platformFeeCents: v.platform_fee_cents, payoutCents: v.payout_cents })) }
   })

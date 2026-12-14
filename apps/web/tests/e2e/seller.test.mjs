@@ -165,6 +165,15 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.deepEqual(errors, [])
   })
 
+  test('money view: a new shop under the payout hold sees the date and the held amount', async () => {
+    api.reset('pending'); api.setRole('seller')
+    const { page, errors } = await open('/studio/payouts')
+    await hydrated(page, '[data-payout-hold]')
+    assert.match(await text(page.locator('[data-payout-hold]')), /Your first payouts are on hold until Jan 4, 2027\./)
+    assert.match(await text(page.locator('[data-payout=held]')), /On hold for new shops.*Sent after Jan 4, 2027.*\$43\.90/s)
+    assert.deepEqual(errors, [])
+  })
+
   test('payout setup when Stripe is unavailable explains it and changes nothing', async () => {
     api.setPayout('not_connected')
     const { page } = await open('/studio/payouts')

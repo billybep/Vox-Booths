@@ -23,7 +23,8 @@ describe('sellerMoney', () => {
     expect(m.weeks).toHaveLength(12)
     expect([m.weeks[0]!.weekStart, m.weeks.at(-1)!.weekStart]).toEqual(['2026-09-28', '2026-12-14'])
     expect(m.totals).toEqual({ orders: 0, salesCents: 0, feeCents: 0, earningsCents: 0 })
-    expect(m.payouts).toEqual({ paidCents: 0, sendingCents: 0, needsReviewCents: 0, readyCents: 0, inProgressCents: 0, lastPaidAt: null })
+    expect(m.hold).toBeNull()
+    expect(m.payouts).toEqual({ paidCents: 0, heldCents: 0, sendingCents: 0, needsReviewCents: 0, readyCents: 0, inProgressCents: 0, lastPaidAt: null })
   })
 
   test('orders land in their ET week; cancelled and refunded count nowhere; older orders are outside the weeks but still in payouts', () => {
@@ -48,8 +49,8 @@ describe('sellerMoney', () => {
       { vendor_order_id: 's1', state: 'pending', amount_cents: 300, completed_at: null }, { vendor_order_id: 's2', state: 'in_flight', amount_cents: 200, completed_at: null },
       { vendor_order_id: 'f1', state: 'needs_reconciliation', amount_cents: 400, completed_at: null },
     ], NOW)
-    expect(m.payouts).toEqual({ paidCents: 1450, sendingCents: 500, needsReviewCents: 400, readyCents: 100, inProgressCents: 60, lastPaidAt: '2026-12-09T10:00:00.000Z' })
-    const all = m.payouts.paidCents + m.payouts.sendingCents + m.payouts.needsReviewCents + m.payouts.readyCents + m.payouts.inProgressCents
+    expect(m.payouts).toEqual({ paidCents: 1450, heldCents: 0, sendingCents: 500, needsReviewCents: 400, readyCents: 100, inProgressCents: 60, lastPaidAt: '2026-12-09T10:00:00.000Z' })
+    const all = m.payouts.paidCents + m.payouts.heldCents + m.payouts.sendingCents + m.payouts.needsReviewCents + m.payouts.readyCents + m.payouts.inProgressCents
     expect(all).toBe(orders.reduce((a, o) => a + o.payout_cents, 0))
   })
 
@@ -57,5 +58,13 @@ describe('sellerMoney', () => {
     const m = sellerMoney([vo('x', 'delivered', '2026-12-15T15:00:00Z', 10.5 as any)], [], NOW)
     expect([m.weeks.at(-1)!.earningsCents, m.payouts.readyCents]).toEqual([0, 0])
     expect(Number.isInteger(m.totals.salesCents)).toBe(true)
+  })
+  test('a transfer waiting for the new-seller hold is "held", not "sending"; the hold shows until it ends', () => {
+    const orders = [vo('h1', 'delivered', '2026-12-10T15:00:00Z', 700), vo('s1', 'delivered', '2026-12-10T15:00:00Z', 300)]
+    const transfers = [{ vendor_order_id: 'h1', state: 'pending', amount_cents: 700, completed_at: null, last_error_code: 'PAYOUT_HOLD' },
+      { vendor_order_id: 's1', state: 'pending', amount_cents: 300, completed_at: null, last_error_code: 'CONNECT_NOT_READY' }]
+    const m = sellerMoney(orders, transfers, NOW, 12, '2026-12-24T15:00:00.000Z')
+    expect([m.payouts.heldCents, m.payouts.sendingCents, m.hold]).toEqual([700, 300, { until: '2026-12-24T15:00:00.000Z' }])
+    expect(sellerMoney(orders, transfers, new Date('2026-12-24T15:00:00Z'), 12, '2026-12-24T15:00:00.000Z').hold).toBeNull()
   })
 })
