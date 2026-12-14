@@ -59,7 +59,7 @@ function build(busy) {
   ]
   const audit = !busy ? [] : Array.from({ length: 140 }, (_, i) => { const [actor, action] = T[i % T.length]; return { id: String(1000 - i), at: ago(1 + i * 6.5), actor, action } })
   const settings = { platformFeeRate: 0.05, foundingQuota: 100, homeBanner: busy ? { enabled: true, title: 'Holiday Market is open', body: 'Gifts from makers near you', linkText: 'Shop gifts', linkUrl: '/products?tags=personalized' } : { enabled: false, title: '', body: '', linkText: '', linkUrl: '' },
-    featuredShopIds: [], featuredProductIds: busy ? ['prd_003', 'prd_014', 'prd_011'] : [], fallbackTaxRates: { VA: 0.06, NC: 0.07 }, payoutHold: { enabled: false, days: 14 } }
+    featuredShopIds: [], featuredProductIds: busy ? ['prd_003', 'prd_014', 'prd_011'] : [], fallbackTaxRates: { VA: 0.06, NC: 0.07 }, payoutHold: { enabled: false, days: 14 }, featuredSchedule: [] }
   return { orders, reports, reviews, audit, settings }
 }
 
@@ -114,6 +114,11 @@ export function handle3b(method, url, raw, actor) {
       const v = b.payoutHold
       if (!v || typeof v !== 'object' || Array.isArray(v) || typeof v.enabled !== 'boolean') details.push({ field: 'payoutHold', message: 'Choose whether new-seller payouts are held' })
       else if (!Number.isInteger(v.days) || v.days < 1 || v.days > 60) details.push({ field: 'payoutHold.days', message: 'Enter a whole number of days from 1 to 60' })
+    }
+    if (b.featuredSchedule !== undefined) {   // like lib/featured-schedule.ts featuredScheduleErrors (shape and order only)
+      const v = b.featuredSchedule
+      if (!Array.isArray(v) || v.length > 24) details.push({ field: 'featuredSchedule', message: 'Send a list of at most 24 featured slots' })
+      else v.forEach((x, i) => { if (!x || !['shop', 'product'].includes(x.kind) || typeof x.targetId !== 'string' || !(Date.parse(x.endsAt) > Date.parse(x.startsAt))) details.push({ field: `featuredSchedule.${i}`, message: 'Check this slot' }) })
     }
     if (details.length) return [422, { error: { code: 'VALIDATION_ERROR', message: 'Please check the highlighted fields.', details } }]
     for (const k of Object.keys(state.settings)) if (b[k] !== undefined) state.settings[k] = b[k]

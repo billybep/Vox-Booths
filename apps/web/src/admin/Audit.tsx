@@ -16,7 +16,7 @@ const KINDS: Record<Kind, { label: string; icon: ComponentType<any> }> = {
   money: { label: 'Refunds & payouts', icon: DollarSign }, reports: { label: 'Reports & reviews', icon: Flag }, people: { label: 'Users & staff', icon: Users },
   settings: { label: 'Settings & categories', icon: Settings2 }, signin: { label: 'Staff sign-ins', icon: KeyRound }, other: { label: 'Other', icon: ScrollText },
 }
-const SETTING_LABEL: Record<string, string> = { platformFeeRate: 'platform fee', foundingQuota: 'Founding Makers quota', homeBanner: 'home banner', featuredProductIds: 'featured products', featuredShopIds: 'featured shops', fallbackTaxRates: 'fallback tax rates' }
+const SETTING_LABEL: Record<string, string> = { platformFeeRate: 'platform fee', foundingQuota: 'Founding Makers quota', homeBanner: 'home banner', featuredProductIds: 'featured products', featuredShopIds: 'featured shops', fallbackTaxRates: 'fallback tax rates', payoutHold: 'new-seller payout hold', featuredSchedule: 'scheduled features' }
 const RANGES: [string, string, number][] = [['all', 'All dates', 0], ['1', 'Last 24 hours', 1], ['7', 'Last 7 days', 7], ['30', 'Last 30 days', 30]]
 const PAGE = 100
 

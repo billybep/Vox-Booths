@@ -49,5 +49,5 @@ test('/api/home carries the same item count as the /makers page', () => {
   assert.match(shops, /SHOP_PRODUCT_COUNT\(\)/, 'the /makers page query selects the count')
   const home = catalog.slice(catalog.indexOf("r.get('/api/home'"))
   const counts = home.match(/SHOP_PRODUCT_COUNT\(\)/g) || []
-  assert.equal(counts.length, 2, 'both the configured and the fallback featured-shop query select the count')
+  assert.equal(counts.length, 3, 'the configured, the fallback and the scheduled featured-shop queries all select the count')
 })

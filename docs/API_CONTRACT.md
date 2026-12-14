@@ -122,7 +122,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | POST | `/api/admin/staff` | `{ email, fullName, staffRole, password }` add or promote staff |
 | GET/POST/PATCH | `/api/admin/categories[/:slug]` | `{ name, image, position, active }` (food categories rejected) |
 | GET | `/api/admin/finance?from=&to=` | GMV, fees, payable/pending payouts, refunds, by shop, by month |
-| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates, payoutHold }`. `payoutHold: { enabled, days }` (boolean, whole days 1–60; default `{ enabled: false, days: 14 }`); field errors `payoutHold` and `payoutHold.days` (see "New-seller payout hold") |
+| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates, payoutHold, featuredSchedule }`. `featuredSchedule: [{ kind: 'shop'|'product', targetId, startsAt, endsAt }]` (ISO times, end after start, at most 90 days, at most 24 slots; field errors `featuredSchedule` and `featuredSchedule.N.kind|targetId|startsAt|endsAt`; see "Scheduled featured slots"). `payoutHold: { enabled, days }` (boolean, whole days 1–60; default `{ enabled: false, days: 14 }`); field errors `payoutHold` and `payoutHold.days` (see "New-seller payout hold") |
 | POST | `/api/webhooks/stripe` | Stripe events (signature verified) |
 
 Order responses include `vendorOrders[].reviewedProductIds`. `POST /api/orders` returns `{ order, accessKey, payment: { mode: 'stripe', clientSecret } | { mode: 'none' } }`; guests open `/orders/:id?key=<accessKey>`.
@@ -462,3 +462,11 @@ scheduler) sends it on its first run after the hold ends. Turning the hold off r
 run. A transfer already in flight or sent is never affected. Funds are never pooled: Stripe Connect sends each transfer
 (separate charges and transfers).
 
+
+## Scheduled featured slots
+
+Marketplace Admin › Settings › "Scheduled features" stores `featuredSchedule` in the settings table (no migration).
+`GET /api/home` puts the slots running now (`startsAt <= now < endsAt`, earliest start first) at the front of
+`featuredShops` / `featuredProducts`, followed by the standing picks (`featuredShopIds`, `featuredProductIds`, or
+approved shops marked Featured plus Founding Makers) without repeats. Only approved shops and live listings appear;
+an ended or not-yet-started slot changes nothing. The response shape is unchanged.
