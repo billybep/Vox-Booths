@@ -101,7 +101,7 @@ No outside service needed:
 3. ~~**Bazaar Day description and cancel reason.**~~ Done (#158; migration **0020**, not applied yet). Originally planned as migration 0019: `bazaar_events.description` and `cancel_reason`. The API returns `''` and `null` today (see `docs/API_CONTRACT.md`). Could ship together with item 2.
 4. ~~**My Shop Dashboard Money view (WP9).**~~ Done (#159): Payouts page, `money` on `GET /api/seller/payouts`. Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
 5. ~~**Payout hold for new sellers (WP5/WP10).**~~ Done (#160): `payoutHold` setting, off by default; held transfers go out on the next run of transfer recovery after the hold ends (an operator command, no scheduler yet). Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
-6. **Featured slots in Marketplace Admin (WP10).** Schedule featured booths and products for the homepage.
+6. **Featured slots in Marketplace Admin (WP10).** Done (`feature/featured-slots`, PR number to fill in): settings key `featuredSchedule`, no migration.
 7. **3-field seller signup (WP3).** Name, email and shop name; the rest later. This changes the API contract (shops.city/state are NOT NULL), so it needs a migration and a mobile-compatible plan.
 
 Needs an outside service or the owner's keys:
