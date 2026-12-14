@@ -63,6 +63,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Live store hours (migration 0017, API, My Shop Dashboard page, homepage, booth Open/Closed) | Merged to `main` (#139, release #142); migration 0017 applied 2026-12-13 |
 | Storefront motion (GSAP word reveals, Motion cards, Lenis smooth scroll on desktop) | Merged to `dev` (#143) |
 | Follow a maker + Bazaar Day reminders (migration 0018, API, shop Follow button, Remind me, Add to calendar, `/account/following`) | Merged to `dev` (#144); migration 0018 applied 2026-12-14; reaches users with the next `dev` → `main` release. Reminder emails need `RESEND_API_KEY` on Railway (without it the API only logs `[mail:dev]`) |
+| My Shop Dashboard launch checklist, Today and Your audience panels (API-computed, no migration) | `feature/seller-onboarding`, PR to `dev` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -72,7 +73,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 6. Next steps
 
-1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders (done), then onboarding, and so on. Web push ("live now") is deferred: it needs VAPID keys. Each one goes on a `feature/...` branch with its PR targeting `dev`.
+1. Continue the Phase 1 P0 items from the plan "VoxBazaar — Product Audit, Strategy & Build Plan": follow and reminders (done), seller onboarding checklist (done), and so on. Web push ("live now") is deferred: it needs VAPID keys. Each one goes on a `feature/...` branch with its PR targeting `dev`.
 2. Move the web to the new Netlify account, following `docs/NETLIFY_ACCOUNT_SWITCH.md`:
    1. ~~Apply 0017, merge #139 into `dev`.~~ Done 2026-12-13.
    2. ~~Rewrite the 3 `voxbazaar.netlify.app` photo URLs.~~ Done 2026-12-13.

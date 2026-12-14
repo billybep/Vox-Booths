@@ -1,0 +1,12 @@
+{
+  "description": "My Shop Dashboard launch checklist, today and audience (apps/api/src/lib/seller-onboarding.ts, routes/seller.ts GET /api/seller/dashboard). Additive fields on an existing route; no new routes. audience.followers and newFollowers30d are null without migration 0018.",
+  "responseFields": {
+    "dashboard": ["onboarding", "today", "audience"],
+    "onboarding": ["steps", "done", "total", "next"],
+    "onboardingStep": ["key", "done"],
+    "today": ["storeHours", "hasStoreHours", "nextBazaarDay"],
+    "nextBazaarDay": ["slug", "name", "startsAt", "claimClosesAt", "boothClaimed"],
+    "audience": ["followers", "newFollowers30d", "buyers", "repeatBuyers"]
+  },
+  "stepKeys": ["booth", "verification", "payouts", "product", "storeHours", "bazaarDay"]
+}

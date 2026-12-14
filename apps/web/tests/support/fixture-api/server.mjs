@@ -158,9 +158,21 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
       recentOrders: [], unreadThreads: 0, lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
-    if (scenario === 'busy') return { ...base, stats: { ...base.stats, salesCents: 19400, payoutCents: 18430, openOrders: 2, products: 7, ratingAvg: 4.8, ratingCount: 5 }, recentOrders: sellerOrders(), unreadThreads: 2 }
-    if (scenario === 'pending') return { ...base, verification: { status: 'not_started' }, payouts: { status: 'not_connected' }, stats: { ...base.stats, published: 0, products: 2 }, lowStock: [] }
-    return base
+    // Like lib/seller-onboarding.ts: the checklist, today and audience are decided by the API.
+    const steps = (done) => { const list = Object.entries(done).map(([key, d]) => ({ key, done: d })); const n = list.filter((x) => x.done).length
+      return { steps: list, done: n, total: list.length, next: list.find((x) => !x.done)?.key ?? null } }
+    const nextBazaarDay = { slug: 'harvest-makers-market', name: 'Harvest Makers Market', startsAt: '2027-01-16T15:00:00.000Z', claimClosesAt: '2027-01-15T15:00:00.000Z', boothClaimed: false }
+    const today = { storeHours: { openNow: true, hoursToday: '10:00 AM – 6:00 PM ET', opensNext: null }, hasStoreHours: true, nextBazaarDay }
+    const extras = { onboarding: steps({ booth: true, verification: true, payouts: payoutOverride ? payoutOverride === 'active' : true, product: true, storeHours: true, bazaarDay: false }), today,
+      audience: { followers: 0, newFollowers30d: 0, buyers: 0, repeatBuyers: 0 } }
+    if (scenario === 'busy') return { ...base, ...extras, today: { ...today, nextBazaarDay: { ...nextBazaarDay, boothClaimed: true } },
+      onboarding: steps({ booth: true, verification: true, payouts: payoutOverride ? payoutOverride === 'active' : true, product: true, storeHours: true, bazaarDay: true }),
+      audience: { followers: 12, newFollowers30d: 3, buyers: 2, repeatBuyers: 1 },
+      stats: { ...base.stats, salesCents: 19400, payoutCents: 18430, openOrders: 2, products: 7, ratingAvg: 4.8, ratingCount: 5 }, recentOrders: sellerOrders(), unreadThreads: 2 }
+    if (scenario === 'pending') return { ...base, ...extras, verification: { status: 'not_started' }, payouts: { status: 'not_connected' }, stats: { ...base.stats, published: 0, products: 2 }, lowStock: [],
+      onboarding: steps({ booth: false, verification: false, payouts: false, product: false, storeHours: false, bazaarDay: false }),
+      today: { storeHours: { openNow: false, hoursToday: null, opensNext: null }, hasStoreHours: false, nextBazaarDay } }
+    return { ...base, ...extras }
   }
   const BUSY_SHOPS = {
     shp_greenmtn: { status: 'pending', verification: { status: 'submitted', businessType: 'individual', legalName: 'Sample Legal Name', phone: '(555) 010-0100', city: 'Burlington', state: 'VT' }, payoutStatus: 'not_connected' },
