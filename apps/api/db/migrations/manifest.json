@@ -88,5 +88,10 @@
     "id": "0018",
     "name": "0018_follows_and_reminders.sql",
     "sha256": "d2355e1ed96d623f7b02623e0379d1bac087ea63922c0506185ce057bb953493"
+  },
+  {
+    "id": "0019",
+    "name": "0019_review_photos.sql",
+    "sha256": "a5c01a3a0137e45335b54c3607b28b5acee4c6db200e5adb6473f1cc7add0665"
   }
 ]

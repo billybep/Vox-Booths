@@ -29,6 +29,7 @@ const sql: any = (strings: TemplateStringsArray, ...values: unknown[]) => {
   if (text.startsWith('update threads set messages')) return Promise.resolve([thread()])
   if (text.startsWith('select title as name from products')) return Promise.resolve([{ name: 'A mug' }])
   if (text.startsWith('insert into reports')) return Promise.resolve([])
+  if (text.startsWith('select vo.*, o.buyer_id, o.email, o.access_key, o.contact from vendor_orders vo')) return Promise.resolve([{ id: 'vo_1', status: 'delivered', buyer_id: 'usr_a', access_key: 'key_fixture', items: [], contact: { fullName: 'Buyer A' } }])
   throw new Error(`Unexpected fixture SQL: ${text}`)
 }
 sql.begin = async () => { throw new Error('No transaction is expected in this suite') }
@@ -70,6 +71,9 @@ const send = async (name: Name, { user = null as string | null, ip = '203.0.113.
   if (name === 'media') {
     path = '/api/media'
     const form = new FormData(); form.set('file', new File([PNG], 'photo.png', { type: 'image/png' })); body = form
+  } else if (name === 'reviewPhoto') {
+    path = '/api/reviews/photos'
+    const form = new FormData(); form.set('file', new File([PNG], 'photo.png', { type: 'image/png' })); form.set('vendorOrderId', 'vo_1'); form.set('key', 'key_fixture'); body = form
   } else {
     headers['content-type'] = 'application/json'
     path = name === 'messageStart' ? '/api/messages' : name === 'messageReply' ? '/api/messages/threads/thr_1' : name === 'report' ? '/api/reports' : '/api/checkout/quote'
@@ -89,7 +93,7 @@ afterAll(() => { console.warn = originalWarn; setSystemTime() })
 beforeEach(() => { resetPublicLimits(); setSystemTime(START); warnings.length = 0 })
 
 // Signed-in cases: each route needs a user allowed to use it.
-const signedIn: Record<Name, string> = { messageStart: 'usr_a', messageReply: 'usr_a', report: 'usr_a', media: 'usr_s', quote: 'usr_a' }
+const signedIn: Record<Name, string> = { messageStart: 'usr_a', messageReply: 'usr_a', report: 'usr_a', media: 'usr_s', reviewPhoto: 'usr_a', quote: 'usr_a' }
 
 describe.each(Object.keys(PUBLIC_LIMITS) as Name[])('%s', (name) => {
   const cfg = PUBLIC_LIMITS[name]

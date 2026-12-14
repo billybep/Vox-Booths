@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react'
-import { ArrowLeft, CheckCircle2, CreditCard, Lock, MapPin, ShieldCheck, Star, Truck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, CreditCard, ImagePlus, Lock, MapPin, ShieldCheck, Star, Truck } from 'lucide-react'
 import { US_STATES, checkoutState } from '@voxbazaar/shared'
 import { api } from '../api'
 import { config } from '../config'
@@ -205,20 +205,53 @@ export function CheckoutPage() {
   </div>
 }
 
+const MAX_REVIEW_PHOTOS = 3
+
 function ReviewForm({ vo, item, accessKey, onDone }: { order: any; vo: any; item: any; accessKey: string | null; onDone: () => void }) {
   const [rating, setRating] = useState(0), [body, setBody] = useState(''), [error, setError] = useState<any>(null), [busy, setBusy] = useState(false)
+  // WP8: up to 3 photos, each uploaded when picked (POST /api/reviews/photos), sent as URLs with the review.
+  const [photos, setPhotos] = useState<string[]>([]), [uploading, setUploading] = useState(false)
+  const base = 'rv-' + vo.id + item.productId
+  const pick = async (files: FileList | null) => {
+    const room = MAX_REVIEW_PHOTOS - photos.length
+    const chosen = Array.from(files || []).slice(0, room)
+    if (!chosen.length) return
+    setUploading(true); setError(null)
+    try {
+      for (const file of chosen) {
+        const { url } = await api.reviews.uploadPhoto(file, { vendorOrderId: vo.id, key: accessKey })
+        setPhotos((list) => (list.length < MAX_REVIEW_PHOTOS ? [...list, url] : list))
+      }
+    } catch (err) { setError(err) } finally { setUploading(false) }
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null)
-    try { await api.reviews.create({ vendorOrderId: vo.id, productId: item.productId, rating, body, key: accessKey }); onDone() } catch (err) { setError(err) } finally { setBusy(false) }
+    try { await api.reviews.create({ vendorOrderId: vo.id, productId: item.productId, rating, body, key: accessKey, ...(photos.length ? { photos } : {}) }); onDone() } catch (err) { setError(err) } finally { setBusy(false) }
   }
+  const errs = fieldErrors(error)
   return <form className="vb-review-form" onSubmit={submit}>
     <b>Review {item.title}</b>
     <StarInput value={rating} onChange={setRating} />
-    <FieldError message={fieldErrors(error).rating} />
-    <label className="vb-sr-only" htmlFor={'rv-' + vo.id + item.productId}>Your review</label>
-    <textarea id={'rv-' + vo.id + item.productId} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What did you love? How was the quality, packaging, communication?" />
-    {error && !fieldErrors(error).rating && <FormAlert error={error} />}
-    <button className="vb-outline-button" type="submit" disabled={busy || !rating}>{busy ? 'Posting…' : 'Post review'}</button>
+    <FieldError message={errs.rating} />
+    <label className="vb-sr-only" htmlFor={base}>Your review</label>
+    <textarea id={base} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What did you love? How was the quality, packaging, communication?" />
+    <div className="flex flex-col gap-2" data-review-photo-picker>
+      <span id={base + '-photos'} className="text-sm font-semibold text-ink">Photos <small className="font-normal text-muted">(optional, up to {MAX_REVIEW_PHOTOS})</small></span>
+      {photos.length > 0 && <ul aria-labelledby={base + '-photos'} className="m-0 flex list-none flex-wrap gap-2 p-0">
+        {photos.map((src, i) => <li key={src} className="relative">
+          <img src={src} alt={`Your photo ${i + 1}`} className="size-20 rounded-lg border border-line object-cover" />
+          <button type="button" className="vbx-btn-outline mt-1 min-h-9 w-20 px-2 text-xs" onClick={() => setPhotos((list) => list.filter((x) => x !== src))}>Remove<span className="sr-only"> photo {i + 1}</span></button>
+        </li>)}
+      </ul>}
+      {photos.length < MAX_REVIEW_PHOTOS && <label className="vbx-btn-outline min-h-11 w-fit cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vb-blue">
+        <ImagePlus size={16} aria-hidden="true" /> {uploading ? 'Uploading…' : photos.length ? 'Add another photo' : 'Add photos'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={uploading || busy} aria-describedby={base + '-photos'}
+          onChange={(e) => { const input = e.currentTarget; pick(input.files).finally(() => { input.value = '' }) }} />
+      </label>}
+      <FieldError message={errs.photos || errs.file} />
+    </div>
+    {error && !errs.rating && !errs.photos && !errs.file && <FormAlert error={error} />}
+    <button className="vb-outline-button" type="submit" disabled={busy || uploading || !rating}>{busy ? 'Posting…' : 'Post review'}</button>
   </form>
 }
 

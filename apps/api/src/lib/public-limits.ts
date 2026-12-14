@@ -16,6 +16,7 @@ export const PUBLIC_LIMITS = {
   messageReply: { route: 'POST /api/messages/threads/:id', windowMs: TEN_MINUTES, perIp: 60, perUser: 30 },
   report: { route: 'POST /api/reports', windowMs: HOUR, perIp: 20, perUser: 10 },
   media: { route: 'POST /api/media', windowMs: TEN_MINUTES, perIp: 120, perUser: 60 },
+  reviewPhoto: { route: 'POST /api/reviews/photos', windowMs: TEN_MINUTES, perIp: 60, perUser: 30 },
   quote: { route: 'POST /api/checkout/quote', windowMs: TEN_MINUTES, perIp: 120, perUser: 60 },
 } satisfies Record<string, PublicLimit>
 export type PublicLimitName = keyof typeof PUBLIC_LIMITS

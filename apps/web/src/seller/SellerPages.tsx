@@ -6,7 +6,7 @@ import { useResource, fieldErrors } from '../lib/useResource'
 import { DashBadge, DashCard, DashEmpty, DashNotice, DashTitle } from '../dashboard/DashboardShell'
 import { Async, FieldError, FormAlert, statusLabel } from '../components/ui'
 import { Threads } from '../views/Account'
-import { Stars } from '../components/Reviews'
+import { ReviewPhotos, Stars, VerifiedPurchase } from '../components/Reviews'
 import { formatDate } from '../lib/format'
 import { href } from '../lib/router'
 import { US_STATES } from '@voxbazaar/shared'
@@ -78,8 +78,9 @@ export function SellerReviews() {
     <DashTitle label="MY SHOP / REVIEWS" title="Reviews" description="Reviews come only from buyers who received their order. You can reply once, publicly." />
     {error && <FormAlert error={error} />}
     <Async resource={res} skeleton="list">{(list: any[]) => list.length ? <div className="vb-admin-list">{list.map((r: any) => <article key={r.id} className="vb-dash-panel">
-      <div className="vb-review-head"><Stars value={r.rating} label={false} /><b>{r.authorName}</b><small>{formatDate(r.createdAt)} · {r.productTitle}</small></div>
+      <div className="vb-review-head"><Stars value={r.rating} label={false} /><b>{r.authorName}</b><small>{formatDate(r.createdAt)} · {r.productTitle}</small>{r.verifiedPurchase !== false && <VerifiedPurchase />}</div>
       {r.body && <p className="vb-dash-body-copy">{r.body}</p>}
+      <ReviewPhotos photos={r.photos} author={r.authorName} />
       {r.reply ? <div className="vb-review-reply"><b>Your reply</b><p>{r.reply}</p></div>
         : <div className="vb-thread-reply"><label className="vb-sr-only" htmlFor={'rr-' + r.id}>Reply</label><textarea id={'rr-' + r.id} rows={2} maxLength={1000} value={drafts[r.id] || ''} onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: e.target.value }))} placeholder="Thank the buyer or answer their feedback" /><button className="vb-button" onClick={() => reply(r)} disabled={!(drafts[r.id] || '').trim()}>Reply</button></div>}
     </article>)}</div> : <DashCard><DashEmpty title="No reviews yet" description="Buyers can review items after delivery or pickup." /></DashCard>}</Async>

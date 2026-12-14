@@ -42,6 +42,11 @@ export const httpApi = {
   },
   reviews: {
     create: (body) => http.post('/api/reviews', body),
+    // WP8: buyers upload review photos here (not /api/media). Resized and stripped of metadata (GPS) first.
+    uploadPhoto: async (file, { vendorOrderId, key }) => {
+      const f = new FormData(); f.append('file', await prepareImageUpload(file, { maxEdge: 1600 })); f.append('vendorOrderId', vendorOrderId); if (key) f.append('key', key)
+      return http.post('/api/reviews/photos', f)
+    },
   },
   messages: {
     send: (body) => http.post('/api/messages', body),

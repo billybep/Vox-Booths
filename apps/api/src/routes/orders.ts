@@ -4,7 +4,7 @@ import { sql, uid, audit, getSettings, type Tx } from '../lib/db'
 import { currentUser, requireUser } from '../lib/auth'
 import { buildQuote } from '../lib/quote'
 import { env } from '../lib/env'
-import { sendMail, mailLayout } from '../lib/services'
+import { sendMail, mailLayout, storeFile } from '../lib/services'
 import { checkoutPaymentMode } from '../lib/payment-policy'
 import { CARD_PAYMENT_PROFILE } from '../lib/stripe-payment-profile'
 import { assertShopAccess } from '../lib/shop-policy'
@@ -16,6 +16,9 @@ import {
   resumeCheckoutPayment, reservationMinutes,
 } from '../lib/checkout-safety'
 import { toReview } from './catalog'
+import { mediaRules } from './site-images'
+import { MEDIA_TYPES, detectMediaType } from '../lib/media-check'
+import { REVIEW_PHOTO_TYPES, parseReviewPhotos, reviewPhotoKey } from '../lib/review-photos'
 import { mail } from '../lib/mail-templates'
 
 export const toVendorOrder = (v: any, shop?: any) => ({
@@ -190,24 +193,59 @@ export function orderRoutes(r: Router) {
   })
 
   // ---------- Reviews (verified purchases only) ----------
-  r.post('/api/reviews', async (ctx) => {
-    const { vendorOrderId, productId, rating, body = '', key } = ctx.body || {}
+  // The vendor order a review (or a review photo) is for, checked once for both routes: only its buyer (signed in, or a
+  // guest with the order's access key), and only once it was delivered or picked up.
+  const reviewableOrder = async (ctx: Ctx, vendorOrderId: unknown, key: unknown) => {
     const [vo] = await sql`select vo.*, o.buyer_id, o.email, o.access_key, o.contact from vendor_orders vo join orders o on o.id = vo.order_id where vo.id = ${String(vendorOrderId || '')}`
     if (!vo) notFound('Order')
     const u = await currentUser(ctx)
     const owns = (u && u.id === vo.buyer_id) || (key && key === vo.access_key)
     if (!owns) fail(403, 'FORBIDDEN', 'Only the buyer can review this order.')
     if (!COMPLETED_VENDOR_STATUSES.includes(vo.status)) fail(409, 'NOT_DELIVERED', 'You can review this item once it has been delivered or picked up.')
+    return { vo, u }
+  }
+
+  // WP8: one photo for a review, uploaded before the review is sent. Images only, stored under this vendor order's name so
+  // POST /api/reviews accepts only this order's own uploads. Buyers can't use POST /api/media (sellers and staff only).
+  r.post('/api/reviews/photos', async (ctx) => {
+    const form = ctx.body instanceof FormData ? ctx.body : null
+    const field = (k: string) => { const v = form?.get(k); return typeof v === 'string' ? v : '' }
+    const { vo, u } = await reviewableOrder(ctx, field('vendorOrderId'), field('key'))
+    limitPublicRoute(ctx, 'reviewPhoto', u?.id ?? null)
+    const file = form?.get('file')
+    if (!file || typeof file === 'string') invalid([{ field: 'file', message: 'Choose a photo' }])
+    const f = file as File
+    const type = detectMediaType(new Uint8Array(await f.slice(0, 64).arrayBuffer()))
+    if (!type || !(REVIEW_PHOTO_TYPES as readonly string[]).includes(type) || f.size > MEDIA_TYPES[type].maxBytes)
+      invalid([{ field: 'file', message: 'Use a JPG, PNG or WebP photo under 10 MB' }])
+    const { ext } = MEDIA_TYPES[type!]
+    const url = await storeFile(new File([f], `upload.${ext}`, { type: type! }), reviewPhotoKey(vo.id, uid('rp'), ext))
+    return { url, type, bytes: f.size }
+  })
+
+  r.post('/api/reviews', async (ctx) => {
+    const { vendorOrderId, productId, rating, body = '', key, photos: rawPhotos } = ctx.body || {}
+    const { vo, u } = await reviewableOrder(ctx, vendorOrderId, key)
     if (!vo.items.some((i: any) => i.productId === productId)) invalid([{ field: 'productId', message: 'This item is not part of the order' }])
     const stars = Number(rating)
     if (!(stars >= 1 && stars <= 5 && Number.isInteger(stars))) invalid([{ field: 'rating', message: 'Choose 1 to 5 stars' }])
     if (String(body).length > 2000) invalid([{ field: 'body', message: 'Keep your review under 2,000 characters' }])
+    const { photos, details } = parseReviewPhotos(rawPhotos, vo.id, mediaRules())
+    if (details.length) invalid(details)
     const name = (u?.fullName || vo.contact.fullName || 'Buyer').split(' ')
+    const id = uid('rev'), author = name[0] + (name[1] ? ' ' + name[1][0] + '.' : '')
     try {
-      const [row] = await sql`insert into reviews (id, product_id, shop_id, vendor_order_id, user_id, author_name, rating, body)
-        values (${uid('rev')}, ${productId}, ${vo.shop_id}, ${vo.id}, ${u?.id || null}, ${name[0] + (name[1] ? ' ' + name[1][0] + '.' : '')}, ${stars}, ${String(body).trim()}) returning *`
+      // Without photos the insert names no new column, so it works before migration 0019 too.
+      const [row] = photos.length
+        ? await sql`insert into reviews (id, product_id, shop_id, vendor_order_id, user_id, author_name, rating, body, photos)
+          values (${id}, ${productId}, ${vo.shop_id}, ${vo.id}, ${u?.id || null}, ${author}, ${stars}, ${String(body).trim()}, ${JSON.stringify(photos)}::jsonb) returning *`
+        : await sql`insert into reviews (id, product_id, shop_id, vendor_order_id, user_id, author_name, rating, body)
+          values (${id}, ${productId}, ${vo.shop_id}, ${vo.id}, ${u?.id || null}, ${author}, ${stars}, ${String(body).trim()}) returning *`
       return toReview(row)
-    } catch { return fail(409, 'ALREADY_REVIEWED', 'You already reviewed this item.') }
+    } catch (e: any) {
+      if ((e?.errno ?? e?.code) === '42703') return fail(503, 'REVIEW_PHOTOS_UNAVAILABLE', 'Review photos aren’t available yet. Send your review without photos.')
+      return fail(409, 'ALREADY_REVIEWED', 'You already reviewed this item.')
+    }
   })
 
   // ---------- Messages ----------

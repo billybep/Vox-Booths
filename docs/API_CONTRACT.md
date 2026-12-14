@@ -113,7 +113,8 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | POST | `/api/auth/password-reset/confirm` | `{ token, password }` (token from the email, 1 hour) |
 | GET | `/api/home` | `{ banner, featuredShops, featuredProducts, states }` managed in Admin → Settings |
 | GET | `/api/products/:slug`, `/api/shops/:slug` | now also return `reviews`; products and shop summaries carry `ratingAvg`, `ratingCount`, `verified` |
-| POST | `/api/reviews` | `{ vendorOrderId, productId, rating 1–5, body, key? }` verified purchase only, after delivered/picked up, once per item |
+| POST | `/api/reviews` | `{ vendorOrderId, productId, rating 1–5, body, key?, photos? }` verified purchase only, after delivered/picked up, once per item. `photos`: at most 3 URLs from `POST /api/reviews/photos` for this vendor order (see "Review photos") |
+| POST | `/api/reviews/photos` | multipart `{ file, vendorOrderId, key? }` → `{ url, type, bytes }`. Same buyer and delivered checks as `/api/reviews`; JPG, PNG or WebP under 10 MB |
 | GET | `/api/seller/reviews` · POST `/api/seller/reviews/:id/reply` | one public reply per review |
 | — | Product `variants.options[].stock` | per-option stock; product `stock` is null when options carry stock |
 | GET/PATCH | `/api/admin/reviews[/:id]` | `{ status: published\|removed }` |
@@ -420,3 +421,10 @@ Additive field on `GET /api/shops/:slug` (no new route, no migration): `bazaarDa
 
 `POST /api/seller/products` and `PUT /api/seller/products/:id` with `status: "published"` need at least 3 photos (`MIN_LISTING_PHOTOS` in `packages/shared`, rule in `apps/api/src/lib/listing-rules.ts`). With fewer, the API answers 422 with `details: [{ field: "images", message: "Add at least 3 photos to publish (you have N). You can save it as a draft for now." }]`. Drafts still need only one photo. A listing that was already published with fewer photos before this rule stays published and may be edited, but may not drop below `min(3, the photos it had)`. No migration; no existing listing is changed.
 
+## Review photos and Verified purchase (WP8, migration 0019)
+
+- Every review object (`/api/products/:slug`, `/api/shops/:slug`, `/api/seller/reviews`, `/api/admin/reviews`, the `POST /api/reviews` answer) carries two additive fields: `photos` (string URLs, `[]` for older reviews and before 0019) and `verifiedPurchase` (true: every review is tied to a delivered vendor order).
+- A buyer uploads each photo first with `POST /api/reviews/photos` (multipart `file`, `vendorOrderId`, and `key` for a guest), then sends the URLs in `photos` with the review. The photo is stored under a name tied to the vendor order; `POST /api/reviews` refuses (422 on `photos`) more than 3 photos, duplicates, and any URL that is not this vendor order's own upload. Buyers still can't use `POST /api/media`.
+- Rate limit: `POST /api/reviews/photos` 60 per 10 minutes per address, 30 per account.
+- Photos are written once, with the review. Moderation removes the whole review (`status: removed`); the public routes only return published reviews.
+- Before migration 0019 is applied, reviews without photos work as before; a review sent with photos gets 503 `REVIEW_PHOTOS_UNAVAILABLE`.
