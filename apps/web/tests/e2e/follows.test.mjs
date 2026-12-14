@@ -68,6 +68,26 @@ describe('follows and reminders (mock-backed)', { skip: suite.skip }, () => {
     assert.deepEqual(errors, [])
   })
 
+  test('Your Booth lists the Bazaar Days where the maker has a booth, with Remind me', async () => {
+    api.setRole('buyer')
+    const { page, errors } = await open('/shop/green-mountain-woodshop')
+    const section = page.locator('#bazaar-days')
+    await hydrated(page, '#bazaar-days button')
+    assert.equal(await page.locator('nav[aria-label="Booth sections"] a[href="#bazaar-days"]').count(), 1)
+    const cards = section.locator('[data-booth-day]')
+    assert.equal(await cards.count(), 2)
+    for (let i = 0; i < 2; i++) assert.match(await cards.nth(i).locator('a').getAttribute('href'), /^\/bazaar-days\/bazaar-day-\d{4}-\d{2}-\d{2}$/)
+    await section.getByRole('button', { name: 'Remind me' }).first().click()
+    await section.getByRole('button', { name: 'Reminder set' }).first().waitFor()
+    assert.match(await text(section), /We’ll email buyer\.a@example\.com the day before/)
+    assert.equal(api.requests((r) => r.method === 'PUT' && /^\/api\/bazaar-days\/[^/]+\/reminder$/.test(r.path)).length, 1)
+
+    const none = (await open('/shop/lone-star-leather')).page
+    await hydrated(none, 'main h1')
+    assert.equal(await none.locator('#bazaar-days').count(), 0, 'no booth at a Bazaar Day: no section')
+    assert.deepEqual(errors, [])
+  })
+
   test('the homepage hero Remind me works for the next Bazaar Day', async () => {
     api.setRole('buyer')
     const { page } = await open('/')

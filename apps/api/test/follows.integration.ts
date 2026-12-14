@@ -10,6 +10,7 @@ import { createFollowStore } from '../src/lib/follow-store'
 import { createBazaarStore } from '../src/lib/bazaar-store'
 import { sendDueReminders } from '../src/lib/reminder-sender'
 import { dashboardExtras } from '../src/lib/seller-onboarding'
+import { shopBazaarDays } from '../src/lib/shop-bazaar-days'
 import { readStoreHours, storeHoursStatus, validateStoreHours } from '../src/lib/store-hours'
 
 const port = Number(process.env.VBX_EV_PORT), socket = process.env.VBX_EV_SOCKET!, appPw = process.env.VBX_EV_APP_PASSWORD!
@@ -127,6 +128,13 @@ check('two concurrent senders send each due reminder once (3 emails)', r1.sent +
   await su`update voxbazaar.users set status = 'disabled' where id = 'usr_b1'`
   check('dashboard: a disabled follower is not counted', (await dashboardExtras(app as any, s1, [], undefined, undefined)).followers?.total === 0)
   await su`update voxbazaar.users set status = 'active' where id = 'usr_b1'` }
+// ---------- Your Booth › Bazaar Days (lib/shop-bazaar-days.ts) as vb_app, no actor ----------
+{ await bazaar.transaction({ kind: 'seller', id: 'usr_s1' }, (tx) => tx.claim(TOMORROW.id, 'shp_s1'))
+  const days = await shopBazaarDays(app as any, 'shp_s1')
+  check('booth Bazaar Days: the published days with this shop\'s claimed booth, soonest first', days.map((d: any) => d.slug).join() === [SOON.slug, TOMORROW.slug].join() && days[0].phase === 'upcoming', days)
+  check('booth Bazaar Days: a shop without a booth has none', (await shopBazaarDays(app as any, 'shp_s2')).length === 0)
+  check('booth Bazaar Days: a day that has ended is left out', (await shopBazaarDays(app as any, 'shp_s1', new Date(Date.now() + 2 * 86400e3))).length === 0) }
+
 // ---------- Store hours days off: stored in shops.store_hours by vb_app, within 0017's shape check ----------
 { const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const v = validateStoreHours({ timeZone: 'America/New_York', weekly: [{ day: 1, opens: '10:00', closes: '12:00' }], closures: [{ start: today, end: today, note: 'Holiday' }] }) as any

@@ -1,0 +1,7 @@
+{
+  "description": "Your Booth › Bazaar Days (apps/api/src/lib/shop-bazaar-days.ts, routes/catalog.ts GET /api/shops/:slug). Additive field on an existing route: the published Bazaar Days, not yet ended, where the shop holds a claimed booth (at most 4, soonest first). Empty without migrations 0015-0016.",
+  "responseFields": {
+    "shopPage": ["shop", "products", "reviews", "bazaarDays"],
+    "bazaarDaySummary": ["id", "slug", "name", "startsAt", "endsAt", "timeZone", "phase", "status"]
+  }
+}

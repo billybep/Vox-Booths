@@ -9,7 +9,7 @@
 import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
-import { handleBazaarDays, resetBazaarDays } from './bazaar-days.mjs'
+import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
@@ -482,7 +482,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
         // so the browser tests read two fixed samples instead: Lone Star Leather is off today, Potomac Glassworks in 10 days.
         const sample = { 'lone-star-leather': [{ start: fxToday(), end: fxToday(), note: 'Craft fair trip' }], 'potomac-glassworks': [{ start: fxDate(10), end: fxDate(12), note: '' }] }[s.slug]
         const hours = sample ? fxHoursStatus({ timeZone: 'America/New_York', closures: sample }) : s.id === blue.id && storeHoursEdit ? fxHoursStatus(storeHoursEdit) : {}
-        return send(ok({ shop: { ...publicShop(s), ...hours }, products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [] }))
+        return send(ok({ shop: { ...publicShop(s), ...hours }, products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [], bazaarDays: shopBazaarDays(s.id, s.slug) }))
       }
       const p = sellerList().find((x) => x.id === m[2])
       return send(p ? ok(withVersion(p)) : err(404, 'NOT_FOUND', 'Product not found'))

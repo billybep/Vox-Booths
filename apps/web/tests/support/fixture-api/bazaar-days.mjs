@@ -185,3 +185,18 @@ export function publicBazaarDay(idOrSlug) {
   const d = state.days.find((x) => x.id === idOrSlug || x.slug === idOrSlug)
   return d && d.status !== 'draft' ? { ...publicDay(d), phase: phaseOf(d) } : null
 }
+
+/**
+ * GET /api/shops/:slug `bazaarDays`, like apps/api/src/lib/shop-bazaar-days.ts: published days not yet ended where the
+ * shop holds a claimed booth, soonest first, at most 4. Booth pages are cached by the web server for 60 s, so the browser
+ * tests read a fixed sample: Green Mountain Woodshop is at the next two published Bazaar Days.
+ */
+export function shopBazaarDays(shopId, slug) {
+  if (!state) resetBazaarDays()
+  const sample = slug === 'green-mountain-woodshop'
+  return state.days.filter((d) => d.status === 'published' && Date.parse(d.endsAt) > Date.now()
+      && (sample || state.booths.some((b) => b.eventId === d.id && b.shopId === shopId && b.status === 'claimed')))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, sample ? 2 : 4)
+    .map((d) => ({ id: d.id, slug: d.slug, name: d.name, startsAt: d.startsAt, endsAt: d.endsAt, timeZone: d.timeZone, phase: phaseOf(d), status: d.status }))
+}
+
