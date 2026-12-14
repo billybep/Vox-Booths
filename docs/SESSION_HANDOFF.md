@@ -73,7 +73,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Review photos + Verified purchase label (migration 0019, not applied yet) | Merged to `dev` (#157) |
 | Bazaar Day description + cancel reason (migration 0020, not applied yet) | Merged to `dev` (#158) |
 | My Shop Dashboard Money view: earnings by week, pending vs paid payouts (`money` on `GET /api/seller/payouts`; no migration) | Merged to `dev` (#159) |
-| New-seller payout hold: Marketplace Admin switch `payoutHold` in Settings, transfers wait N days after the first paid sale (no migration) | `feature/payout-hold`, PR to `dev` (PR number to fill in) |
+| New-seller payout hold: Marketplace Admin switch `payoutHold` in Settings, transfers wait N days after the first paid sale (no migration) | PR #160 to `dev` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -100,7 +100,7 @@ No outside service needed:
 2. ~~**Review photos + "Verified purchase" label (WP8).**~~ Done (#157; 0019 not applied yet). Needs migration 0019 (for example `reviews.photos jsonb`, at most 3) and an owner-approved token. Show the photos on product pages and in the seller's Reviews page.
 3. ~~**Bazaar Day description and cancel reason.**~~ Done (#158; migration **0020**, not applied yet). Originally planned as migration 0019: `bazaar_events.description` and `cancel_reason`. The API returns `''` and `null` today (see `docs/API_CONTRACT.md`). Could ship together with item 2.
 4. ~~**My Shop Dashboard Money view (WP9).**~~ Done (#159): Payouts page, `money` on `GET /api/seller/payouts`. Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
-5. ~~**Payout hold for new sellers (WP5/WP10).**~~ Done (`feature/payout-hold`, PR number to fill in): `payoutHold` setting, off by default; held transfers go out on the next run of transfer recovery after the hold ends (an operator command, no scheduler yet). Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
+5. ~~**Payout hold for new sellers (WP5/WP10).**~~ Done (#160): `payoutHold` setting, off by default; held transfers go out on the next run of transfer recovery after the hold ends (an operator command, no scheduler yet). Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
 6. **Featured slots in Marketplace Admin (WP10).** Schedule featured booths and products for the homepage.
 7. **3-field seller signup (WP3).** Name, email and shop name; the rest later. This changes the API contract (shops.city/state are NOT NULL), so it needs a migration and a mobile-compatible plan.
 
