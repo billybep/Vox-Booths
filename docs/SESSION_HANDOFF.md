@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-14 (after migration 0018).
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-14 (after #153, listing photo rule).
 
 ## 1. Identity (binding)
 
@@ -83,6 +83,31 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
    3. ~~Update the Railway variables.~~ Done 2026-12-13.
    4. ~~Open one PR from `dev` to `main`.~~ Done 2026-12-13 (#142). Later releases: same rule, merge only with the owner's explicit instruction.
    5. Create the new Netlify site with its variables set and branch deploys and deploy previews off, move the domain, and let the first build run once.
+
+## 6a. Feature backlog (Product Audit plan), in the suggested order
+
+Done in `dev` (not yet on `main`): follow + reminders (#144), launch checklist + Today + Your audience (#146), store hours days off (#147), booth "Find us at Bazaar Days" (#148), 3 photos to publish (#153).
+
+No outside service needed:
+1. **Booth tagline and About required (WP4).** Add them to the launch checklist and to Marketplace Admin's approval view. Do not block existing shops.
+2. **Review photos + "Verified purchase" label (WP8).** Needs migration 0019 (for example `reviews.photos jsonb`, at most 3) and an owner-approved token. Show the photos on product pages and in the seller's Reviews page.
+3. **Bazaar Day description and cancel reason.** Also migration 0019: `bazaar_events.description` and `cancel_reason`. The API returns `''` and `null` today (see `docs/API_CONTRACT.md`). Could ship together with item 2.
+4. **My Shop Dashboard Money view (WP9).** Earnings by week and pending vs paid payouts, from data the API already has. Money stays integer cents and is computed in the API.
+5. **Payout hold for new sellers (WP5/WP10).** Hold the first N days of payouts, with a Marketplace Admin switch. Money logic: needs tests; Stripe Connect only.
+6. **Featured slots in Marketplace Admin (WP10).** Schedule featured booths and products for the homepage.
+7. **3-field seller signup (WP3).** Name, email and shop name; the rest later. This changes the API contract (shops.city/state are NOT NULL), so it needs a migration and a mobile-compatible plan.
+
+Needs an outside service or the owner's keys:
+- Live booths with video (WP6): LiveKit Cloud account and keys; pages `/studio/live` and the booth room.
+- Web push "live now" and doorbell alerts: VAPID keys.
+- $19.99 seller subscription, Apple Pay / Google Pay, tax calculation: Stripe production setup.
+
+Operations (owner):
+- Release `dev` → `main` only on the owner's "merge ke main".
+- New Netlify site (`docs/NETLIFY_ACCOUNT_SWITCH.md`), set `NEXT_PUBLIC_SITE_URL`.
+- Revoke the temporary Supabase token used for 0018; check `RESEND_API_KEY` on Railway (reminder emails).
+- Remove test products from the live site; the seller re-uploads the 6 Hollow Creek Studio photos.
+- Database team brief (post-rollout tidy-up, PG 17.11 tests, reverse scripts for 0017-0018, proposal for 0019) was handed over on 2026-12-14.
 
 ## 7. How to start a new session
 
