@@ -18,6 +18,7 @@ const siteImages = JSON.parse(readFileSync(new URL('./site-images.additive.json'
 const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json', import.meta.url), 'utf8'))
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
 const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
+const sellerMoney = JSON.parse(readFileSync(new URL('./seller-money.additive.json', import.meta.url), 'utf8'))
 const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
 const reviewPhotos = JSON.parse(readFileSync(new URL('./review-photos.additive.json', import.meta.url), 'utf8'))
 const boothBazaarDays = JSON.parse(readFileSync(new URL('./booth-bazaar-days.additive.json', import.meta.url), 'utf8'))
@@ -118,6 +119,18 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
     has('shopPage', page); assert.ok(page.bazaarDays.length > 0)
     for (const d of page.bazaarDays) has('bazaarDaySummary', d)
     assert.deepEqual((await call('GET', '/api/shops/blue-ridge-clayworks')).json.data.bazaarDays, [])
+  })
+  test('seller payouts: money view (additive, integer cents)', async () => {
+    const has = (kind, obj) => assert.deepEqual(sellerMoney.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    for (const scenario of ['busy', 'pending']) {
+      api.reset(scenario); api.setRole('seller')
+      const p = (await call('GET', '/api/seller/payouts')).json.data
+      has('payouts', p); has('money', p.money); has('moneyTotals', p.money.totals); has('moneyPayouts', p.money.payouts)
+      assert.equal(p.money.weeks.length, sellerMoney.weeks)
+      for (const w of p.money.weeks) { has('moneyWeek', w); assert.match(w.weekStart, /^\d{4}-\d{2}-\d{2}$/); assert.equal(new Date(w.weekStart + 'T00:00:00Z').getUTCDay(), 1, 'weeks start on Monday') }
+      const amounts = [...p.money.weeks.flatMap((w) => [w.salesCents, w.feeCents, w.earningsCents]), ...Object.entries(p.money.payouts).filter(([k]) => k.endsWith('Cents')).map(([, v]) => v)]
+      assert.ok(amounts.every(Number.isSafeInteger), 'money is integer cents')
+    }
   })
   test('seller dashboard: launch checklist, today and audience (additive fields)', async () => {
     const has = (kind, obj) => assert.deepEqual(sellerOnboarding.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)

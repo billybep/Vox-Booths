@@ -173,7 +173,20 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const status = payoutOverride || (scenario === 'pending' ? 'not_connected' : 'active'), vos = sellerOrders()
     const sum = (f) => vos.filter(f).reduce((a, v) => a + v.payoutCents, 0)
     return { status, feeRate: 0.05, availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
-      orders: vos.map((v) => ({ id: v.id, status: v.status, subtotalCents: v.subtotalCents, shippingCents: v.shippingCents, platformFeeCents: v.platformFeeCents, payoutCents: v.payoutCents })) }
+      orders: vos.map((v) => ({ id: v.id, status: v.status, subtotalCents: v.subtotalCents, shippingCents: v.shippingCents, platformFeeCents: v.platformFeeCents, payoutCents: v.payoutCents })),
+      money: money(status, sum((v) => ['delivered', 'picked_up'].includes(v.status)), sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status))) }
+  }
+  // Like lib/seller-money.ts: 12 ET weeks ending this week (sample amounts; the pending scenario has none), payout buckets.
+  const money = (status, readyCents, inProgressCents) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((x) => [x.type, x.value]))
+    const monday = new Date(Date.UTC(+p.year, +p.month - 1, +p.day)); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
+    const sample = scenario === 'pending' ? Array(12).fill(0) : [0, 2, 1, 3, 0, 2, 4, 3, 5, 2, 6, 3]
+    const weeks = sample.map((n, i) => { const d = new Date(monday); d.setUTCDate(d.getUTCDate() - (11 - i) * 7)
+      return { weekStart: d.toISOString().slice(0, 10), orders: n, salesCents: n * 4600, feeCents: n * 210, earningsCents: n * 4390 } })
+    const totals = weeks.reduce((a, w) => ({ orders: a.orders + w.orders, salesCents: a.salesCents + w.salesCents, feeCents: a.feeCents + w.feeCents, earningsCents: a.earningsCents + w.earningsCents }), { orders: 0, salesCents: 0, feeCents: 0, earningsCents: 0 })
+    const paid = scenario === 'pending' ? 0 : 87800
+    return { timeZone: 'America/New_York', weeks, totals,
+      payouts: { paidCents: paid, sendingCents: paid ? 4390 : 0, needsReviewCents: 0, readyCents: status === 'active' ? 0 : readyCents, inProgressCents, lastPaidAt: paid ? '2026-12-11T17:00:00.000Z' : null } }
   }
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
