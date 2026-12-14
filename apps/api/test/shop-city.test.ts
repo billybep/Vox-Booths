@@ -69,9 +69,12 @@ describe('the API refuses it with a 422 field error', () => {
   const apply = seller.slice(seller.indexOf("post('/api/seller/applications'"), seller.indexOf("get('/api/seller/dashboard'"))
   const update = seller.slice(seller.indexOf("put('/api/seller/shop'"), seller.indexOf("get('/api/seller/products'"))
 
-  test('Open Your Shop validates the city', () => {
-    expect(apply).toContain('cityLooksLikeState')
-    expect(apply).toMatch(/field: 'city'/)
+  // Quick signup: the city is optional on Open Your Shop and checked, when sent, in lib/seller-signup.ts.
+  const signup = src('apps/api/src/lib/seller-signup.ts')
+  test('Open Your Shop validates the city when it is sent', () => {
+    expect(apply).toContain('applicationDetails(ctx.body)')
+    expect(signup).toContain('cityLooksLikeState')
+    expect(signup).toMatch(/field: 'city'/)
   })
 
   test('shop settings validates the city the same way', () => {
@@ -82,15 +85,17 @@ describe('the API refuses it with a 422 field error', () => {
   test('one shared message, so both routes and both forms say the same thing', () => {
     expect(src('packages/shared/src/index.ts')).toContain('export const CITY_NOT_STATE_MESSAGE')
     // Once in each route body, and no route spells its own wording.
-    expect((apply.match(/CITY_NOT_STATE_MESSAGE/g) || []).length).toBe(1)
+    expect((signup.match(/CITY_NOT_STATE_MESSAGE/g) || []).length).toBe(2)   // import + use
     expect((update.match(/CITY_NOT_STATE_MESSAGE/g) || []).length).toBe(1)
     expect(seller).not.toMatch(/message: 'Enter your city, not a state'/)
   })
 })
 
 describe('the forms apply the same rule before sending', () => {
-  test('Open Your Shop and shop settings both check the city', () => {
-    for (const file of ['apps/web/src/views/Sell.tsx', 'apps/web/src/seller/Booth.tsx']) {
+  // Open Your Shop no longer asks for a city (quick signup); Booth settings is where it is entered.
+  test('shop settings checks the city', () => {
+    expect(src('apps/web/src/views/Sell.tsx')).not.toContain("input('city'")
+    for (const file of ['apps/web/src/seller/Booth.tsx']) {
       expect(src(file)).toContain('cityLooksLikeState')
       expect(src(file)).toContain('CITY_NOT_STATE_MESSAGE')
     }

@@ -68,6 +68,16 @@ describe('marketplace admin (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(lastBody('PATCH', '/api/admin/sellers/shp_loom').status, 'approved')
   })
 
+  test('sellers: a shop without a city and state cannot be approved yet', async () => {
+    api.clearLocation('shp_loom')
+    const { page } = await asRole('admin', '/admin/sellers')
+    await page.locator('button:has-text("Review"):has-text("Loom & Thread")').first().click(); await page.waitForSelector('[role=dialog]')
+    await page.click('[role=dialog] button.vbx-btn:has-text("Approve")'); await page.waitForSelector('[role=alertdialog]')
+    assert.match(await text(page.locator('[data-location-required]')), /needs the shop’s city and state/)
+    assert.equal(await page.locator('[role=alertdialog] button.vbx-btn').isDisabled(), true)
+    assert.match(await text(page.locator('[role=alertdialog]')), /booth profile still needs: tagline, About the Maker story and city and state/)
+  })
+
   test('refunds: input is checked, provider outcomes are explained, and the request follows the contract', async () => {
     const { page } = await asRole('admin', '/admin/orders')
     await page.locator('button:has-text("View"):has-text("ord_sample_5")').click(); await page.waitForSelector('[role=dialog]')

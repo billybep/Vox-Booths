@@ -209,6 +209,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       today: { storeHours: { openNow: false, hoursToday: null, opensNext: null }, hasStoreHours: false, nextBazaarDay } }
     return { ...base, ...extras }
   }
+  const noLocation = new Set()
   const BUSY_SHOPS = {
     shp_greenmtn: { status: 'pending', verification: { status: 'submitted', businessType: 'individual', legalName: 'Sample Legal Name', phone: '(555) 010-0100', city: 'Burlington', state: 'VT' }, payoutStatus: 'not_connected' },
     shp_loom: { status: 'pending', verification: { status: 'not_started' }, payoutStatus: 'not_connected', boothProfileMissing: ['tagline', 'story'] },
@@ -227,7 +228,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       owner: { fullName: sh.name + ' owner', email: sh.slug + '@example.com' },
       verificationDetail: reviewer ? { ...detail, digest: detail.status === 'submitted' ? digestOf(sh.id) : null } : detail, payoutStatus: o.payoutStatus || 'active',
       // Like lib/seller-onboarding.ts boothProfileMissing; a scenario can override it.
-      boothProfileMissing: o.boothProfileMissing || ['logo', 'cover', 'tagline', 'story'].filter((k) => !String(publicShop(sh)[k] ?? '').trim()) }
+      boothProfileMissing: [...(o.boothProfileMissing || ['logo', 'cover', 'tagline', 'story'].filter((k) => !String(publicShop(sh)[k] ?? '').trim())), ...(noLocation.has(sh.id) ? ['location'] : [])] }
   })
   const adminProducts = () => {
     const extra = scenario === 'busy' ? [{ ...PRODUCTS[4], id: 'prd_sample_draft', slug: 'sample-draft', title: 'Sample draft listing', status: 'draft' }] : []
@@ -282,6 +283,16 @@ export function startFixtureApi({ port = 4000 } = {}) {
       ACCOUNTS[email] = account('usr_fx_' + seq, String(body.fullName).trim(), 'buyer')
       const { a: at, r } = issue(email)
       return send(ok({ user: userDto(email), accessToken: at }), { 'Set-Cookie': refreshCookie(r, 2592000) })
+    }
+    if (key === 'POST /api/seller/applications') {   // like routes/seller.ts + lib/seller-signup.ts: category, city, state optional
+      const email = String(body.email || '').trim().toLowerCase(), details = []
+      if (String(body.shopName || '').trim().length < 3) details.push({ field: 'shopName', message: 'Shop name must be at least 3 characters' })
+      if (!user) {
+        if (!String(body.fullName || '').trim()) details.push({ field: 'fullName', message: 'Enter your name' })
+        if (ACCOUNTS[email]) details.push({ field: 'email', message: 'An account with this email exists. Sign in first.' })
+      }
+      if (details.length) return send(invalid(details))
+      return send(err(503, 'SERVICE_UNAVAILABLE', 'Fixture does not create shops.'))
     }
     if (key === 'POST /api/auth/refresh') {
       stats.refresh++
@@ -582,7 +593,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     ready: listening,
     get url() { return port === 0 ? `http://127.0.0.1:${listeningPort}` : `http://localhost:${port}` },
     close: () => Promise.all(servers.map((s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r) }))),
-    reset: (s) => { reset(s); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
+    reset: (s) => { reset(s); noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
     setRole: (r) => { role = r || null },
     /** The next request matching method + path prefix fails with this error; apply=true lets it take effect first. */
     failNext: (method, pathPrefix, status, code, message, apply = false) => failNext.push({ method, path: pathPrefix, status, code, message, apply }),
@@ -590,6 +601,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
     product: (id) => { const p = sellerList().find((x) => x.id === id); return p && withVersion(p) },
     setNoVersion: (on) => { noVersion = !!on },
     /** H3: the seller resubmits, so the digest a reviewer already loaded becomes stale. */
+    /** Test hook: a shop from the quick signup with no city/state yet (boothProfileMissing gains 'location'). */
+    clearLocation: (shopId) => { noLocation.add(shopId) },
     changeVerification: (shopId) => { digestVersions[shopId] = (digestVersions[shopId] || 0) + 1 },
     digestOf: (shopId) => digestOf(shopId),
     /** H3: the next staff promotion fails with 409 ACCOUNT_CONFLICT and details[].reason. */

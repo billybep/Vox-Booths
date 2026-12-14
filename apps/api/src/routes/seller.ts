@@ -34,6 +34,7 @@ import { isAllowedMediaUrl } from '../lib/media-check'
 import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/store-hours'
 import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
 import { publishPhotoProblem } from '../lib/listing-rules'
+import { applicationDetails } from '../lib/seller-signup'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -41,15 +42,15 @@ const cleanUrl = (v: unknown) => { const s = String(v || '').trim(); return !s |
 
 export function sellerRoutes(r: Router) {
   r.post('/api/seller/applications', async (ctx) => {
-    const { shopName, fullName, email, password, category, state, city } = ctx.body || {}
+    const { shopName, fullName, email, password } = ctx.body || {}
     const details: any[] = [], name = String(shopName || '').trim(), slug = slugify(name)
     if (name.length < 3) details.push({ field: 'shopName', message: 'Shop name must be at least 3 characters' })
     if (RESERVED_SLUGS.includes(slug)) details.push({ field: 'shopName', message: 'Choose a different shop name' })
     else if ((await sql`select 1 from shops where slug = ${slug}`).length) details.push({ field: 'shopName', message: 'This shop name is already taken' })
-    if (!category) details.push({ field: 'category', message: 'Choose what you make' })
-    if (!US_STATES[state]) details.push({ field: 'state', message: 'VoxBooths is open to US-based sellers at launch' })
-    if (!String(city || '').trim()) details.push({ field: 'city', message: 'Enter your city' })
-    else if (cityLooksLikeState(city)) details.push({ field: 'city', message: CITY_NOT_STATE_MESSAGE })
+    // What they make, city and state are optional here (lib/seller-signup.ts); added later in Booth settings.
+    const extra = applicationDetails(ctx.body)
+    const { category, city, state } = extra
+    details.push(...extra.details)
     let user = await currentUser(ctx)
     const e = String(email || '').trim().toLowerCase()
     if (!user) {
@@ -68,7 +69,7 @@ export function sellerRoutes(r: Router) {
       if (!userId) { userId = uid('usr'); const passwordHash=await hashPassword(password); await tx`insert into users(id,email,password_hash,full_name) values(${userId},${e},${passwordHash},${String(fullName).trim()})`; const [created]=await tx`select * from issue_verified_login(${userId},${passwordHash})`; newRefresh=created.refresh_token }
       const [{ n }] = await tx`select count(*)::int as n from shops where founding`
       const shopId = uid('shp')
-      await tx`insert into shops (id, slug, owner_id, name, category, city, state, founding) values (${shopId}, ${slug}, ${userId}, ${name}, ${category}, ${String(city).trim()}, ${state}, ${n < settings.foundingQuota})`
+      await tx`insert into shops (id, slug, owner_id, name, category, city, state, founding) values (${shopId}, ${slug}, ${userId}, ${name}, ${category}, ${city}, ${state}, ${n < settings.foundingQuota})`
       await tx`insert into verifications (shop_id) values (${shopId})`
       await tx`insert into payout_accounts (shop_id) values (${shopId})`
       await tx`select become_seller(${userId}, ${shopId})`

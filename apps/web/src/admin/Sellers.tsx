@@ -171,15 +171,18 @@ function ActionDialog({ action, verified, onClose, onDone, onStale }: { action: 
         : action.kind === 'approved' ? { status: action.kind, reason, verificationDigest: s.verificationDetail?.digest ?? null } : { status: action.kind, reason })
       onDone(`${s.name} ${copy.done}`)
     } catch (e: any) {
-      if (e?.status === 409) return onStale('The seller’s details changed. Reload and review again.')
+      if (e?.status === 409 && e?.code !== 'LOCATION_REQUIRED') return onStale('The seller’s details changed. Reload and review again.')
       setError(e); setBusy(false)
     }
   }
   const verb = s.status !== 'pending' && action.kind === 'approved' ? 'Reinstate' : copy.verb
+  // Quick signup leaves city and state blank; the API refuses approval until they are set (409 LOCATION_REQUIRED).
+  const noLocation = Array.isArray(s.boothProfileMissing) && s.boothProfileMissing.includes('location')
   return <ConfirmDialog title={`${verb} ${s.name}?`} onClose={onClose}
     actions={<><button type="button" className="vbx-btn-outline min-h-12" onClick={onClose} data-autofocus>Cancel</button>
-      <button type="button" disabled={busy} onClick={confirm} className={copy.danger ? 'vbx-btn border-danger bg-danger hover:border-danger hover:bg-danger-fill' : 'vbx-btn'}>{busy ? 'Saving…' : verb}</button></>}>
+      <button type="button" disabled={busy || (action.kind === 'approved' && noLocation && s.status !== 'approved')} onClick={confirm} className={copy.danger ? 'vbx-btn border-danger bg-danger hover:border-danger hover:bg-danger-fill' : 'vbx-btn'}>{busy ? 'Saving…' : verb}</button></>}>
     {action.kind === 'approved' && <p className="m-0">The booth and its published listings go live immediately{verified ? ', and submitted verification is marked verified' : ''}. The seller is emailed.</p>}
+    {action.kind === 'approved' && noLocation && s.status !== 'approved' && <p data-location-required className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-danger-wash px-3 py-2 text-danger"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />Approval needs the shop’s city and state, because buyers see them. Ask the seller to add them in Booth settings.</p>}
     {action.kind === 'approved' && missingBoothText(s.boothProfileMissing) && <p className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-warn-wash px-3 py-2 text-warn"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />The booth profile still needs: {missingBoothText(s.boothProfileMissing)}.</p>}
     {action.kind === 'approved' && !verified && <p className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-warn-wash px-3 py-2 text-warn"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />This seller hasn’t submitted verification details yet.</p>}
     {copy.needsReason && <>
