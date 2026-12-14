@@ -43,9 +43,16 @@ describe('form validation mirrors the database', () => {
   test('a valid form becomes the API body, in UTC', () => {
     const { errors, input } = validateForm({ ...FORM, theme: ' Woodwork ', claimDate: '2027-01-14', claimTime: '23:59' })
     assert.deepEqual(errors, {})
-    assert.deepEqual(input, { name: 'January Makers Day', slug: 'january-makers-day', theme: 'Woodwork', startsAt: '2027-01-16T15:00:00.000Z',
+    assert.deepEqual(input, { name: 'January Makers Day', slug: 'january-makers-day', theme: 'Woodwork', description: '', startsAt: '2027-01-16T15:00:00.000Z',
       endsAt: '2027-01-16T21:00:00.000Z', timeZone: 'America/New_York', capacity: 24, claimClosesAt: '2027-01-15T04:59:00.000Z' })
     assert.equal(validateForm(FORM).input.claimClosesAt, null, 'no deadline: claims run until the start')
+  })
+  test('the description (0020) is trimmed, sent as-is, and limited to 1000 characters', () => {
+    assert.equal(validateForm({ ...FORM, description: '  Demos all day.\nFree entry.  ' }).input.description, 'Demos all day.\nFree entry.')
+    assert.equal(validateForm({ ...FORM, description: 'x'.repeat(1000) }).errors.description, undefined)
+    assert.match(validateForm({ ...FORM, description: 'x'.repeat(1001) }).errors.description, /at most 1000/)
+    assert.deepEqual(serverFieldErrors({ details: [{ field: 'description', message: 'Too long' }] }), { description: 'Too long' })
+    assert.match(adminErrorMessage({ status: 503, code: 'BAZAAR_DETAILS_UNAVAILABLE' }), /Clear the description/)
   })
   const err = (patch, existing) => validateForm({ ...FORM, ...patch }, existing).errors
   test('end after start', () => {

@@ -163,7 +163,7 @@ describe('offline hosted entrypoint and preserved local execution guards', () =>
     expect(code).toBe(0);expect(error).toBe('')
     const plan=JSON.parse(output)
     expect(plan.status).toBe('BLOCKED');expect(plan.executionAuthorized).toBe(false)
-    expect(plan.databaseContacted).toBe(false);expect(plan.migrations).toHaveLength(19)   // 7 -> 13: migrations PR 0008-0013; 14: 0014 (PR #93 review); 16: Bazaar Day; 17: store hours; 18: follows
+    expect(plan.databaseContacted).toBe(false);expect(plan.migrations).toHaveLength(20)   // 7 -> 13: migrations PR 0008-0013; 14: 0014 (PR #93 review); 16: Bazaar Day; 17: store hours; 18: follows; 19: review photos; 20: Bazaar Day details
     expect(output).not.toContain('NEVER_CONNECT')
   })
   test('hosted flags cannot bypass the existing local migration native enrollment', async () => {

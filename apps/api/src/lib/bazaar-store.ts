@@ -1,4 +1,4 @@
-// Bazaar Day data access (migrations 0015-0016).
+// Bazaar Day data access (migrations 0015-0016, 0020).
 //
 // Every query runs inside `transaction(actor, fn)`. The actor comes from the authenticated session (never from request
 // input) and is written to vbx.actor / vbx.actor_type with set_config(..., true), so it is transaction-local and cannot
@@ -20,9 +20,12 @@ export interface BazaarTx {
   nextDay(now: Date): Promise<BazaarRow | null>
   /** By id or slug (RLS hides drafts from non-staff). `lock` takes the row lock for an edit. */
   day(idOrSlug: string, lock?: boolean): Promise<BazaarRow | null>
-  insertDay(id: string, input: BazaarInput): Promise<BazaarRow>
-  updateDay(id: string, input: BazaarInput): Promise<BazaarRow>
-  setStatus(id: string, status: 'published' | 'cancelled'): Promise<BazaarRow>
+  /** Whether migration 0020 (description, cancel_reason) is applied. Writes name those columns only when it is. */
+  hasDetails(): Promise<boolean>
+  insertDay(id: string, input: BazaarInput, details: boolean): Promise<BazaarRow>
+  updateDay(id: string, input: BazaarInput, details: boolean): Promise<BazaarRow>
+  /** `cancelReason` is stored only with `details` (0020) and only when cancelling. */
+  setStatus(id: string, status: 'published' | 'cancelled', cancelReason?: string | null): Promise<BazaarRow>
   claimedBooths(eventId: string): Promise<PublicShop[]>
   boothsWithShops(eventId: string): Promise<(BoothRow & PublicShop)[]>
   booth(eventId: string, shopId: string): Promise<BoothRow | null>
@@ -35,8 +38,11 @@ export interface BazaarTx {
 export interface BazaarStore { transaction<T>(actor: Actor, fn: (tx: BazaarTx) => Promise<T>): Promise<T> }
 
 // claimed_count is counted under RLS, which always shows claimed booths, so every caller sees the same number.
+// description and cancel_reason (0020) are read through to_jsonb(e), so the same query works before 0020 is applied
+// ('' and null then).
 const DAY = (tx: any) => tx`e.id, e.slug, e.name, e.theme, e.starts_at, e.ends_at, e.time_zone, e.capacity, e.claim_closes_at,
   e.status, e.created_by, e.created_at, e.updated_at,
+  coalesce(to_jsonb(e) ->> 'description', '') as description, to_jsonb(e) ->> 'cancel_reason' as cancel_reason,
   (select count(*)::int from event_booths b where b.event_id = e.id and b.status = 'claimed') as claimed_count`
 // The latest withdrawal from the booth history (readable by staff only; null for everyone else).
 const WITHDRAWN_AT = (tx: any) => tx`(select max(h.recorded_at) from event_booth_status_history h
@@ -59,19 +65,28 @@ function txApi(tx: any): BazaarTx {
       return one(await tx`select ${DAY(tx)} from bazaar_events e where (e.id = ${idOrSlug} or e.slug = ${idOrSlug})
         ${lock ? tx`for update of e` : tx``}`)
     },
-    async insertDay(id, i) {
-      await tx`insert into bazaar_events (id, slug, name, theme, starts_at, ends_at, time_zone, capacity, claim_closes_at)
+    async hasDetails() {
+      const [{ ok }] = await tx`select exists(select 1 from pg_attribute where attrelid = 'bazaar_events'::regclass
+        and attname = 'cancel_reason' and not attisdropped) as ok`
+      return ok === true
+    },
+    async insertDay(id, i, details) {
+      if (details) await tx`insert into bazaar_events (id, slug, name, theme, starts_at, ends_at, time_zone, capacity, claim_closes_at, description)
+        values (${id}, ${i.slug}, ${i.name}, ${i.theme}, ${i.starts_at}, ${i.ends_at}, ${i.time_zone}, ${i.capacity}, ${i.claim_closes_at}, ${i.description})`
+      else await tx`insert into bazaar_events (id, slug, name, theme, starts_at, ends_at, time_zone, capacity, claim_closes_at)
         values (${id}, ${i.slug}, ${i.name}, ${i.theme}, ${i.starts_at}, ${i.ends_at}, ${i.time_zone}, ${i.capacity}, ${i.claim_closes_at})`
       return reload(id)
     },
-    async updateDay(id, i) {
+    async updateDay(id, i, details) {
       await tx`update bazaar_events set slug = ${i.slug}, name = ${i.name}, theme = ${i.theme}, starts_at = ${i.starts_at},
         ends_at = ${i.ends_at}, time_zone = ${i.time_zone}, capacity = ${i.capacity}, claim_closes_at = ${i.claim_closes_at}
+        ${details ? tx`, description = ${i.description}` : tx``}
         where id = ${id}`
       return reload(id)
     },
-    async setStatus(id, status) {
-      await tx`update bazaar_events set status = ${status} where id = ${id}`
+    async setStatus(id, status, cancelReason = null) {
+      if (status === 'cancelled' && cancelReason) await tx`update bazaar_events set status = ${status}, cancel_reason = ${cancelReason} where id = ${id}`
+      else await tx`update bazaar_events set status = ${status} where id = ${id}`
       return reload(id)
     },
     async claimedBooths(eventId) {

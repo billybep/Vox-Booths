@@ -90,6 +90,7 @@ function DayDetail({ day }: { day: DayWithBooths }) {
       <div className="mb-3"><PhaseBadge day={day} /></div>
       <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]"><WordReveal text={day.name} /></h1>
       {day.theme && <p className="m-0 mb-4 text-[16px] leading-relaxed text-muted">{day.theme}</p>}
+      {day.description?.trim() && <p data-bazaar-description className="m-0 mb-4 max-w-[46rem] whitespace-pre-line break-words text-[15px] leading-relaxed text-ink">{day.description.trim()}</p>}
       <p className="m-0 flex items-center gap-2 text-[15px] text-ink"><CalendarDays size={18} aria-hidden="true" className="shrink-0 text-vb-blue" />{dayWhen(day)}</p>
       {cancelled
         ? <p className="m-0 mt-3 rounded-xl bg-warn-wash p-3.5 text-[14px] text-warn">This Bazaar Day was cancelled. The makers’ shops are still open: you can shop them any time.</p>

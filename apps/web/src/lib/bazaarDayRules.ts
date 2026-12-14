@@ -21,6 +21,8 @@ export interface BazaarDay {
   capacity: number
   claimedCount: number
   claimClosesAt: string | null
+  /** Plain text shown on the public page (migration 0020); '' when none. Older APIs leave it out. */
+  description?: string
 }
 
 /** The Bazaar Day summary inside each of GET /api/me/bazaar-booths' booths. */

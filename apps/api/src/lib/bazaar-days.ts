@@ -11,7 +11,7 @@ import { contractError, type ContractErrors } from './database-errors'
 /** Bazaar Days are shown and grouped in this zone ("ET"). The `month` query means a month in this zone. */
 export const BAZAAR_TIME_ZONE = 'America/New_York'
 /** The same limits as the Marketplace Admin form (apps/web/src/lib/bazaarDayAdminRules.ts); the database allows more. */
-export const LIMITS = { name: 80, theme: 60, slugMin: 3, slugMax: 60, capacityMax: 500 } as const
+export const LIMITS = { name: 80, theme: 60, description: 1000, slugMin: 3, slugMax: 60, capacityMax: 500 } as const
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/
 
@@ -24,6 +24,9 @@ export interface BazaarRow {
   capacity: number; claim_closes_at: string | Date; status: BazaarStatus
   created_by: string; created_at: string | Date; updated_at: string | Date
   claimed_count: number
+  /** 0020; '' and null when the column is missing (before 0020 is applied). */
+  description?: string | null
+  cancel_reason?: string | null
 }
 export interface BoothRow {
   event_id: string; shop_id: string; status: BoothStatus; claimed_at: string | Date
@@ -36,6 +39,8 @@ export interface PublicShop { shop_name: string; shop_slug: string; city: string
 export interface BazaarInput {
   slug: string; name: string; theme: string; starts_at: string; ends_at: string
   time_zone: string; capacity: number; claim_closes_at: string
+  /** 0020. '' means none. */
+  description: string
 }
 
 const iso = (v: string | Date | null | undefined): string | null => {
@@ -59,16 +64,16 @@ export function publicBazaarDay(row: BazaarRow, now: Date = new Date()) {
     status: row.status, phase: phaseOf(row, now),
     capacity: Number(row.capacity), claimedCount: Number(row.claimed_count ?? 0),
     claimClosesAt: iso(row.claim_closes_at),
+    description: row.description || '',
   }
 }
 
 /**
- * Marketplace Admin view. `description` and `cancelReason` are part of the web contract but have no column in 0015:
- * they are always '' and null until a migration adds them (see docs/API_CONTRACT.md). A cancel reason is written to the
- * audit log instead.
+ * Marketplace Admin view: the public fields plus `cancelReason` (0020; staff-facing only) and `createdBy`. Days cancelled
+ * before 0020, or by an API without it, have `cancelReason: null`; their reason is in the audit log.
  */
 export function adminBazaarDay(row: BazaarRow, now: Date = new Date()) {
-  return { ...publicBazaarDay(row, now), description: '', cancelReason: null, createdBy: row.created_by }
+  return { ...publicBazaarDay(row, now), cancelReason: row.cancel_reason || null, createdBy: row.created_by }
 }
 
 export const bazaarSummary = (row: BazaarRow, now: Date = new Date()) => {
@@ -131,12 +136,12 @@ const isoInput = (v: unknown): string | null => {
 
 /**
  * Body of POST /api/admin/bazaar-days and PUT /api/admin/bazaar-days/:id (the web's BazaarDayInput). A missing claim
- * deadline means "until the Bazaar Day starts" (the column is required). `description` is accepted and ignored.
+ * deadline means "until the Bazaar Day starts" (the column is required). `description` is optional plain text (0020).
  */
 export function bazaarInput(body: any): BazaarInput {
   const details: ErrorDetail[] = []
   const add = (field: string, message: string) => details.push({ field, message })
-  const name = text(body?.name), slug = text(body?.slug), theme = text(body?.theme)
+  const name = text(body?.name), slug = text(body?.slug), theme = text(body?.theme), description = text(body?.description).replace(/\r\n?/g, '\n')
   const timeZone = text(body?.timeZone) || BAZAAR_TIME_ZONE
   const startsAt = isoInput(body?.startsAt), endsAt = isoInput(body?.endsAt)
   const claimRaw = body?.claimClosesAt
@@ -147,6 +152,7 @@ export function bazaarInput(body: any): BazaarInput {
   if (!SLUG.test(slug)) add('slug', 'Use lowercase letters, numbers and single hyphens')
   else if (slug.length < LIMITS.slugMin || slug.length > LIMITS.slugMax) add('slug', `Use ${LIMITS.slugMin} to ${LIMITS.slugMax} characters`)
   if (theme.length > LIMITS.theme) add('theme', `Use at most ${LIMITS.theme} characters`)
+  if (description.length > LIMITS.description) add('description', `Use at most ${LIMITS.description} characters`)
   if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/.test(timeZone) || timeZone.length > 64) add('timeZone', 'Use an IANA time zone name')
   if (!startsAt) add('startsAt', 'Enter a valid date and time')
   if (!endsAt) add('endsAt', 'Enter a valid date and time')
@@ -155,7 +161,7 @@ export function bazaarInput(body: any): BazaarInput {
   if (!claimClosesAt) add('claimClosesAt', 'Enter a valid date and time, or leave it empty')
   else if (startsAt && claimClosesAt > startsAt) add('claimClosesAt', 'The claim deadline must be before the start')
   if (details.length) invalid(details)
-  return { slug, name, theme, starts_at: startsAt!, ends_at: endsAt!, time_zone: timeZone, capacity, claim_closes_at: claimClosesAt! }
+  return { slug, name, theme, starts_at: startsAt!, ends_at: endsAt!, time_zone: timeZone, capacity, claim_closes_at: claimClosesAt!, description }
 }
 
 /** PATCH /api/admin/bazaar-days/:id: `{ status: 'published' }` or `{ status: 'cancelled', reason }`. */

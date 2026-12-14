@@ -27,6 +27,9 @@ describe('Public Bazaar Days', { skip: suite.skip }, () => {
     await hydrated(page, 'main h1')
     assert.equal((await page.locator('main h1').innerText()).trim(), name)
     assert.match(await text(page.locator('main')), /Meet the Makers at this Bazaar Day/)
+    // The fixture gives each month's first Bazaar Day a description (0020); the others have none and show no block.
+    if (/Bazaar Day 1$/.test(name)) assert.match(await page.locator('[data-bazaar-description]').innerText(), /^Meet the makers in person/)
+    else assert.equal(await page.locator('[data-bazaar-description]').count(), 0)
     assert.equal(await page.getByRole('link', { name: 'All Bazaar Days' }).getAttribute('href'), '/bazaar-days')
     assert.deepEqual(errors, [])
   })

@@ -93,5 +93,10 @@
     "id": "0019",
     "name": "0019_review_photos.sql",
     "sha256": "a5c01a3a0137e45335b54c3607b28b5acee4c6db200e5adb6473f1cc7add0665"
+  },
+  {
+    "id": "0020",
+    "name": "0020_bazaar_day_details.sql",
+    "sha256": "15339bb7d7a5232f0dd72317554e53cb972a0fdcfc4897cc7a6241a3eb513ec6"
   }
 ]
