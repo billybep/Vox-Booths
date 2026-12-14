@@ -300,7 +300,7 @@ export function sellerRoutes(r: Router) {
   })
   r.put('/api/seller/store-hours', async (ctx) => {
     const { shop, user } = await requireSeller(ctx, 'shop')
-    const result = validateStoreHours(ctx.body)
+    const result = validateStoreHours(ctx.body, readStoreHours(shop.store_hours).closures)
     if ('details' in result) invalid(result.details)
     const storeHours = (result as { value: ReturnType<typeof readStoreHours> }).value
     await sql`update shops set store_hours = ${storeHours} where id = ${shop.id}`

@@ -50,7 +50,7 @@ const dayTime = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday
 
 function TodayPanel({ today }: { today: any }) {
   const h = today.storeHours, day = today.nextBazaarDay
-  const hoursLine = !today.hasStoreHours ? 'Not set yet' : h?.openNow ? `Open now · ${h.hoursToday}` : h?.hoursToday ? (h.opensNext ? `Closed · opens ${h.opensNext}` : `Closed for today · ${h.hoursToday}`) : 'Closed today'
+  const hoursLine = h?.closedToday ? `Closed today${h.closedToday.note ? ` (${h.closedToday.note})` : ''} · back ${h.closedToday.backOn}` : !today.hasStoreHours ? 'Not set yet' : h?.openNow ? `Open now · ${h.hoursToday}` : h?.hoursToday ? (h.opensNext ? `Closed · opens ${h.opensNext}` : `Closed for today · ${h.hoursToday}`) : 'Closed today'
   const claimOpen = day && Date.parse(day.claimClosesAt) > Date.now()
   const row = 'flex min-h-14 items-center gap-3 border-b border-line text-sm no-underline last:border-0 hover:text-vb-link'
   return <Panel title="Today">
