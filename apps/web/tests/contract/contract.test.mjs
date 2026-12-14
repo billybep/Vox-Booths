@@ -19,8 +19,9 @@ const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json'
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
 const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
 const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
+const reviewPhotos = JSON.parse(readFileSync(new URL('./review-photos.additive.json', import.meta.url), 'utf8'))
 const boothBazaarDays = JSON.parse(readFileSync(new URL('./booth-bazaar-days.additive.json', import.meta.url), 'utf8'))
-const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
+const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes, ...reviewPhotos.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
 /** Every API call the web client makes: http.<verb>('path' + id) or `template/${id}`, plus the client's own refresh. */
@@ -63,7 +64,7 @@ describe('error codes handled by the web (contract)', () => {
   for (const c of ['PAYMENTS_NOT_CONFIGURED', 'PAYMENT_SAFETY_DISABLED']) if (source('lib/apiErrors.ts').includes(`${c}:`)) handled.add(c)
 
   test('every error code the web reacts to is one the backend can return', () => {
-    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !follows.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
+    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !follows.errorCodes[c] && !reviewPhotos.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
     assert.deepEqual(unknown, [])
     assert.ok(handled.has('PRODUCT_CHANGED') && handled.has('REFUND_REQUIRES_RECONCILIATION'), 'scan found the known handlers')
   })
@@ -142,6 +143,16 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
     api.reset('busy'); api.setRole('buyer')
     const [order] = (await call('GET', '/api/orders')).json.data
     expectShape('order', order); expectShape('vendorOrder', order.vendorOrders[0])
+  })
+  test('reviews: photos and verifiedPurchase (additive), photo upload for a delivered order', async () => {
+    const has = (kind, obj) => assert.deepEqual(reviewPhotos.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    api.reset('seed'); api.setRole(null)
+    const reviews = (await call('GET', '/api/products/tenmoku-glazed-tea-bowl')).json.data.reviews
+    assert.ok(reviews.length > 0, 'the fixture has a review')
+    for (const r of reviews) { has('review', r); assert.ok(r.photos.length <= reviewPhotos.maxPhotos) }
+    const form = new FormData(); form.set('file', new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }), 'p.jpg'); form.set('vendorOrderId', 'VB-FXR001-1'); form.set('key', 'fixture-review-key')
+    const up = await fetch(api.url + '/api/reviews/photos', { method: 'POST', body: form })
+    assert.ok(up.ok, String(up.status)); has('reviewPhotoUpload', (await up.json()).data)
   })
   test('admin: stats, sellers, listings, orders, refunds, reports, reviews, audit, settings, users', async () => {
     api.reset('busy'); api.setRole('admin')

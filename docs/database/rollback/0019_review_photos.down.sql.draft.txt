@@ -1,0 +1,17 @@
+-- Reverse of 0019. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Removes reviews.photos and its shape check. DATA LOSS: the photo links of
+-- reviews exist only in this column (the files stay in storage); refused while any review has a photo. No grant was
+-- added by 0019, so none is revoked. Deploy an API without review photos first, or new reviews with photos get 503.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0019' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0019 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.reviews WHERE photos <> '[]'::jsonb) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: reviews with photos exist; export them first';
+  END IF;
+END
+$pre$;
+ALTER TABLE voxbazaar.reviews DROP CONSTRAINT reviews_photos_shape;
+ALTER TABLE voxbazaar.reviews DROP COLUMN photos;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0019';

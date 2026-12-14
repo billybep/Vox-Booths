@@ -46,7 +46,8 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
 - Applied migrations: **0001–0018**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14.
-- Pending: none. 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
+- Pending: **0019** (`0019_review_photos`, branch `feature/review-photos`): adds `reviews.photos jsonb` (at most 3 strings), no new grant. Rehearsed on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-review-photos.sh`, 13/13, including the reverse draft `docs/database/rollback/0019_review_photos.down.sql.draft.txt`). Not applied: waits for the owner's approval and a temporary token. Apply it before `dev` goes to `main`; until then reviews without photos work and reviews with photos get 503.
+- 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
   1. The owner creates a temporary, project-scoped Supabase access token (Database read-write, short expiry).
   2. Save it as a network secret for `api.supabase.com` through the session's credential form, never in chat.

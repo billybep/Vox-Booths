@@ -1,0 +1,22 @@
+{
+  "description": "Review photos and Verified purchase (WP8; apps/api/src/routes/orders.ts, lib/review-photos.ts, schema 0019). One new route for the buyer's photo upload; the review object gains photos ([] for older reviews) and verifiedPurchase. Reviews with photos get 503 REVIEW_PHOTOS_UNAVAILABLE until 0019 is applied.",
+  "routes": [
+    "POST /api/reviews/photos"
+  ],
+  "errorCodes": {
+    "REVIEW_PHOTOS_UNAVAILABLE": [
+      503
+    ],
+    "NOT_DELIVERED": [
+      409
+    ],
+    "ALREADY_REVIEWED": [
+      409
+    ]
+  },
+  "responseFields": {
+    "review": ["photos", "verifiedPurchase"],
+    "reviewPhotoUpload": ["url", "type", "bytes"]
+  },
+  "maxPhotos": 3
+}

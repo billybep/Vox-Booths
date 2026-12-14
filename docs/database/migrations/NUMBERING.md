@@ -12,6 +12,9 @@ if another migration merges first. `apps/api/db/migrations/manifest.json` on `ma
 | 0008–0013 | staff identity, session lineage + auth hardening, direct auth writes, password-reset cutover, Connect operations, staff MFA lock | 0008–0009 H6, 0010–0013 H9 |
 | 0014 | `0014_audit_log_email_privacy` | 2026-11-25 (H9) |
 | 0015–0016 | `0015_bazaar_events`, `0016_event_booths_and_claims` (Bazaar Day, reworked from Event Bazaar inside the same PR; numbers assigned when the migration PR opened, 2026-11-30) | not applied (target mid/late January 2027) |
+| 0017 | `0017_shop_store_hours` | 2026-12-13 |
+| 0018 | `0018_follows_and_reminders` | 2026-12-14 |
+| 0019 | `0019_review_photos` (WP8; assigned when the PR opened, 2026-12-14; the Bazaar Day description and cancel reason of the 0019 proposal take the next free number) | not applied: waits for the owner's approval and token |
 
 ## Planned work that will need a number (none assigned)
 
@@ -23,4 +26,4 @@ Listed in the order the DB team expects them; the order changes if priorities do
 | Stripe Tax | `docs/STRIPE_TAX_INTEGRATION_PLAN.md` | "0015" | plan only |
 | Shippo shipping | `docs/SHIPPO_INTEGRATION_PLAN.md` | "0014" (outdated: 0014 is taken) | plan only |
 
-The numbers written in those plans are **not** reservations. With Bazaar Day holding 0015–0016, the next free number is 0017.
+The numbers written in those plans are **not** reservations. With 0019 taken by review photos, the next free number is 0020.

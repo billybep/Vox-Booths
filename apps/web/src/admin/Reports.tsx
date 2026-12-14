@@ -10,7 +10,7 @@ import { api } from '../api'
 import { useResource, fieldErrors, type Resource } from '../lib/useResource'
 import { Async, FormAlert, Skeleton, statusLabel } from '../components/ui'
 import { Media } from '../components/Cards'
-import { Stars } from '../components/Reviews'
+import { ReviewPhotos, Stars } from '../components/Reviews'
 import { useSession } from '../state/session'
 import { formatCents, formatDate } from '../lib/format'
 import { href } from '../lib/router'
@@ -152,6 +152,7 @@ function ReportPanel({ report: r, listing, shop, review, canListings, contextLoa
           <div className="flex flex-wrap items-center gap-2"><Stars value={review.rating} label={false} /><b className="text-ink">{review.authorName}</b><StatusPill status={review.status} /></div>
           <small className="mt-1 block text-xs text-muted">{review.productTitle} · {formatDate(review.createdAt)}</small>
           {review.body && <p className="m-0 mt-2 whitespace-pre-line break-words text-ink-soft">{review.body}</p>}
+          <ReviewPhotos photos={review.photos} author={review.authorName} />
           <div className="mt-3 flex justify-end"><button type="button" className={'vbx-btn-outline min-h-10 ' + (review.status === 'removed' ? '' : 'text-danger hover:border-danger hover:text-danger')} onClick={() => setToggleReview(true)}>{review.status === 'removed' ? 'Restore review' : 'Remove review'}</button></div>
         </div> : missing)}
         <p className="m-0 mt-2 text-xs text-muted">Acting on the item doesn’t close the report. Mark it resolved when you’re done.</p>
@@ -228,6 +229,7 @@ function ReviewList() {
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><Stars value={r.rating} label={false} /><b className="text-ink">{r.authorName}</b><small className="text-xs text-muted">{formatDate(r.createdAt)}</small><span className="ml-auto"><StatusPill status={r.status} /></span></div>
               <small className="mt-0.5 block text-xs text-muted">{r.productTitle}</small>
               {r.body && <p className="m-0 mt-2 whitespace-pre-line break-words text-sm text-ink-soft">{r.body}</p>}
+              <ReviewPhotos photos={r.photos} author={r.authorName} />
               {r.reply && <p className="m-0 mt-2 rounded-lg bg-canvas px-3 py-2 text-xs text-ink-soft"><b>Seller reply:</b> {r.reply}</p>}
               <div className="mt-3 flex justify-end"><button type="button" className={'vbx-btn-outline min-h-10 ' + (r.status === 'removed' ? '' : 'text-danger hover:border-danger hover:text-danger')} onClick={() => setTarget(r)}>{r.status === 'removed' ? 'Restore' : 'Remove'}<span className="sr-only"> review by {r.authorName}</span></button></div>
             </li>)}

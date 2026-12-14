@@ -133,11 +133,17 @@ const BUYER_ORDERS = [
   buyerOrder('VB-FXA001', 'usr_fx_buyer_a', 'buyer.a@example.com', 'fixture-key-a', ['prd_001', 'prd_007']),
   buyerOrder('VB-FXB001', 'usr_fx_buyer_b', 'buyer.b@example.com', 'fixture-key-b', ['prd_012']),
   buyerOrder('VB-FXG001', null, 'guest@example.com', 'fixture-guest-key', ['prd_020']),
+  // WP8: a delivered guest order, so the review form (stars, text, up to 3 photos) can be used.
+  (() => { const o = buyerOrder('VB-FXR001', null, 'reviewer@example.com', 'fixture-review-key', ['prd_002']); o.vendorOrders[0].status = 'delivered'; return o })(),
 ]
 const stripKey = ({ _accessKey, ...o }) => o
+// WP8: a published review with photos on the first product (product pages are cached by the web server, so it is fixed).
+const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, productTitle: p.title, shopId: p.shopId, authorName: 'Sample R.', rating: 5,
+  body: 'Sample review with photos.', reply: null, createdAt: '2026-11-20T15:00:00.000Z', photos: [PRODUCTS[3].images[0], PRODUCTS[4].images[0]], verifiedPurchase: true, ...extra })
 
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
+  let reviewsPosted = []
   let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
@@ -146,6 +152,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
     scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
+    reviewsPosted = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
   }
@@ -288,8 +295,19 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (om && req.method === 'GET') {
       const o = BUYER_ORDERS.find((x) => x.id === decodeURIComponent(om[1])); if (!o) return send(err(404, 'NOT_FOUND', 'Order not found'))
       const staff = ['super_admin', 'support'].includes(user?.staffRole)
-      if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(o)))
+      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
+      if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(withReviews)))
       return send(err(403, 'FORBIDDEN', 'You do not have access to this order.'))
+    }
+    if (key === 'POST /api/reviews') {
+      const vo = BUYER_ORDERS.flatMap((o) => o.vendorOrders.map((v) => ({ o, v }))).find((x) => x.v.id === body.vendorOrderId)
+      if (!vo) return send(err(404, 'NOT_FOUND', 'Order not found'))
+      if (!((vo.o.buyerId && user?.id === vo.o.buyerId) || body.key === vo.o._accessKey)) return send(err(403, 'FORBIDDEN', 'Only the buyer can review this order.'))
+      if (body.photos !== undefined && (!Array.isArray(body.photos) || body.photos.length > 3)) return send(invalid([{ field: 'photos', message: 'Add at most 3 photos' }]))
+      if (reviewsPosted.some((r) => r.vendorOrderId === vo.v.id && r.productId === body.productId)) return send(err(409, 'ALREADY_REVIEWED', 'You already reviewed this item.'))
+      reviewsPosted.push({ vendorOrderId: vo.v.id, productId: body.productId })
+      const p = PRODUCTS.find((x) => x.id === body.productId)
+      return send(ok(fxReview(p, { id: 'rvw_fx_' + reviewsPosted.length, rating: body.rating, body: body.body || '', photos: body.photos || [], authorName: 'Reviewer' })))
     }
     if (key === 'POST /api/orders') {
       // Same validation order as the API; payments are switched off in the fixture, so a valid order gets the API's 503.
@@ -306,6 +324,15 @@ export function startFixtureApi({ port = 4000 } = {}) {
     // ---- Follows and Bazaar Day reminders (apps/api/src/routes/follows.ts); before Bazaar Days, which owns /api/bazaar-days/* ----
     // Media upload (multipart, so before the handlers below that read the body as JSON; the file itself is not kept).
     if (req.method === 'POST' && url.pathname === '/api/media') return send(ok({ url: `/uploads/fx-upload-${++seq}.jpg` }))
+    // WP8 review photos: multipart too. Like the API: the buyer (or the order key) of a delivered order; a stored image URL back.
+    if (key === 'POST /api/reviews/photos') {
+      const field = (k) => (raw.match(new RegExp(`name="${k}"\\r\\n\\r\\n([^\\r]*)`)) || [])[1] || ''
+      const vo = BUYER_ORDERS.flatMap((o) => o.vendorOrders.map((v) => ({ o, v }))).find((x) => x.v.id === field('vendorOrderId'))
+      if (!vo) return send(err(404, 'NOT_FOUND', 'Order not found'))
+      if (!((vo.o.buyerId && user?.id === vo.o.buyerId) || field('key') === vo.o._accessKey)) return send(err(403, 'FORBIDDEN', 'Only the buyer can review this order.'))
+      if (!['delivered', 'picked_up'].includes(vo.v.status)) return send(err(409, 'NOT_DELIVERED', 'You can review this item once it has been delivered or picked up.'))
+      return send(ok({ url: `${PRODUCTS[(++seq) % PRODUCTS.length].images[0]}#fx-review-${seq}`, type: 'image/jpeg', bytes: 1234 }))
+    }
     const fl = handleFollows(req.method, url, user, (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null); if (fl) return send(fl)
 
     // ---- Bazaar Days (apps/api/src/routes/bazaar-days.ts) ----
@@ -482,7 +509,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       if (m[1] === 'products') {
         const p = PRODUCTS.find((x) => x.slug === decodeURIComponent(m[2])); if (!p) return send(err(404, 'NOT_FOUND', 'Product not found'))
         const s = shopOf(p.shopId)
-        return send(ok({ product: listing(p), shop: publicShop(s), more: PRODUCTS.filter((x) => x.shopId === s.id && x.id !== p.id).slice(0, 4).map(listing), similar: PRODUCTS.filter((x) => x.category === p.category && x.shopId !== s.id).slice(0, 4).map(listing), reviews: [] }))
+        return send(ok({ product: listing(p), shop: publicShop(s), more: PRODUCTS.filter((x) => x.shopId === s.id && x.id !== p.id).slice(0, 4).map(listing), similar: PRODUCTS.filter((x) => x.category === p.category && x.shopId !== s.id).slice(0, 4).map(listing), reviews: p.id === PRODUCTS[0].id ? [fxReview(p)] : [] }))
       }
       if (m[1] === 'shops') {
         const s = SHOPS.find((x) => x.slug === decodeURIComponent(m[2])); if (!s) return send(err(404, 'NOT_FOUND', 'Shop not found'))

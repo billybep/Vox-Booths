@@ -7,10 +7,13 @@ import { LISTING_SELECT, SHOP_COLUMNS, SHOP_PRODUCT_COUNT, toListing, publicShop
 import { ok } from '../lib/http'
 import { getSiteImages } from './site-images'
 import { shopBazaarDays } from '../lib/shop-bazaar-days'
+import { reviewPhotos } from '../lib/review-photos'
 
 const LIVE = sql`p.status = 'published' and s.status = 'approved'`
 
-export const toReview = (r: any) => ({ id: r.id, productId: r.product_id, productTitle: r.product_title, shopId: r.shop_id, authorName: r.author_name, rating: r.rating, body: r.body, reply: r.reply, createdAt: r.created_at })
+export const toReview = (r: any) => ({ id: r.id, productId: r.product_id, productTitle: r.product_title, shopId: r.shop_id, authorName: r.author_name, rating: r.rating, body: r.body, reply: r.reply, createdAt: r.created_at,
+  // WP8: photos (0019; [] before it) and the verified purchase flag. Every review is tied to a delivered vendor order.
+  photos: reviewPhotos(r), verifiedPurchase: !!r.vendor_order_id })
 
 export function catalogRoutes(r: Router) {
   r.get('/api/categories', async (ctx) => {
