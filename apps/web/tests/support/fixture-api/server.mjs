@@ -49,6 +49,19 @@ const ok = (data, meta = {}) => [200, { data, meta }]
 const stateName = (s) => US_STATES[s] || s
 const shopOf = (id) => SHOPS.find((s) => s.id === id)
 const productCount = (id) => PRODUCTS.filter((p) => p.shopId === id).length
+// Store hours days off, like apps/api/src/lib/store-hours.ts storeHoursStatus (closures part only; no weekly hours are evaluated).
+const fxToday = (tz = 'America/New_York') => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const fxDate = (plus) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + plus * 86400e3))
+const fxDay = (d, o) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o })
+const fxRange = (a, b) => a === b ? fxDay(a, { month: 'short', day: 'numeric' }) : `${fxDay(a, { month: 'short', day: 'numeric' })} – ${fxDay(b, a.slice(0, 7) === b.slice(0, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`
+function fxHoursStatus(h) {
+  const today = fxToday(h.timeZone), list = h.closures || []
+  const cur = list.find((c) => c.start <= today && c.end >= today), next = list.find((c) => c.start > today)
+  const nextClosure = next ? { ...next, label: fxRange(next.start, next.end) } : null
+  if (cur) return { openNow: false, hoursToday: null, opensNext: null, nextClosure,
+    closedToday: { note: cur.note, until: cur.end, backOn: fxDay(new Date(Date.parse(cur.end + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' }) } }
+  return { openNow: false, hoursToday: null, opensNext: null, closedToday: null, nextClosure }
+}
 const publicShop = (s) => { const { ownerId, verification, ...rest } = s; return { ...rest, stateName: stateName(s.state), verified: true, ratingAvg: null, ratingCount: 0, productCount: productCount(s.id), featured: !!s.featured } }
 const summary = (s) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo, brandColor: s.brandColor, founding: s.founding, verified: true, pickup: !!s.shipping.pickup, ratingAvg: null, ratingCount: 0 })
 const fromPrice = (p) => { const base = p.salePriceCents ?? p.priceCents; const o = p.variants?.options || []; return o.some((x) => x.priceCents) ? Math.min(...o.map((x) => x.priceCents ?? base)) : base }
@@ -397,9 +410,20 @@ export function startFixtureApi({ port = 4000 } = {}) {
         if (!TIME.test(String(w.closes))) return details.push({ field: `weekly.${i}.closes`, message: 'Use a time on the hour or half hour' })
         if (w.closes <= w.opens) details.push({ field: `weekly.${i}.closes`, message: 'Closing time must be after opening time' })
       })
+      // Days off: kept when the body has none, like the API; ended ones dropped.
+      const DATE = /^\d{4}-\d{2}-\d{2}$/, today = fxToday(tz), current = storeHoursEdit?.closures || []
+      const closures = body.closures === undefined ? current : Array.isArray(body.closures) ? body.closures : (details.push({ field: 'closures', message: 'Send your days off as a list' }), [])
+      closures.forEach((c, i) => {
+        if (!c || !DATE.test(String(c.start))) return details.push({ field: `closures.${i}.start`, message: 'Choose the first day you’re closed' })
+        if (!DATE.test(String(c.end))) return details.push({ field: `closures.${i}.end`, message: 'Choose the last day you’re closed' })
+        if (c.end < c.start) return details.push({ field: `closures.${i}.end`, message: 'The last day must be on or after the first day' })
+        if ((Date.parse(c.end) - Date.parse(c.start)) / 86400e3 + 1 > 60) return details.push({ field: `closures.${i}.end`, message: 'Days off can last up to 60 days' })
+        if (String(c.note ?? '').trim().length > 80) return details.push({ field: `closures.${i}.note`, message: 'Keep the note under 80 characters' })
+      })
       if (details.length) return send(invalid(details))
-      storeHoursEdit = { timeZone: tz, weekly: weekly.map((w) => ({ day: w.day, opens: w.opens, closes: w.closes })).sort((a, b) => a.day - b.day || (a.opens < b.opens ? -1 : 1)) }
-      return send(ok({ ...storeHoursEdit, openNow: false, hoursToday: null, opensNext: null }))
+      storeHoursEdit = { timeZone: tz, weekly: weekly.map((w) => ({ day: w.day, opens: w.opens, closes: w.closes })).sort((a, b) => a.day - b.day || (a.opens < b.opens ? -1 : 1)),
+        closures: closures.filter((c) => c.end >= today).map((c) => ({ start: c.start, end: c.end, note: String(c.note ?? '').trim() })).sort((a, b) => (a.start < b.start ? -1 : 1)) }
+      return send(ok({ ...storeHoursEdit, ...fxHoursStatus(storeHoursEdit) }))
     }
     if (key === 'PUT /api/seller/shop') {
       const details = [], slug = String(body.slug || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -454,7 +478,11 @@ export function startFixtureApi({ port = 4000 } = {}) {
       }
       if (m[1] === 'shops') {
         const s = SHOPS.find((x) => x.slug === decodeURIComponent(m[2])); if (!s) return send(err(404, 'NOT_FOUND', 'Shop not found'))
-        return send(ok({ shop: publicShop(s), products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [] }))
+        // Days off: Seller A's booth shows the ones saved in this run. Booth pages are cached by the web server for 60 s,
+        // so the browser tests read two fixed samples instead: Lone Star Leather is off today, Potomac Glassworks in 10 days.
+        const sample = { 'lone-star-leather': [{ start: fxToday(), end: fxToday(), note: 'Craft fair trip' }], 'potomac-glassworks': [{ start: fxDate(10), end: fxDate(12), note: '' }] }[s.slug]
+        const hours = sample ? fxHoursStatus({ timeZone: 'America/New_York', closures: sample }) : s.id === blue.id && storeHoursEdit ? fxHoursStatus(storeHoursEdit) : {}
+        return send(ok({ shop: { ...publicShop(s), ...hours }, products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [] }))
       }
       const p = sellerList().find((x) => x.id === m[2])
       return send(p ? ok(withVersion(p)) : err(404, 'NOT_FOUND', 'Product not found'))
@@ -472,7 +500,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
-      'GET /api/seller/store-hours': () => ({ ...(storeHoursEdit || { timeZone: 'America/New_York', weekly: [] }), openNow: false, hoursToday: null, opensNext: null }),
+      'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
       'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },
         openNow: i < 2, hoursToday: ['9 AM – 1 PM ET', '10 AM – 3 PM ET', '2 PM – 6 PM ET', '5 PM – 8 PM ET'][i], opensNext: i < 2 ? null : ['2 PM ET', '5 PM ET'][i - 2] })),

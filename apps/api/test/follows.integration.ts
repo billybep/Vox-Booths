@@ -10,6 +10,7 @@ import { createFollowStore } from '../src/lib/follow-store'
 import { createBazaarStore } from '../src/lib/bazaar-store'
 import { sendDueReminders } from '../src/lib/reminder-sender'
 import { dashboardExtras } from '../src/lib/seller-onboarding'
+import { readStoreHours, storeHoursStatus, validateStoreHours } from '../src/lib/store-hours'
 
 const port = Number(process.env.VBX_EV_PORT), socket = process.env.VBX_EV_SOCKET!, appPw = process.env.VBX_EV_APP_PASSWORD!
 const su = new SQL({ path: socket + '/.s.PGSQL.' + port, username: 'supabase_admin', database: 'postgres', max: 2 })
@@ -126,6 +127,15 @@ check('two concurrent senders send each due reminder once (3 emails)', r1.sent +
   await su`update voxbazaar.users set status = 'disabled' where id = 'usr_b1'`
   check('dashboard: a disabled follower is not counted', (await dashboardExtras(app as any, s1, [], undefined, undefined)).followers?.total === 0)
   await su`update voxbazaar.users set status = 'active' where id = 'usr_b1'` }
+// ---------- Store hours days off: stored in shops.store_hours by vb_app, within 0017's shape check ----------
+{ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const v = validateStoreHours({ timeZone: 'America/New_York', weekly: [{ day: 1, opens: '10:00', closes: '12:00' }], closures: [{ start: today, end: today, note: 'Holiday' }] }) as any
+  check('days off validate', !!v.value && v.value.closures.length === 1, v)
+  const st = await sqlstate(() => app`update shops set store_hours = ${v.value} where id = 'shp_s2'`)
+  check('vb_app stores days off within the 0017 check', st === 'ok', st)
+  const [row] = await app`select store_hours from shops where id = 'shp_s2'`
+  const h = readStoreHours(row.store_hours)
+  check('days off read back and close the booth today', h.closures?.[0]?.note === 'Holiday' && storeHoursStatus(h).closedToday?.until === today, h) }
 
 console.log(`\n${passed} passed, ${failed} failed`)
 await app.close(); await su.close()

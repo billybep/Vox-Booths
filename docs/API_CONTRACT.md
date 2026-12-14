@@ -372,6 +372,18 @@ Derived on the backend at read time, in the shop's time zone (`StoreHoursStatus`
 
 Every shop object (`/api/shops`, `/api/shops/:slug`, `/api/seller/shop`) also carries `storeHours`, `openNow`, `hoursToday` and `opensNext`. "Open" means the shop is inside its scheduled hours. Live video is not part of this.
 
+### Days off (store closures, no migration)
+
+Additive. `StoreHours` also has `closures: [{ start, end, note }]`, stored in the same `shops.store_hours` jsonb (0017's check allows the key):
+- `start` and `end`: `"YYYY-MM-DD"` in the shop's time zone, both included, `end` on or after `start`, at most 60 days long.
+- `note`: optional text for shoppers, at most 80 characters.
+- At most 12. Ones that ended before today are dropped on read and on save.
+- PUT without `closures` keeps the shop's current ones (older clients never wipe them). 422 `details` fields: `closures`, `closures.N.start` / `.end` / `.note`.
+
+`StoreHoursStatus` gains two fields, everywhere it appears (shop objects, `/api/store-hours/today` rows, `/api/me/following` rows, the seller routes and the dashboard's `today.storeHours`):
+- `closedToday`: `{ note, until, backOn }` while today is a day off, otherwise `null`. Then `openNow` is false and `hoursToday` and `opensNext` are `null`, so the shop drops out of `/api/store-hours/today`. `until` is the last closed day (back-to-back closures count as one break); `backOn` is a label such as `"Mon, Dec 14"`.
+- `nextClosure`: `{ start, end, note, label }` for the next days off that have not started, for example `label` `"Dec 24 – 26"`; otherwise `null`.
+
 ## Follows and reminders (migration 0018)
 
 A signed-in member (any role) can follow an approved shop and ask to be emailed before a published Bazaar Day starts. The member is always the signed-in user; no route takes a user id. Until migration 0018 is applied, reads answer as if nothing is followed and writes answer `503 FEATURE_UNAVAILABLE`.

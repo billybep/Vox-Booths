@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
-import { Camera, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
+import { CalendarOff, Camera, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
 import { US_STATES, categoryLabel } from '@voxbazaar/shared'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -94,8 +94,11 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
             {shop.verified && <li><VerifiedBadge /></li>}
             {shop.ratingCount > 0 && <li><a href="#reviews" className="no-underline"><Stars value={shop.ratingAvg} count={shop.ratingCount} size={13} /></a></li>}
             <li className="flex items-center gap-1"><MapPin size={14} aria-hidden="true" /> {shop.city}, {shop.stateName || STATES[shop.state] || shop.state}</li>
-            {shop.hoursToday != null && <li className={'flex items-center gap-1 ' + (shop.openNow ? 'font-semibold text-live-ink' : '')}>
+            {shop.closedToday ? <li className="flex items-center gap-1" data-booth-hours>
+              <Clock3 size={14} aria-hidden="true" />Closed today{shop.closedToday.note ? ` (${shop.closedToday.note})` : ''} · back {shop.closedToday.backOn}</li>
+            : shop.hoursToday != null && <li className={'flex items-center gap-1 ' + (shop.openNow ? 'font-semibold text-live-ink' : '')} data-booth-hours>
               <Clock3 size={14} aria-hidden="true" />{shop.openNow ? <>Open now · {shop.hoursToday}</> : <>Closed now · {shop.opensNext ? `opens ${shop.opensNext}` : `today ${shop.hoursToday}`}</>}</li>}
+            {shop.nextClosure && !shop.closedToday && <li className="flex items-center gap-1" data-booth-closure><CalendarOff size={14} aria-hidden="true" />Closed {shop.nextClosure.label}{shop.nextClosure.note ? ` (${shop.nextClosure.note})` : ''}</li>}
             {shop.category && <li>{categoryLabel(shop.category)}</li>}
             <li>{products.length} {products.length === 1 ? 'item' : 'items'}</li>
             {follow.followersLabel && <li>{follow.followersLabel}</li>}

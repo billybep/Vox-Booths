@@ -165,7 +165,7 @@ describe('follow routes', () => {
     expect(res.body.meta).toEqual({ total: 1 })
     // Thursday 2026-12-10 7 AM ET: inside the 6-8 AM window.
     expect(res.body.data[0]).toEqual({ shop: { id: 'shp_a', slug: 'blue-ridge-clayworks', name: 'Blue Ridge Clayworks' }, followedAt: NOW.toISOString(),
-      openNow: true, hoursToday: '6 AM – 8 AM ET', opensNext: null, nextBazaarDay: { slug: 'winter-market', name: 'Winter Market', startsAt: START.toISOString() } })
+      openNow: true, hoursToday: '6 AM – 8 AM ET', opensNext: null, closedToday: null, nextClosure: null, nextBazaarDay: { slug: 'winter-market', name: 'Winter Market', startsAt: START.toISOString() } })
   })
 })
 

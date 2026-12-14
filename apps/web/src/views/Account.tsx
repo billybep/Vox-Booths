@@ -83,6 +83,7 @@ export function AccountMessages() {
 // ---------------- Following and reminders (migration 0018) ----------------
 
 type FollowedShop = { shop: { slug: string; name: string; city: string; state: string; logo: string | null }; openNow: boolean; hoursToday: string | null; opensNext: string | null
+  closedToday?: { note: string; backOn: string } | null
   nextBazaarDay: { slug: string; name: string; startsAt: string } | null }
 type ReminderDay = { id: string; slug: string; name: string; startsAt: string; endsAt: string; timeZone: string; phase: string }
 const dateOnly = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })
@@ -128,6 +129,7 @@ export function AccountFollowing() {
           <a href={href('/shop/' + encodeURIComponent(f.shop.slug))} className="min-w-0 flex-1 text-ink no-underline hover:underline">
             <span className="block font-semibold">{f.shop.name}</span>
             <span className="flex items-center gap-1 text-[13px] text-muted"><MapPin size={13} aria-hidden="true" />{f.shop.city}, {f.shop.state}</span>
+            {f.closedToday && <span className="flex items-center gap-1 text-[13px] text-muted"><Clock3 size={13} aria-hidden="true" />Closed today · back {f.closedToday.backOn}</span>}
             {f.hoursToday && <span className={'flex items-center gap-1 text-[13px] ' + (f.openNow ? 'font-semibold text-live-ink' : 'text-muted')}><Clock3 size={13} aria-hidden="true" />{f.openNow ? `Open now · ${f.hoursToday}` : f.opensNext ? `Opens ${f.opensNext}` : `Today ${f.hoursToday}`}</span>}
             {f.nextBazaarDay && <span className="flex items-center gap-1 text-[13px] text-muted"><CalendarDays size={13} aria-hidden="true" />Booth at {f.nextBazaarDay.name}, {dateOnly(f.nextBazaarDay.startsAt)}</span>}
           </a>
