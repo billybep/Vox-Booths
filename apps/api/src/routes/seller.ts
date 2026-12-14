@@ -31,6 +31,7 @@ const SUBMIT_VERIFICATION_ERRORS: ContractErrors = {
 import { refundVendorOrderService } from '../lib/refunds'
 import { isAllowedMediaUrl } from '../lib/media-check'
 import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/store-hours'
+import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -81,7 +82,7 @@ export function sellerRoutes(r: Router) {
 
   r.get('/api/seller/dashboard', async (ctx) => {
     const { shop } = await requireSeller(ctx)
-    const vos = await sql`select vo.*, o.created_at as order_created from vendor_orders vo join orders o on o.id = vo.order_id
+    const vos = await sql`select vo.*, o.created_at as order_created, o.email as order_email from vendor_orders vo join orders o on o.id = vo.order_id
       where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
     const products = await sql`select * from products where shop_id = ${shop.id}`
     const [verification] = await sql`select status from verifications where shop_id = ${shop.id}`
@@ -94,7 +95,10 @@ export function sellerRoutes(r: Router) {
       if (opts.length) return opts.map((o: any) => ({ id: p.id, title: `${p.title} (${o.label})`, stock: o.stock }))
       return p.stock != null && p.stock <= 3 ? [{ id: p.id, title: p.title, stock: p.stock }] : []
     })
+    const { onboarding, today, followers } = await dashboardExtras(sql as any, shop, products, verification?.status, payout?.status)
     return {
+      onboarding, today,
+      audience: { followers: followers?.total ?? null, newFollowers30d: followers?.new30d ?? null, ...buyerCounts(live.map((v: any) => String(v.order_email || ''))) },
       shop: toShop(shop), verification: verification || { status: 'not_started' }, payouts: { status: payout?.status || 'not_connected' },
       stats: { products: products.length, published: products.filter((p: any) => p.status === 'published').length, openOrders: vos.filter((v: any) => OPEN_VENDOR_STATUSES.includes(v.status)).length,
         salesCents: live.reduce((a: number, v: any) => a + v.subtotal_cents, 0), payoutCents: live.reduce((a: number, v: any) => a + v.payout_cents, 0),

@@ -9,6 +9,7 @@ import { followRoutes } from '../src/routes/follows'
 import { createFollowStore } from '../src/lib/follow-store'
 import { createBazaarStore } from '../src/lib/bazaar-store'
 import { sendDueReminders } from '../src/lib/reminder-sender'
+import { dashboardExtras } from '../src/lib/seller-onboarding'
 
 const port = Number(process.env.VBX_EV_PORT), socket = process.env.VBX_EV_SOCKET!, appPw = process.env.VBX_EV_APP_PASSWORD!
 const su = new SQL({ path: socket + '/.s.PGSQL.' + port, username: 'supabase_admin', database: 'postgres', max: 2 })
@@ -113,6 +114,18 @@ check('two concurrent senders send each due reminder once (3 emails)', r1.sent +
   check('the starting stamp is set (and no day-before email for a day set 10 minutes ahead)', !!row.starting_sent_at && row.day_before_sent_at === null, row) }
 { const d = await call('DELETE', `/api/bazaar-days/${TOMORROW.slug}/reminder`, 'usr_b1')
   check('cancelling a reminder works', d.data?.reminded === false && (await call('GET', '/api/me/reminders', 'usr_b1')).data.length === 1, d) }
+
+// ---------- My Shop Dashboard: checklist, today and followers (lib/seller-onboarding.ts) as vb_app, no actor ----------
+{ const [s1] = await app`select * from shops where id = 'shp_s1'`, [s2] = await app`select * from shops where id = 'shp_s2'`
+  const a = await dashboardExtras(app as any, s1, [], 'not_started', 'not_connected')
+  check('dashboard: the next published Bazaar Day, with the shop\'s booth claimed', a.today.nextBazaarDay?.slug === SOON.slug && a.today.nextBazaarDay?.boothClaimed === true, a.today)
+  check('dashboard: the Bazaar Day step is done and followers count active members', a.onboarding.steps.find((x: any) => x.key === 'bazaarDay')?.done === true && a.followers?.total === 1 && a.followers?.new30d === 1, a)
+  const b = await dashboardExtras(app as any, s2, [], 'submitted', 'active')
+  check('dashboard: another shop sees no booth of its own, an open Bazaar Day step and no followers',
+    b.today.nextBazaarDay?.boothClaimed === false && b.onboarding.steps.find((x: any) => x.key === 'bazaarDay')?.done === false && b.followers?.total === 0 && b.onboarding.done === 2, b)
+  await su`update voxbazaar.users set status = 'disabled' where id = 'usr_b1'`
+  check('dashboard: a disabled follower is not counted', (await dashboardExtras(app as any, s1, [], undefined, undefined)).followers?.total === 0)
+  await su`update voxbazaar.users set status = 'active' where id = 'usr_b1'` }
 
 console.log(`\n${passed} passed, ${failed} failed`)
 await app.close(); await su.close()

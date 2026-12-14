@@ -18,6 +18,7 @@ const siteImages = JSON.parse(readFileSync(new URL('./site-images.additive.json'
 const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json', import.meta.url), 'utf8'))
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
 const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
+const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
 const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
@@ -107,6 +108,17 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
     for (const o of (await call('GET', '/api/seller/orders')).json.data) expectShape('sellerOrder', o)
     expectShape('payouts', (await call('GET', '/api/seller/payouts')).json.data)
     expectShape('dashboard', (await call('GET', '/api/seller/dashboard')).json.data)
+  })
+  test('seller dashboard: launch checklist, today and audience (additive fields)', async () => {
+    const has = (kind, obj) => assert.deepEqual(sellerOnboarding.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    for (const scenario of ['busy', 'pending']) {
+      api.reset(scenario); api.setRole('seller')
+      const d = (await call('GET', '/api/seller/dashboard')).json.data
+      has('dashboard', d); has('onboarding', d.onboarding); has('today', d.today); has('audience', d.audience)
+      for (const s of d.onboarding.steps) { has('onboardingStep', s); assert.ok(sellerOnboarding.stepKeys.includes(s.key), s.key) }
+      assert.equal(d.onboarding.total, d.onboarding.steps.length)
+      if (d.today.nextBazaarDay) has('nextBazaarDay', d.today.nextBazaarDay)
+    }
   })
   test('buyer orders', async () => {
     api.reset('busy'); api.setRole('buyer')
