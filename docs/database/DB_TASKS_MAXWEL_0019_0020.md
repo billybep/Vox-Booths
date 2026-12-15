@@ -94,9 +94,12 @@ Migration 0021 (live booths and push) is the last one; see its section below. Pl
    -- 3 rows: doorbell_rings, live_sessions, push_subscriptions
    SELECT table_name FROM information_schema.tables
     WHERE table_schema = 'voxbazaar' AND table_name IN ('push_subscriptions', 'doorbell_rings', 'live_sessions') ORDER BY 1;
-   -- no rows: postgres no longer holds vb_owner
-   SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
-    WHERE r.rolname = 'vb_owner' AND u.rolname = 'postgres';
+   -- no rows: postgres can no longer act as vb_owner (no SET and no INHERIT membership left).
+   -- PostgreSQL 16+ keeps a separate admin-only membership for the role's creator
+   -- (grantor supabase_admin, ADMIN true, INHERIT false, SET false); it is expected and not filtered in.
+   SELECT m.grantor::regrole, m.admin_option, m.inherit_option, m.set_option
+     FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+    WHERE r.rolname = 'vb_owner' AND u.rolname = 'postgres' AND (m.set_option OR m.inherit_option);
    ```
 
 5. **After:** update `docs/SESSION_HANDOFF.md` §4: "Applied migrations: 0001–0021", with the date.
