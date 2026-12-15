@@ -43,7 +43,7 @@ function PaymentStep({ order, clientSecret, accessKey, contact, onComplete }: { 
     loadStripe().then((stripe) => {
       if (!alive) return
       const elements = stripe.elements({ clientSecret, appearance: { theme: 'stripe', variables: { colorPrimary: '#1B63E0', fontFamily: 'Inter, system-ui, sans-serif', borderRadius: '10px' } } })
-      el = elements.create('payment', { layout: 'tabs', defaultValues: { billingDetails: { name: contact.fullName, email: contact.email } } })
+      el = elements.create('payment', { layout: 'tabs', wallets: { applePay: 'auto', googlePay: 'auto' }, defaultValues: { billingDetails: { name: contact.fullName, email: contact.email } } })
       el.mount(ref.current)
       el.on('ready', () => alive && setState((s) => ({ ...s, ready: true })))
       el.on('loaderror', () => alive && setState((s) => ({ ...s, ready: false, error: 'Could not load the secure payment form. Retry loading payment.' })))

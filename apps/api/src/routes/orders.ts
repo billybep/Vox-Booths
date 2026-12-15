@@ -20,6 +20,7 @@ import { mediaRules } from './site-images'
 import { MEDIA_TYPES, detectMediaType } from '../lib/media-check'
 import { REVIEW_PHOTO_TYPES, parseReviewPhotos, reviewPhotoKey } from '../lib/review-photos'
 import { mail } from '../lib/mail-templates'
+import { readStripeTaxFlag, stripeTaxFor, type StripeTaxDeps } from '../lib/stripe-tax'
 import { checkChosenRates, liveRatesFor, type LiveRateDeps } from '../lib/live-rates'
 
 // Live carrier rates (lib/live-rates.ts). Built once; without SHIPPO_API_TOKEN the client is null and every shop keeps
@@ -31,6 +32,14 @@ export const liveRateDeps = (): Promise<LiveRateDeps> => (liveDepsCache ??= (asy
   return { store: createShippingStore(sql as any), shippo: config ? shippo.createShippoClient(config, { timeoutMs: 4000 }) : null,
     newId: uid, now: () => new Date(), log: (e) => console.error(JSON.stringify(e)) }
 })())
+
+// Stripe Tax (lib/stripe-tax.ts): off unless STRIPE_TAX_ENABLED=1 and Stripe test mode is configured.
+let taxDepsCache: Promise<StripeTaxDeps> | null = null
+export const stripeTaxDeps = (): Promise<StripeTaxDeps> => (taxDepsCache ??= (async () => {
+  const { stripe, stripeEnabled } = await import('../lib/services')
+  return { enabled: readStripeTaxFlag(), stripe: stripeEnabled() ? (stripe as any) : null, log: (e) => console.error(JSON.stringify(e)) }
+})())
+const taxShops = (shops: { shopId: string; subtotalCents: number; shippingCents: number }[]) => shops.map(({ shopId, subtotalCents, shippingCents }) => ({ shopId, subtotalCents, shippingCents }))
 
 const RATE_MESSAGES: Record<string, string> = {
   SHIPPING_RATE_EXPIRED: 'A shipping rate you chose has expired. Please review the new rates and place your order again.',
@@ -123,9 +132,10 @@ export function orderRoutes(r: Router) {
     const input = { items: b.items, destination: { state: b.destination?.state, zip: b.destination?.zip }, delivery: b.delivery }
     const base = await buildQuote(input)
     const live = await liveRatesFor(base.shops, b.destination || {}, b.shipping || {}, await liveRateDeps())
-    const quote = Object.keys(live.selected).length
-      ? await buildQuote(input, sql, Object.fromEntries(Object.entries(live.selected).map(([k, o]) => [k, o.amountCents])))
-      : base
+    const shippingOverrides = Object.fromEntries(Object.entries(live.selected).map(([k, o]) => [k, o.amountCents]))
+    let quote = Object.keys(live.selected).length ? await buildQuote(input, sql, shippingOverrides) : base
+    const tax = await stripeTaxFor(taxShops(quote.shops), input.destination, await stripeTaxDeps())
+    if (tax.source === 'stripe') quote = await buildQuote(input, sql, shippingOverrides, tax.taxCents)
     return { ...quote, shops: quote.shops.map((s) => ({ ...s, shippingOptions: live.options[s.shopId] ?? [], selectedQuoteId: s.shippingMethod === 'live' ? live.selected[s.shopId]?.quoteId ?? null : null })) }
   })
 
@@ -162,6 +172,9 @@ export function orderRoutes(r: Router) {
       let chosen: Record<string, { quoteId: string; amountCents: number }> = {}
       try { chosen = await checkChosenRates(quote.shops, address, (ctx.body || {}).shipping || {}, await liveRateDeps()) } catch (e) { rateConflict(e); throw e }
       if (Object.keys(chosen).length) quote = await buildQuote({ items, destination: { state: address.state, zip: address.zip }, delivery }, tx, Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.amountCents])))
+      // Stripe Tax on the final amounts and full address; any failure keeps the state rates (lib/stripe-tax.ts).
+      const tax = await stripeTaxFor(taxShops(quote.shops), { line1: address.line1, city: address.city, state: address.state, zip: address.zip }, await stripeTaxDeps())
+      if (tax.source === 'stripe') quote = await buildQuote({ items, destination: { state: address.state, zip: address.zip }, delivery }, tx, Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.amountCents])), tax.taxCents)
       if (!quote.shops.length && !quote.errors.length) details.push({ field: 'items', message: 'Your bag is empty' })
       const needsAddress = quote.shops.some((s) => s.delivery === 'ship')
       if (needsAddress) {
@@ -175,7 +188,7 @@ export function orderRoutes(r: Router) {
 
       const id = 'VB-' + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase()
       const paid = paymentMode === 'none'
-      const idempotency = keyHash ? { checkoutKeyHash: keyHash, checkoutFingerprint: fingerprint } : {}
+      const idempotency = { ...(keyHash ? { checkoutKeyHash: keyHash, checkoutFingerprint: fingerprint } : {}), ...(quote.taxSource === 'stripe' ? { taxSource: 'stripe', taxCalculationIds: tax.calculationIds } : {}) }
       const payment = paid ? { status: 'paid', provider: 'none', paidAt: new Date().toISOString(), ...idempotency }
         : { status: 'requires_payment', provider: 'stripe', paymentRequestProfile: CARD_PAYMENT_PROFILE, reservationExpiresAt: new Date(Date.now() + reservationMinutes() * 60_000).toISOString(), ...idempotency }
       const addr = needsAddress
