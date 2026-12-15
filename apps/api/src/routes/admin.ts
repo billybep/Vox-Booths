@@ -318,8 +318,9 @@ export function adminRoutes(r: Router) {
     const from = ctx.query.get('from') || '2000-01-01', to = ctx.query.get('to') || '2100-01-01'
     const [t] = await sql`select coalesce(sum(vo.subtotal_cents),0)::int as gmv, coalesce(sum(vo.shipping_cents),0)::int as shipping, coalesce(sum(vo.tax_cents),0)::int as tax,
         coalesce(sum(vo.platform_fee_cents) filter (where vo.status not in ('cancelled','refunded')),0)::int as fees,
-        coalesce(sum(vo.payout_cents) filter (where vo.status in ('delivered','picked_up')),0)::int as payable,
-        coalesce(sum(vo.payout_cents) filter (where vo.status in ('awaiting_shipment','shipped','preparing_pickup','ready_for_pickup')),0)::int as pending,
+        coalesce(sum(vo.payout_cents - coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status in ('delivered','picked_up')),0)::int as payable,
+        coalesce(sum(vo.payout_cents - coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status in ('awaiting_shipment','shipped','preparing_pickup','ready_for_pickup')),0)::int as pending,
+        coalesce(sum(coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status not in ('cancelled','refunded')),0)::int as labels,
         count(distinct o.id)::int as orders
       from vendor_orders vo join orders o on o.id = vo.order_id where o.payment->>'status' = 'paid' and o.created_at >= ${from} and o.created_at < ${to}::date + 1`
     const [rf] = await sql`select coalesce(sum(amount_cents),0)::int as refunds from refunds where created_at >= ${from} and created_at < ${to}::date + 1`
@@ -330,7 +331,7 @@ export function adminRoutes(r: Router) {
     const byMonth = await sql`select to_char(date_trunc('month', o.created_at), 'YYYY-MM') as month, sum(vo.subtotal_cents)::int as sales, sum(vo.platform_fee_cents)::int as fees
       from vendor_orders vo join orders o on o.id = vo.order_id where o.payment->>'status' = 'paid' and vo.status not in ('cancelled','refunded')
       and o.created_at >= ${from} and o.created_at < ${to}::date + 1 group by 1 order by 1`
-    return { gmvCents: t.gmv, shippingCents: t.shipping, taxCents: t.tax, feesCents: t.fees, payableCents: t.payable, pendingPayoutCents: t.pending, refundsCents: rf.refunds, orders: t.orders,
+    return { gmvCents: t.gmv, shippingCents: t.shipping, taxCents: t.tax, feesCents: t.fees, payableCents: t.payable, pendingPayoutCents: t.pending, labelCostsCents: t.labels, refundsCents: rf.refunds, orders: t.orders,
       byShop: byShop.map((x: any) => ({ shopId: x.id, name: x.name, orders: x.orders, salesCents: x.sales, feesCents: x.fees, payoutCents: x.payout })),
       byMonth: byMonth.map((x: any) => ({ month: x.month, salesCents: x.sales, feesCents: x.fees })) }
   })

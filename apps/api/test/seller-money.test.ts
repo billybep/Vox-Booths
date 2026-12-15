@@ -22,7 +22,7 @@ describe('sellerMoney', () => {
     const m = sellerMoney([], [], NOW)
     expect(m.weeks).toHaveLength(12)
     expect([m.weeks[0]!.weekStart, m.weeks.at(-1)!.weekStart]).toEqual(['2026-09-28', '2026-12-14'])
-    expect(m.totals).toEqual({ orders: 0, salesCents: 0, feeCents: 0, earningsCents: 0 })
+    expect(m.totals).toEqual({ orders: 0, salesCents: 0, feeCents: 0, labelCents: 0, earningsCents: 0 })
     expect(m.hold).toBeNull()
     expect(m.payouts).toEqual({ paidCents: 0, heldCents: 0, sendingCents: 0, needsReviewCents: 0, readyCents: 0, inProgressCents: 0, lastPaidAt: null })
   })
@@ -33,10 +33,16 @@ describe('sellerMoney', () => {
       vo('c', 'refunded', '2026-12-15T15:00:00Z'), vo('d', 'cancelled', '2026-12-15T15:00:00Z'),
       vo('e', 'picked_up', '2026-12-08T15:00:00Z'), vo('old', 'delivered', '2026-01-05T15:00:00Z', 700),
     ], [], NOW)
-    expect(m.weeks.at(-1)).toEqual({ weekStart: '2026-12-14', orders: 2, salesCents: 3400, feeCents: 150, earningsCents: 2850 })
-    expect(m.weeks.at(-2)).toEqual({ weekStart: '2026-12-07', orders: 1, salesCents: 1200, feeCents: 50, earningsCents: 950 })
-    expect(m.totals).toEqual({ orders: 3, salesCents: 4600, feeCents: 200, earningsCents: 3800 })
+    expect(m.weeks.at(-1)).toEqual({ weekStart: '2026-12-14', orders: 2, salesCents: 3400, feeCents: 150, labelCents: 0, earningsCents: 2850 })
+    expect(m.weeks.at(-2)).toEqual({ weekStart: '2026-12-07', orders: 1, salesCents: 1200, feeCents: 50, labelCents: 0, earningsCents: 950 })
+    expect(m.totals).toEqual({ orders: 3, salesCents: 4600, feeCents: 200, labelCents: 0, earningsCents: 3800 })
     expect([m.payouts.readyCents, m.payouts.inProgressCents]).toEqual([950 + 950 + 700, 1900])
+  })
+
+  test('shipping labels come off earnings and the ready and in-progress amounts (what the transfer will send)', () => {
+    const m = sellerMoney([vo('l1', 'delivered', '2026-12-15T15:00:00Z', 950, { label_cost_cents: 545 }), vo('l2', 'awaiting_shipment', '2026-12-15T15:00:00Z', 950, { label_cost_cents: 300 })], [], NOW)
+    expect(m.weeks.at(-1)).toMatchObject({ orders: 2, labelCents: 845, earningsCents: 950 * 2 - 845 })
+    expect([m.payouts.readyCents, m.payouts.inProgressCents]).toEqual([405, 650])
   })
 
   test('each live order is in exactly one payout bucket, by its transfer first', () => {

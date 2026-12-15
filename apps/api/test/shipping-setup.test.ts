@@ -31,6 +31,8 @@ function setup(opts: { shippo?: ShippoClient | null; missingTables?: boolean; sh
     async mergeShopShipping(shopId, patch) { const s = Object.values(shops).find((x) => x.id === shopId)!; s.shipping = { ...s.shipping, ...patch }; return s.shipping },
     async freshQuotes() { return [] }, async saveQuotes() {}, async quotesByIds() { return [] },
     async rateContext() { return { shipFrom: null, preset: null, weights: {} } },
+    async labelOrder() { return null }, async activeShipment() { return null }, async shipment() { return null }, async activeShipments() { return [] },
+    async withLabelLock(_id, fn) { return fn(mem) }, async recordLabel() { return '' }, async requestVoid() { return '' }, async settleVoid() { return '' },
   }
   const missing = () => { throw Object.assign(new Error('relation does not exist'), { errno: '42P01' }) }
   const store = opts.missingTables ? (new Proxy(mem, { get: (t, k) => (k === 'mergeShopShipping' ? (t as any)[k] : missing) }) as ShippingStore) : mem

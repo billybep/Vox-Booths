@@ -12,13 +12,14 @@ import { siteImageRoutes } from './routes/site-images'
 import { followRoutes } from './routes/follows'
 import { liveRoutes } from './routes/live'
 import { shippingRoutes } from './routes/shipping'
+import { labelRoutes } from './routes/labels'
 import { logUnhandledError } from './lib/error-log'
 import { clientIp } from './lib/client-ip'
 import { sharedDatabaseError } from './lib/database-errors'
 import { listenPlan, startApi } from './lib/listen'
 
 export const router = new Router()
-for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, miscRoutes]) register(router)
+for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, miscRoutes]) register(router)
 
 export async function handle(req: Request, server?: { requestIP(r: Request): { address: string } | null }): Promise<Response> {
   const url = new URL(req.url)

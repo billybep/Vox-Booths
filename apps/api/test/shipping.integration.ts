@@ -189,6 +189,24 @@ check('vb_app cannot rewrite what a webhook was', (await err(() => app`update sh
   check('order: a live quote with another amount is refused', (await err(() => order('live3', { db: app, method: 'live', quote: 'rq_s2', shipping: 999 }))).includes('VBX_RATE_QUOTE'))
 }
 
+// ---------- labels through the store (routes/labels.ts uses these) ----------
+{
+  const st = createShippingStore(app)
+  await order('lbl1', { db: app })
+  const lo = await st.labelOrder('shp_1', 'vo_lbl1')
+  check('store: labelOrder reads the order for its shop only', lo?.payment_status === 'paid' && lo.has_transfer === false && lo.address !== undefined && (await st.labelOrder('shp_2', 'vo_lbl1')) === null, lo)
+  const P = { vendorOrderId: 'vo_lbl1', shopId: 'shp_1', actor: 'usr_s1', carrier: 'USPS', serviceToken: 'usps_ground_advantage', serviceName: 'Ground Advantage',
+    trackingNumber: '9400111', trackingUrl: '', rateId: 'rate_l1', labelCostCents: 545, parcel: { lengthTenthsIn: 100, widthTenthsIn: 80, heightTenthsIn: 40, weightOz: 12 } }
+  const id = await st.withLabelLock('vo_lbl1', (tx) => tx.recordLabel({ ...P, shipmentId: 'shpm_l1', transactionId: 'txn_l1' }))
+  check('store: recordLabel under the label lock', id === 'shpm_l1' && (await vo('lbl1')).label_cost_cents === 545)
+  check('store: recordLabel is idempotent on the Shippo transaction', (await st.recordLabel({ ...P, shipmentId: 'shpm_l1b', transactionId: 'txn_l1' })) === 'shpm_l1')
+  check('store: activeShipment and activeShipments', (await st.activeShipment('vo_lbl1'))?.id === 'shpm_l1' && (await st.activeShipments('shp_1', ['vo_lbl1'])).length === 1 && (await st.activeShipments('shp_2', ['vo_lbl1'])).length === 0)
+  check('store: shipment is per shop', (await st.shipment('shp_2', 'shpm_l1')) === null && (await st.shipment('shp_1', 'shpm_l1'))?.label_cost_cents === 545)
+  check('store: a second active label is refused', (await err(() => st.recordLabel({ ...P, shipmentId: 'shpm_l2', transactionId: 'txn_l2' }))).includes('shipments_one_active_label_idx'))
+  check('store: requestVoid then settleVoid(refunded) gives the cost back', (await st.requestVoid('shpm_l1', 'shp_1', 'usr_s1')) === 'void_requested' && (await st.settleVoid('shpm_l1', true, 'seller')) === 'voided' && (await vo('lbl1')).label_cost_cents === 0)
+  check('store: another seller cannot void', (await err(() => st.requestVoid('shpm_l1', 'shp_2', 'usr_s2'))).includes('VBX_NOT_YOURS'))
+}
+
 // ---------- privileges ----------
 const anon = (await su`select count(*)::int as n from information_schema.role_table_grants where table_schema = 'voxbazaar' and grantee in ('PUBLIC', 'anon', 'authenticated') and table_name in ('shop_addresses', 'shop_parcel_presets', 'shipping_rate_quotes', 'shipments', 'shipment_status_history', 'shippo_webhook_events')`)[0].n
 check('no grants to PUBLIC, anon or authenticated', anon === 0, anon)

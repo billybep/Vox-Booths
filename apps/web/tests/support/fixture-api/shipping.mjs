@@ -5,7 +5,7 @@ const ok = (data, meta = {}) => [200, { data, meta }]
 const fail = (status, code, message, details) => [status, { error: { code, message, ...(details ? { details } : {}) } }]
 const MAX = 10
 let state
-export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0, checkoutRates: {}, rateGeneration: 0, orderRateError: null, orderShipping: [], quoteBodies: [] } }
+export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0, checkoutRates: {}, rateGeneration: 0, orderRateError: null, orderShipping: [], quoteBodies: [], labels: {}, labelRates: {}, voidResult: 'success' } }
 resetShipping()
 /**
  * Test hook: { available, checkoutRates: { [shopId]: [{ carrier, service, amountCents, estimatedDays }] }, orderRateError }.
@@ -16,6 +16,61 @@ export function setShipping(opts = {}) {
   if (opts.available !== undefined) state.available = !!opts.available
   if (opts.checkoutRates) state.checkoutRates = opts.checkoutRates
   if (opts.orderRateError !== undefined) state.orderRateError = opts.orderRateError
+  if (opts.voidResult) state.voidResult = opts.voidResult
+}
+
+// ---- Shipping labels (apps/api/src/routes/labels.ts) ----
+const LABEL_RATES = [{ carrier: 'USPS', service: 'Ground Advantage', amountCents: 545, estimatedDays: 4 }, { carrier: 'UPS', service: 'Ground', amountCents: 1210, estimatedDays: 3 }]
+/** Label fields merged into GET /api/seller/orders. */
+export function labelFields(vendorOrderId) {
+  const l = state.labels[vendorOrderId]
+  return { labelCostCents: l?.costCents || 0, shipment: l?.shipment && l.shipment.status !== 'voided' ? l.shipment : null }
+}
+/** findOrder(id) returns the signed-in seller's vendor order (with label fields) or null. */
+export function handleLabels(method, url, body, user, findOrder) {
+  const p = url.pathname
+  let m
+  if (!(m = p.match(/^\/api\/seller\/(orders\/([^/]+)\/(label-rates|labels)|shipments\/([^/]+)\/(label|void))$/))) return null
+  if (!user) return fail(401, 'UNAUTHENTICATED', 'Please sign in to continue.')
+  if (!state.available) return fail(503, 'SHIPPING_UNAVAILABLE', 'Shipping labels aren’t switched on for the marketplace yet.')
+  if (m[2]) {
+    const o = findOrder(decodeURIComponent(m[2]))
+    if (!o) return fail(404, 'NOT_FOUND', 'Order not found')
+    if (o.delivery !== 'ship' || o.status !== 'awaiting_shipment') return fail(409, 'ORDER_NOT_AWAITING_SHIPMENT', 'Labels can be bought only for orders that are waiting to ship.')
+    if (o.shipment) return fail(409, 'LABEL_EXISTS', 'This order already has a label. Void it first to buy another.')
+    if (!state.presets.some((x) => x.id === body.parcelPresetId)) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'parcelPresetId', message: 'Choose one of your package sizes' }])
+    const available = o.payoutCents - (o.labelCostCents || 0)
+    if (m[3] === 'label-rates' && method === 'POST') {
+      const rates = LABEL_RATES.map((r) => { const rateId = `lr_fx_${++state.seq}`; state.labelRates[rateId] = { ...r, vendorOrderId: o.id, parcelPresetId: body.parcelPresetId }
+        return { rateId, ...r, expiresAt: '2099-01-01T00:00:00.000Z', affordable: r.amountCents <= available, payoutAfterLabelCents: available - r.amountCents } })
+      return ok({ buyerPaidShippingCents: o.shippingCents, payoutCents: o.payoutCents, labelCostCents: o.labelCostCents || 0, availableCents: available, rates })
+    }
+    if (m[3] === 'labels' && method === 'POST') {
+      const r = state.labelRates[body.rateId]
+      if (!r || r.vendorOrderId !== o.id || r.parcelPresetId !== body.parcelPresetId) return fail(409, 'LABEL_RATE_EXPIRED', 'This rate has expired. Please get rates again.')
+      if (r.amountCents > available) return fail(409, 'LABEL_EXCEEDS_PAYOUT', 'This label costs more than what is left of your payout for this order.')
+      const shipment = { id: `shpm_fx_${++state.seq}`, status: 'label_purchased', carrier: r.carrier, service: r.service, trackingNumber: `9400FX${state.seq}`, trackingUrl: null, labelCostCents: r.amountCents, purchasedAt: '2026-12-15T12:00:00.000Z', voidedAt: null }
+      state.labels[o.id] = { costCents: (state.labels[o.id]?.costCents || 0) + r.amountCents, shipment }
+      return ok(shipment)
+    }
+    return null
+  }
+  const entry = Object.entries(state.labels).find(([, l]) => l.shipment?.id === decodeURIComponent(m[4]))
+  if (!entry || !findOrder(entry[0])) return fail(404, 'NOT_FOUND', 'Label not found')
+  const [voId, l] = entry
+  if (m[5] === 'label' && method === 'GET') {
+    if (['void_requested', 'voided'].includes(l.shipment.status)) return fail(409, 'LABEL_VOIDED', 'This label was voided and can’t be printed.')
+    return { pdf: true }
+  }
+  if (m[5] === 'void' && method === 'POST') {
+    if (l.shipment.status !== 'label_purchased') return fail(409, 'LABEL_NOT_VOIDABLE', 'This label can no longer be voided.')
+    if (state.voidResult === 'error') return fail(409, 'LABEL_VOID_REFUSED', 'The carrier refused to void this label. It may already have been scanned.')
+    if (state.voidResult === 'queued') { l.shipment = { ...l.shipment, status: 'void_requested' }; return ok(l.shipment) }
+    l.shipment = { ...l.shipment, status: 'voided', voidedAt: '2026-12-15T12:05:00.000Z' }; l.costCents -= l.shipment.labelCostCents
+    state.labels[voId] = l
+    return ok(l.shipment)
+  }
+  return null
 }
 
 /** Live checkout rates for one quote group, in the shape of apps/api/src/routes/orders.ts (lib/live-rates.ts). */

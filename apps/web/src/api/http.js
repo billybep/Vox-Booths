@@ -1,6 +1,6 @@
 // Remote implementation of the VoxBooths API contract (see docs/API_CONTRACT.md).
 // The local adapter in ./local implements exactly the same functions.
-import { http, refreshSession, tokenStore, beginAuthentication, acceptAuthentication, logoutSession } from './client'
+import { http, refreshSession, requestBlob, tokenStore, beginAuthentication, acceptAuthentication, logoutSession } from './client'
 import { prepareImageUpload } from '../lib/prepareImageUpload'
 
 const authenticate = async (path, body) => { const ticket = beginAuthentication(); const data = await http.post(path, body, { auth: false }); acceptAuthentication(data, ticket); return data.user }
@@ -118,6 +118,11 @@ export const httpApi = {
     updateParcelPreset: (id, body) => http.put('/api/seller/shipping/presets/' + encodeURIComponent(id), body),
     deleteParcelPreset: (id) => http.del('/api/seller/shipping/presets/' + encodeURIComponent(id)),
     setLiveRates: (body) => http.put('/api/seller/shipping/live-rates', body),
+    // Shipping labels (apps/api/src/routes/labels.ts). The PDF comes through the API, never from a Shippo URL.
+    labelRates: (vendorOrderId, body) => http.post(`/api/seller/orders/${encodeURIComponent(vendorOrderId)}/label-rates`, body),
+    buyLabel: (vendorOrderId, body) => http.post(`/api/seller/orders/${encodeURIComponent(vendorOrderId)}/labels`, body),
+    labelPdf: (shipmentId) => requestBlob(`/api/seller/shipments/${encodeURIComponent(shipmentId)}/label`),
+    voidLabel: (shipmentId) => http.post(`/api/seller/shipments/${encodeURIComponent(shipmentId)}/void`, {}),
     storeHours: () => http.get('/api/seller/store-hours'),
     updateStoreHours: (body) => http.put('/api/seller/store-hours', body),
     payouts: () => http.get('/api/seller/payouts'),

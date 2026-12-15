@@ -543,3 +543,22 @@ Additive fields; a client that ignores them keeps the flat rate behaviour.
   409 `SHIPPING_RATE_EXPIRED` (expired or already used) or 409 `SHIPPING_RATE_CHANGED` (the bag, the address or the
   shop no longer matches the quote), each with `details: [{ field: shopId, message }]`. The client asks for a new quote
   and lets the buyer review it. A vendor order that used a live rate records `shipping_method = 'live'` and its quote.
+
+### Shipping labels
+
+VoxBooths' own Shippo account pays for labels. The cost is recorded on the vendor order and **deducted from the seller
+transfer**: the transfer sends `payoutCents - labelCostCents` (no transfer when that is 0). A label can't be bought or
+voided once the transfer is queued. All routes need the shop owner (shop status allowing fulfillment) and 503
+`SHIPPING_UNAVAILABLE` without Shippo.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/seller/orders/:id/label-rates` | Body `{ parcelPresetId }` or `{ parcel: { lengthTenthsIn, widthTenthsIn, heightTenthsIn, weightOz } }`. Answers `{ buyerPaidShippingCents, payoutCents, labelCostCents, availableCents, rates: [{ rateId, carrier, service, amountCents, estimatedDays, expiresAt, affordable, payoutAfterLabelCents }] }`. Rates last 20 minutes. 409 `ORDER_NOT_AWAITING_SHIPMENT`, `PAYMENT_NOT_CONFIRMED`, `PAYOUT_ALREADY_SENT`, `LABEL_EXISTS`, `SHIP_FROM_REQUIRED`; 502 `SHIPPING_PROVIDER_ERROR` |
+| `POST /api/seller/orders/:id/labels` | Body `{ rateId, parcelPresetId \| parcel }` (the same package as the rates). Answers the shipment `{ id, status, carrier, service, trackingNumber, trackingUrl, labelCostCents, purchasedAt, voidedAt }`. The cost is the stored rate's, never the client's. 409 `LABEL_RATE_EXPIRED`, `LABEL_EXCEEDS_PAYOUT`, `LABEL_EXISTS` and the rate errors above; 502 `LABEL_PURCHASE_FAILED` (nothing recorded; a label Shippo sold that can't be recorded is voided again) |
+| `GET /api/seller/shipments/:id/label` | The label PDF (`application/pdf`, `Cache-Control: no-store`), streamed through the API. 409 `LABEL_VOIDED` |
+| `POST /api/seller/shipments/:id/void` | Answers the shipment: `voided` (cost back in the payout), or `void_requested` while the carrier decides. 409 `LABEL_NOT_VOIDABLE`, `LABEL_VOID_REFUSED`, `PAYOUT_ALREADY_SENT` |
+
+Additive fields: `GET /api/seller/orders` adds `shipment` (the label that isn't voided, or null) and `labelCostCents`;
+`GET /api/seller/payouts` adds `labelCostCents` to each order, `money.weeks[].labelCents` and `money.totals.labelCents`
+(earnings and payout buckets are after labels; `availableCents` and `pendingCents` too); `GET /api/admin/finance` adds
+`labelCostsCents` (payable and pending are after labels).
