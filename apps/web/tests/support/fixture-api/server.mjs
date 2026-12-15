@@ -147,14 +147,15 @@ const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, pro
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
-  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
+  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
   let seq = 0
+  const fxPlan = () => ({ available: true, plan: planEdit, chosen: !!planEdit, status: 'none', priceCents: 1999, interval: 'month', currentPeriodEnd: null, cancelAtPeriodEnd: false, canManage: false })
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
-    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
+    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
     reviewsPosted = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
@@ -509,6 +510,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
       shopEdit = { ...(shopEdit || {}), name: body.name, slug, tagline: body.tagline, category: body.category, story: body.story, city: body.city, state: body.state, brandColor: body.brandColor, logo: body.logo, cover: body.cover, instagram: body.instagram, website: body.website, policies: body.policies }
       return send(ok(currentShop()))
     }
+    // Seller plan (apps/api/src/routes/subscriptions.ts): Stripe is "configured" here; checkout returns a fake Stripe URL.
+    if (key === 'POST /api/seller/subscription/starter') { planEdit = 'starter'; return send(ok(fxPlan())) }
+    if (key === 'POST /api/seller/subscription/checkout') return send(ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_fixture' }))
+    if (key === 'POST /api/seller/subscription/portal') return send(err(409, 'NO_BILLING_ACCOUNT', 'No billing account yet.'))
     if (key === 'POST /api/seller/payouts/onboarding') { payoutOverride = 'active'; return send(ok({ url: null })) }
     const pm = path.match(/^\/api\/seller\/(products|orders)(?:\/([^/]+))?$/)
     if (pm && req.method !== 'GET') {
@@ -577,6 +582,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
       'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },

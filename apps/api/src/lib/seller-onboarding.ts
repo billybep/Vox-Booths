@@ -5,8 +5,8 @@ import { MIN_LISTING_PHOTOS } from '@voxbazaar/shared'
 import { readStoreHours, storeHoursStatus } from './store-hours'
 import { locationMissing } from './seller-signup'
 
-/** The launch steps, in the order a new maker does them (PDF onboarding steps 2-5; the subscription is not built yet). */
-export const ONBOARDING_STEPS = ['booth', 'verification', 'payouts', 'product', 'storeHours', 'bazaarDay'] as const
+/** The launch steps, in the order a new maker does them (PDF onboarding steps 2-6; `plan` is Starter or Premium Booth). */
+export const ONBOARDING_STEPS = ['booth', 'verification', 'payouts', 'plan', 'product', 'storeHours', 'bazaarDay'] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 /** A product needs at least this many photos for the "first product" step (PDF: guided photo checklist, 3 minimum). */
@@ -36,6 +36,8 @@ export interface OnboardingInput {
   hasBooth: boolean
   /** True while a published Bazaar Day still takes booth claims. Without one (and without a booth) the step is left out. */
   bazaarDayOpen: boolean
+  /** Seller plans (lib/subscriptions.ts). The step is left out while Premium isn't offered and no plan was chosen. */
+  plan?: { available: boolean; chosen: boolean }
 }
 
 export function onboardingChecklist(i: OnboardingInput) {
@@ -45,10 +47,11 @@ export function onboardingChecklist(i: OnboardingInput) {
     verification: ['submitted', 'verified'].includes(String(i.verificationStatus)),
     payouts: i.payoutStatus === 'active',
     product: i.publishedPhotoCounts.some((n) => n >= MIN_PRODUCT_PHOTOS),
+    plan: !!i.plan?.chosen,
     storeHours: i.storeHoursWindows > 0,
     bazaarDay: i.hasBooth,
   }
-  const steps = ONBOARDING_STEPS.filter((key) => key !== 'bazaarDay' || i.hasBooth || i.bazaarDayOpen).map((key) => (key === 'booth' ? { key, done: done[key], missing } : { key, done: done[key] }))
+  const steps = ONBOARDING_STEPS.filter((key) => (key !== 'bazaarDay' || i.hasBooth || i.bazaarDayOpen) && (key !== 'plan' || !!i.plan?.available || !!i.plan?.chosen)).map((key) => (key === 'booth' ? { key, done: done[key], missing } : { key, done: done[key] }))
   return { steps, done: steps.filter((s) => s.done).length, total: steps.length, next: steps.find((s) => !s.done)?.key ?? null }
 }
 
@@ -64,7 +67,7 @@ export function buyerCounts(orderEmails: string[]) {
  * Bazaar Days are read without a vbx actor: row level security (0015-0016) shows published days and claimed booths,
  * which is exactly what counts here. Followers come from migration 0018: without it they are null (unknown), not an error.
  */
-export async function dashboardExtras(sql: SQL, shop: any, products: any[], verificationStatus: string | undefined, payoutStatus: string | undefined, now = new Date()) {
+export async function dashboardExtras(sql: SQL, shop: any, products: any[], verificationStatus: string | undefined, payoutStatus: string | undefined, now = new Date(), plan?: { available: boolean; chosen: boolean }) {
   const q = sql as any
   const hours = readStoreHours(shop.store_hours)
   const [nextDay] = await q`select e.slug, e.name, e.starts_at, e.claim_closes_at,
@@ -76,7 +79,7 @@ export async function dashboardExtras(sql: SQL, shop: any, products: any[], veri
     shop: { logo: shop.logo, cover: shop.cover, tagline: shop.tagline, story: shop.story }, verificationStatus, payoutStatus,
     publishedPhotoCounts: products.filter((p) => p.status === 'published').map((p) => (Array.isArray(p.images) ? p.images.length : 0)),
     storeHoursWindows: hours.weekly.length, hasBooth: booked === true,
-    bazaarDayOpen: !!nextDay && new Date(nextDay.claim_closes_at) > now,
+    bazaarDayOpen: !!nextDay && new Date(nextDay.claim_closes_at) > now, plan,
   })
   let followers: { total: number; new30d: number } | null = null
   try {

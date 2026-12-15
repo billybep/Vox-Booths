@@ -2,7 +2,8 @@
 # Shipping with Shippo (migration 0022: tables, checks, privileges and the label money functions) against a DISPOSABLE PostgreSQL
 # cluster with every migration applied, connected as vb_app like the API. Own cluster "vbx-shipping-verify", own socket
 # directory, 127.0.0.1 only on a random high port, deleted at the end; no hosted credentials are read.
-# PGBIN selects the server binaries (default $HOME/pg17.11/bin).
+# PGBIN selects the server binaries (default $HOME/pg17.11/bin). Once later migrations exist, run it with VBX_STOP_AT=0022:
+# the reverse check needs 0022 to be the latest applied migration.
 #   bash docs/database/audit/tools/verify-shipping.sh        (from the repository root)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"; B=${PGBIN:-$HOME/pg17.11/bin}

@@ -30,6 +30,7 @@ const STEP_COPY: Record<string, { label: string; detail: string; url: string }> 
   booth: { label: 'Personalize your booth', detail: 'Add your logo, cover photo, tagline and About the Maker story.', url: '/studio/booth' },
   verification: { label: 'Verify your identity', detail: 'Our team reviews your details.', url: '/studio/verification' },
   payouts: { label: 'Connect payouts', detail: 'Stripe sends your earnings to your bank.', url: '/studio/payouts' },
+  plan: { label: 'Choose your plan', detail: 'Stay on the free Starter Booth or upgrade to Premium Booth.', url: '/studio/plan' },
   product: { label: 'Publish your first product', detail: 'With at least 3 photos, a price and shipping details.', url: '/studio/products/new' },
   storeHours: { label: 'Set your store hours', detail: 'Buyers see when your booth is open.', url: '/studio/store-hours' },
   bazaarDay: { label: 'Claim a booth at a Bazaar Day', detail: 'Join the next live market day.', url: '/studio/bazaar-days' },

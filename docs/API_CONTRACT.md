@@ -578,3 +578,16 @@ and `delivered` moves it to `delivered`, which queues the seller transfer. Runbo
 Additive field: `GET /api/orders/:id` (and the order in `GET /api/orders`) adds `shipment` to each vendor order:
 `{ carrier, service, trackingNumber, trackingUrl, status, estimatedDelivery }` for the label that isn't voided, or
 null (no label, pickup, or before 0022). `estimatedDelivery` is null for now.
+
+## Seller plan (Starter / Premium Booth)
+
+Premium Booth is $19.99/month through Stripe Billing (test mode only; schema 0023). The price lives in Stripe
+(`STRIPE_PREMIUM_PRICE_ID`) and the API refuses checkout unless that price is USD 1999 cents, monthly. Status comes only
+from Stripe webhooks (`customer.subscription.*`, `checkout.session.completed` in subscription mode), re-fetched from Stripe.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/seller/subscription` | `{ available, plan: 'starter'\|'premium'\|null, chosen, status, priceCents, interval, currentPeriodEnd, cancelAtPeriodEnd, canManage }`. Before 0023 or without Stripe: `available: false` |
+| `POST /api/seller/subscription/starter` | Records the free plan. 409 `SUBSCRIPTION_ACTIVE` while Premium is live |
+| `POST /api/seller/subscription/checkout` | `{ url }` of a Stripe Checkout session. 503 `SUBSCRIPTIONS_UNAVAILABLE`, `SUBSCRIPTION_PRICE_MISMATCH`; 409 `SUBSCRIPTION_EXISTS` |
+| `POST /api/seller/subscription/portal` | `{ url }` of the Stripe billing portal. 409 `NO_BILLING_ACCOUNT` |
