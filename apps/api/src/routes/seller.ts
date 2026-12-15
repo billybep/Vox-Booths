@@ -37,6 +37,8 @@ import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/sto
 import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
 import { publishPhotoProblem } from '../lib/listing-rules'
 import { applicationDetails } from '../lib/seller-signup'
+import { subscriptionServiceForWebhooks } from './subscriptions'
+import { read } from './shipping'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -100,7 +102,11 @@ export function sellerRoutes(r: Router) {
       if (opts.length) return opts.map((o: any) => ({ id: p.id, title: `${p.title} (${o.label})`, stock: o.stock }))
       return p.stock != null && p.stock <= 3 ? [{ id: p.id, title: p.title, stock: p.stock }] : []
     })
-    const { onboarding, today, followers } = await dashboardExtras(sql as any, shop, products, verification?.status, payout?.status)
+    // The plan step only exists while Premium Booth is offered (Stripe and STRIPE_PREMIUM_PRICE_ID set); see lib/subscriptions.ts.
+    const subs = await subscriptionServiceForWebhooks()
+    const plan = subs.available() ? await read(() => subs.status(shop.id), null) : null
+    const { onboarding, today, followers } = await dashboardExtras(sql as any, shop, products, verification?.status, payout?.status, new Date(),
+      plan ? { available: plan.available, chosen: plan.chosen } : undefined)
     return {
       onboarding, today,
       audience: { followers: followers?.total ?? null, newFollowers30d: followers?.new30d ?? null, ...buyerCounts(live.map((v: any) => String(v.order_email || ''))) },

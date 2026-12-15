@@ -191,3 +191,12 @@ export const cityLooksLikeState = (city?: string | null) => {
   if (ALLOWED_CITY_NAMES.has(value)) return false
   return Object.entries(US_STATES).some(([code, name]) => value === code.toLowerCase() || value === name.toLowerCase())
 }
+
+// ---- Seller plans (brief §3; apps/api/src/lib/subscriptions.ts). Prices are integer cents; the API checks Stripe's Price. ----
+export const SELLER_PLANS = {
+  starter: { name: 'Starter Booth', priceCents: 0, interval: null },
+  premium: { name: 'Premium Booth', priceCents: 1999, interval: 'month' },
+} as const
+export type SellerPlan = keyof typeof SELLER_PLANS
+/** Stripe statuses that keep Premium on (past_due is Stripe's retry window). */
+export const PREMIUM_ACTIVE_STATUSES = ['trialing', 'active', 'past_due'] as const

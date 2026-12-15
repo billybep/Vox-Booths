@@ -75,6 +75,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
     result = []
   } else if (text.startsWith('select u.email from shops')) {
     result = []
+  } else if (text.startsWith("select to_regclass('shipments')")) {
+    result = [{ labels: false }] // a database before migration 0022
   } else {
     throw new Error(`Unexpected fixture SQL: ${text}`)
   }

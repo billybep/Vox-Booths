@@ -13,13 +13,17 @@ import { followRoutes } from './routes/follows'
 import { liveRoutes } from './routes/live'
 import { shippingRoutes } from './routes/shipping'
 import { labelRoutes } from './routes/labels'
+import { shippoWebhookRoutes } from './routes/shippo-webhook'
+import { adminShipmentRoutes } from './routes/admin-shipments'
+import { adminStripeRoutes } from './routes/admin-stripe'
+import { subscriptionRoutes } from './routes/subscriptions'
 import { logUnhandledError } from './lib/error-log'
 import { clientIp } from './lib/client-ip'
 import { sharedDatabaseError } from './lib/database-errors'
 import { listenPlan, startApi } from './lib/listen'
 
 export const router = new Router()
-for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, miscRoutes]) register(router)
+for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, shippoWebhookRoutes, adminShipmentRoutes, subscriptionRoutes, adminStripeRoutes, miscRoutes]) register(router)
 
 export async function handle(req: Request, server?: { requestIP(r: Request): { address: string } | null }): Promise<Response> {
   const url = new URL(req.url)
@@ -71,5 +75,13 @@ if (import.meta.main) {
   if (process.env.REMINDERS !== 'off') {
     const [{ sql }, { sendMail }, { startReminderLoop }] = await Promise.all([import('./lib/db'), import('./lib/services'), import('./lib/reminder-sender')])
     startReminderLoop(sql as any, { webUrl: env.webUrl, send: sendMail })
+  }
+  // Shippo tracking (migration 0022): stored webhook events and reconciliation, only when Shippo is configured.
+  if (process.env.TRACKING !== 'off') {
+    const shippo = await import('./lib/shippo'), config = shippo.readShippo()
+    if (config) {
+      const [{ sql }, { startTrackingLoop }] = await Promise.all([import('./lib/db'), import('./lib/tracking-worker')])
+      startTrackingLoop(sql as any, shippo.createShippoClient(config))
+    }
   }
 }

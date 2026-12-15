@@ -12,7 +12,7 @@ import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
-import { handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
+import { buyerShipment, handleAdminShipments, handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -147,14 +147,15 @@ const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, pro
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
-  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
+  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
   let seq = 0
+  const fxPlan = () => ({ available: true, plan: planEdit, chosen: !!planEdit, status: 'none', priceCents: 1999, interval: 'month', currentPeriodEnd: null, cancelAtPeriodEnd: false, canManage: false })
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
-    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
+    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
     reviewsPosted = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
@@ -324,7 +325,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (om && req.method === 'GET') {
       const o = BUYER_ORDERS.find((x) => x.id === decodeURIComponent(om[1])); if (!o) return send(err(404, 'NOT_FOUND', 'Order not found'))
       const staff = ['super_admin', 'support'].includes(user?.staffRole)
-      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
+      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, shipment: buyerShipment(v.id), reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
       if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(withReviews)))
       return send(err(403, 'FORBIDDEN', 'You do not have access to this order.'))
     }
@@ -365,6 +366,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
     // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
     { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Marketplace Admin › Shipments (apps/api/src/routes/admin-shipments.ts).
+    { const as = handleAdminShipments(req.method, url, user); if (as) return send(as) }
     // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.
     { const lb = handleLabels(req.method, url, body, user, (id) => (user?.role === 'seller' ? sellerOrders().find((o) => o.id === id) || null : null))
       if (lb?.pdf) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }); return res.end('%PDF-1.4 fixture label\n%%EOF') }
@@ -507,6 +510,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
       shopEdit = { ...(shopEdit || {}), name: body.name, slug, tagline: body.tagline, category: body.category, story: body.story, city: body.city, state: body.state, brandColor: body.brandColor, logo: body.logo, cover: body.cover, instagram: body.instagram, website: body.website, policies: body.policies }
       return send(ok(currentShop()))
     }
+    // Seller plan (apps/api/src/routes/subscriptions.ts): Stripe is "configured" here; checkout returns a fake Stripe URL.
+    if (key === 'POST /api/seller/subscription/starter') { planEdit = 'starter'; return send(ok(fxPlan())) }
+    if (key === 'POST /api/seller/subscription/checkout') return send(ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_fixture' }))
+    if (key === 'POST /api/seller/subscription/portal') return send(err(409, 'NO_BILLING_ACCOUNT', 'No billing account yet.'))
     if (key === 'POST /api/seller/payouts/onboarding') { payoutOverride = 'active'; return send(ok({ url: null })) }
     const pm = path.match(/^\/api\/seller\/(products|orders)(?:\/([^/]+))?$/)
     if (pm && req.method !== 'GET') {
@@ -575,6 +582,9 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
+        checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
+      'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
       'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },

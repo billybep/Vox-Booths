@@ -1,4 +1,5 @@
-// Server-only Shippo client (docs/SHIPPO_INTEGRATION_PLAN.md, PR 2). No routes use it yet.
+// Server-only Shippo client (docs/SHIPPO_INTEGRATION_PLAN.md, PR 2). Used by routes/shipping.ts, routes/labels.ts,
+// lib/live-rates.ts and lib/shippo-tracking.ts.
 //
 // Wire format checked against Shippo's official SDK (npm `shippo` 2.19.1, models/components):
 //   base https://api.goshippo.com, header `Authorization: ShippoToken <token>`, snake_case JSON;
@@ -35,6 +36,17 @@ export function readShippo(env: Record<string, string | undefined> = process.env
     if (env.SHIPPO_LIVE_APPROVED !== 'true') throw new ShippoConfigurationError('A live Shippo token needs SHIPPO_LIVE_APPROVED=true.')
   }
   return { token, test }
+}
+
+/**
+ * Reads SHIPPO_WEBHOOK_TOKEN, the secret part of the webhook URL registered with Shippo
+ * (POST /api/webhooks/shippo?token=…). Missing → null (the webhook answers 404 and tracking relies on reconciliation).
+ */
+export function readShippoWebhookToken(env: Record<string, string | undefined> = process.env): string | null {
+  const t = env.SHIPPO_WEBHOOK_TOKEN
+  if (t == null || t === '') return null
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(t)) throw new ShippoConfigurationError('SHIPPO_WEBHOOK_TOKEN must be 32 to 128 letters, digits, _ or -.')
+  return t
 }
 
 /** "12.34" → 1234. Refuses negatives, more than 2 decimals after trimming zeros, exponents and junk. */

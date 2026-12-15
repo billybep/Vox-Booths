@@ -562,3 +562,50 @@ Additive fields: `GET /api/seller/orders` adds `shipment` (the label that isn't 
 `GET /api/seller/payouts` adds `labelCostCents` to each order, `money.weeks[].labelCents` and `money.totals.labelCents`
 (earnings and payout buckets are after labels; `availableCents` and `pendingCents` too); `GET /api/admin/finance` adds
 `labelCostsCents` (payable and pending are after labels).
+
+### Tracking
+
+Carrier updates reach VoxBooths two ways: Shippo's webhook and a reconcile job that re-checks labels with no update for
+6 hours (up to 60 days after purchase). Both re-fetch the label from Shippo and apply it with `apply_tracking_status`
+(0022): the first `in_transit` or `delivered` moves the vendor order to `shipped` (the buyer gets the shipped email),
+and `delivered` moves it to `delivered`, which queues the seller transfer. Runbook: `docs/SHIPPO_RUNBOOK.md`.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/webhooks/shippo?token=…` | Shippo only. 404 without `SHIPPO_WEBHOOK_TOKEN`; 401 on a wrong token (compared in constant time). Stores the event type and object id (no payload) once per reported state and answers `{ received: true, stored }`; `stored: false` for a repeat, an event type it doesn't use, or before 0022 |
+| `GET /api/admin/shipments?status=&q=` | `orders:read`. `{ available, shipments: [{ id, vendorOrderId, orderId, shop: { id, name }, status, statusSource, carrierStatus, carrier, service, trackingNumber, trackingUrl, labelCostCents, purchasedAt, updatedAt, lastCheckedAt }], inbox: { pending, failed, gaveUp } }`, newest change first, at most 200. `status` is one of `label_purchased`, `in_transit`, `delivered`, `returned`, `failure`, `void_requested`, `voided` (else 422); `q` matches the tracking or order number. Before 0022: `available: false` and empty lists |
+
+Additive field: `GET /api/orders/:id` (and the order in `GET /api/orders`) adds `shipment` to each vendor order:
+`{ carrier, service, trackingNumber, trackingUrl, status, estimatedDelivery }` for the label that isn't voided, or
+null (no label, pickup, or before 0022). `estimatedDelivery` is null for now.
+
+## Seller plan (Starter / Premium Booth)
+
+Premium Booth is $19.99/month through Stripe Billing (test mode only; schema 0023). The price lives in Stripe
+(`STRIPE_PREMIUM_PRICE_ID`) and the API refuses checkout unless that price is USD 1999 cents, monthly. Status comes only
+from Stripe webhooks (`customer.subscription.*`, `checkout.session.completed` in subscription mode), re-fetched from Stripe.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/seller/subscription` | `{ available, plan: 'starter'\|'premium'\|null, chosen, status, priceCents, interval, currentPeriodEnd, cancelAtPeriodEnd, canManage }`. Before 0023 or without Stripe: `available: false` |
+| `POST /api/seller/subscription/starter` | Records the free plan. 409 `SUBSCRIPTION_ACTIVE` while Premium is live |
+| `POST /api/seller/subscription/checkout` | `{ url }` of a Stripe Checkout session. 503 `SUBSCRIPTIONS_UNAVAILABLE`, `SUBSCRIPTION_PRICE_MISMATCH`; 409 `SUBSCRIPTION_EXISTS` |
+| `POST /api/seller/subscription/portal` | `{ url }` of the Stripe billing portal. 409 `NO_BILLING_ACCOUNT` |
+
+## Sales tax with Stripe Tax (flag) and wallets
+
+`POST /api/checkout/quote` and `POST /api/orders` keep the same fields. The quote adds `taxSource: 'stripe' | 'rates'`.
+With `STRIPE_TAX_ENABLED=1` and Stripe test mode configured, the API asks Stripe Tax for each shop (one Tax Calculation
+per vendor order, integer cents, tax exclusive, US address with ZIP). If any shop's answer is missing or odd, or Stripe
+fails or times out, the whole quote uses the per-state rates as before (`taxSource: 'rates'`). A Stripe-taxed order keeps
+`payment.taxSource` and `payment.taxCalculationIds` (per shop) for later tax reporting.
+
+Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts them and the Payment Element shows them
+(`wallets: auto`) on supported browsers once the storefront domain is registered with Stripe:
+`bun run stripe:wallet-domain <domain>` in `apps/api` (test mode only; prints the Apple Pay and Google Pay status).
+
+## Marketplace Admin › Stripe check
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |

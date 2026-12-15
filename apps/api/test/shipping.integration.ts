@@ -6,6 +6,7 @@
 // cluster_name = 'vbx-shipping-verify'). Not discovered by `bun test`.
 import { SQL } from 'bun'
 import { createShippingStore } from '../src/lib/shipping-store'
+import { createTrackingStore } from '../src/lib/shippo-tracking'
 
 const port = Number(process.env.VBX_EV_PORT), socket = process.env.VBX_EV_SOCKET!, appPw = process.env.VBX_EV_APP_PASSWORD!
 const su = new SQL({ path: socket + '/.s.PGSQL.' + port, username: 'supabase_admin', database: 'postgres', max: 2 })
@@ -205,6 +206,46 @@ check('vb_app cannot rewrite what a webhook was', (await err(() => app`update sh
   check('store: a second active label is refused', (await err(() => st.recordLabel({ ...P, shipmentId: 'shpm_l2', transactionId: 'txn_l2' }))).includes('shipments_one_active_label_idx'))
   check('store: requestVoid then settleVoid(refunded) gives the cost back', (await st.requestVoid('shpm_l1', 'shp_1', 'usr_s1')) === 'void_requested' && (await st.settleVoid('shpm_l1', true, 'seller')) === 'voided' && (await vo('lbl1')).label_cost_cents === 0)
   check('store: another seller cannot void', (await err(() => st.requestVoid('shpm_l1', 'shp_2', 'usr_s2'))).includes('VBX_NOT_YOURS'))
+}
+
+// ---------- tracking through the store (lib/shippo-tracking.ts uses these) ----------
+{
+  const st = createShippingStore(app), tr = createTrackingStore(app)
+  await order('trk1', { db: app })
+  const P = { vendorOrderId: 'vo_trk1', shopId: 'shp_1', actor: 'usr_s1', carrier: 'USPS', serviceToken: 'usps_ground_advantage', serviceName: 'Ground Advantage',
+    trackingNumber: '9400222', trackingUrl: '', rateId: 'rate_t1', labelCostCents: 400, parcel: { lengthTenthsIn: 100, widthTenthsIn: 80, heightTenthsIn: 40, weightOz: 12 } }
+  await st.recordLabel({ ...P, shipmentId: 'shpm_t1', transactionId: 'txn_t1' })
+  const D = 'e'.repeat(64)
+  check('tracking: vb_app stores a webhook event once per dedupe key', (await tr.insertEvent({ id: 'swe_1', dedupe_key: D, event_type: 'track_updated', object_id: 'usps:9400222', authenticated_by: 'url_token' })) === true
+    && (await tr.insertEvent({ id: 'swe_2', dedupe_key: D, event_type: 'track_updated', object_id: 'usps:9400222', authenticated_by: 'url_token' })) === false)
+  const due = await tr.dueEvents(10)
+  check('tracking: the new event is due', due.length === 1 && due[0].id === 'swe_1' && due[0].attempts === 0, due)
+  check('tracking: claim is single-winner on the attempt count', (await tr.claimEvent('swe_1', 0)) === true && (await tr.claimEvent('swe_1', 0)) === false)
+  await tr.finishEvent('swe_1', 'failed', 'x'.repeat(300))
+  check('tracking: a failed event stays due with its outcome cut to 200', (await tr.dueEvents(10)).length === 1 && (await su`select length(outcome) as n from voxbazaar.shippo_webhook_events where id = 'swe_1'`)[0].n === 200)
+  await tr.finishEvent('swe_1', 'processed', 'ok')
+  check('tracking: a processed event is no longer due', (await tr.dueEvents(10)).length === 0)
+  check('tracking: vb_app cannot change the event type or object', (await err(() => app`update shippo_webhook_events set object_id = 'x' where id = 'swe_1'`)).startsWith('42501'))
+  check('tracking: shipmentsByTracking matches the carrier token', (await tr.shipmentsByTracking('usps', '9400222')).length === 1 && (await tr.shipmentsByTracking('ups', '9400222')).length === 0)
+  check('tracking: shipmentByTransaction', (await tr.shipmentByTransaction('txn_t1'))?.id === 'shpm_t1' && (await tr.shipmentByTransaction('nope')) === null)
+  const since = new Date(Date.now() - 86400_000)
+  check('tracking: a new label is due for a tracking check', (await tr.dueForTracking(new Date(), since, 50)).some((s) => s.id === 'shpm_t1'))
+  await tr.touchTracking('shpm_t1')
+  check('tracking: touchTracking moves it out of the window', !(await tr.dueForTracking(new Date(Date.now() - 60_000), since, 50)).some((s) => s.id === 'shpm_t1'))
+  const moved = await tr.applyTracking('shpm_t1', 'in_transit', 'TRANSIT', 'webhook')
+  check('tracking: in_transit marks the vendor order shipped', moved.before === 'awaiting_shipment' && moved.after === 'shipped' && (await vo('trk1')).status === 'shipped', moved)
+  const again = await tr.applyTracking('shpm_t1', 'in_transit', 'TRANSIT', 'webhook')
+  check('tracking: the same status again changes nothing', again.before === 'shipped' && again.after === 'shipped', again)
+  const done = await tr.applyTracking('shpm_t1', 'delivered', 'DELIVERED', 'reconcile')
+  check('tracking: delivered marks the vendor order delivered', done.before === 'shipped' && done.after === 'delivered', done)
+  check('tracking: a delivered shipment is no longer polled', !(await tr.dueForTracking(new Date(Date.now() + 86400_000), since, 50)).some((s) => s.id === 'shpm_t1'))
+  check('tracking: history records the tracking statuses', (await su`select string_agg(to_status, ',' order by id) as s from voxbazaar.shipment_status_history where shipment_id = 'shpm_t1'`)[0].s === 'label_purchased,in_transit,delivered')
+  check('tracking: a bad status is refused', (await err(() => tr.applyTracking('shpm_t1', 'label_purchased' as any, '', 'reconcile'))).includes('VBX_TRACKING_STATUS'))
+  await order('trk2', { db: app })
+  await st.recordLabel({ ...P, vendorOrderId: 'vo_trk2', trackingNumber: '9400333', shipmentId: 'shpm_t2', transactionId: 'txn_t2' })
+  await st.requestVoid('shpm_t2', 'shp_1', 'usr_s1')
+  check('tracking: pendingVoids lists void_requested labels', (await tr.pendingVoids(10)).some((s) => s.id === 'shpm_t2'))
+  check('tracking: settleVoid(refused) keeps the label and its cost', (await tr.settleVoid('shpm_t2', false, 'reconcile')) === 'label_purchased' && (await vo('trk2')).label_cost_cents === 400)
 }
 
 // ---------- privileges ----------

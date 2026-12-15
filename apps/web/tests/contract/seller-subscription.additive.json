@@ -1,0 +1,10 @@
+{
+  "description": "Seller plan: Starter (free) or Premium Booth $19.99/month via Stripe Billing (apps/api/src/routes/subscriptions.ts, schema 0023). All routes need the shop owner; checkout and portal return { url }.",
+  "routes": [
+    "GET /api/seller/subscription",
+    "POST /api/seller/subscription/starter",
+    "POST /api/seller/subscription/checkout",
+    "POST /api/seller/subscription/portal",
+    "GET /api/admin/stripe/status"
+  ]
+}

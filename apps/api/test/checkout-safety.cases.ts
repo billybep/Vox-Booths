@@ -43,6 +43,7 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
   } else if (text.startsWith("update vendor_orders set status = 'cancelled', history = ? where id =")) {
     Object.assign(db.vendors.get(values[1]), { status: 'cancelled', history: values[0] })
   } else if (text.startsWith('select * from refunds') || text.startsWith('select vendor_order_id, product_id from reviews') || text.startsWith('select u.email from shops')) result = []
+  else if (text.startsWith("select to_regclass('shipments')")) result = [{ labels: false }]
   else throw new Error('Unexpected fixture SQL: ' + text)
   return Promise.resolve(structuredClone(result))
 }
@@ -593,5 +594,39 @@ describe('Phase 1.6 durable expiry fairness and provider age cutoff', () => {
     }) as any, () => store.clock)
     await expect(service.checkout('order-x')).rejects.toMatchObject({ code: 'PAYMENT_RECONCILIATION_REQUIRED' })
     expect(store.data.stock.get('product-a')).toBe(4)
+  })
+})
+
+describe('seller plan webhook events (lib/subscriptions.ts)', () => {
+  const synced: [string, string][] = []
+  const sync = async (id: string, at: Date) => { synced.push([id, at.toISOString()]); return id === 'sub_stale' ? 'stale' as const : 'applied' as const }
+  const hook = () => createStripeWebhookProcessor(store, async () => true, async () => {}, () => store.clock, stripe as any, sync)
+  const ev = (id: string, type: string, object: any, extra: any = {}) => JSON.stringify({ id, type, livemode: false, created: 1797000000, data: { object }, ...extra })
+  beforeEach(() => { synced.length = 0 })
+  test('subscription events re-sync the subscription by id, with the event time', async () => {
+    expect(await hook()(ev('evt_sub_1', 'customer.subscription.updated', { id: 'sub_A', object: 'subscription', status: 'active' }), 'sig')).toEqual({ received: true })
+    expect(synced).toEqual([['sub_A', new Date(1797000000 * 1000).toISOString()]])
+    expect((await store.transaction(tx => tx.receipt('evt_sub_1')))?.outcome).toBe('processed')
+  })
+  test('a completed subscription checkout syncs its subscription; a payment-mode checkout is ignored', async () => {
+    await hook()(ev('evt_cs_1', 'checkout.session.completed', { id: 'cs_1', mode: 'subscription', subscription: 'sub_B' }), 'sig')
+    await hook()(ev('evt_cs_2', 'checkout.session.completed', { id: 'cs_2', mode: 'payment', subscription: null }), 'sig')
+    expect(synced.map(s => s[0])).toEqual(['sub_B'])
+    expect((await store.transaction(tx => tx.receipt('evt_cs_2')))?.outcome).toBe('ignored')
+  })
+  test('a stale snapshot is recorded as ignored; a replay does not sync again', async () => {
+    await hook()(ev('evt_sub_2', 'customer.subscription.deleted', { id: 'sub_stale', object: 'subscription' }), 'sig')
+    expect((await store.transaction(tx => tx.receipt('evt_sub_2')))?.outcome).toBe('ignored')
+    await hook()(ev('evt_sub_2', 'customer.subscription.deleted', { id: 'sub_stale', object: 'subscription' }), 'sig')
+    expect(synced).toHaveLength(1)
+  })
+  test('a subscription event from a connected account is refused', async () => {
+    await expect(hook()(ev('evt_sub_3', 'customer.subscription.updated', { id: 'sub_C' }, { account: 'acct_seller' }), 'sig')).rejects.toMatchObject({ code: 'STRIPE_ACCOUNT_MISMATCH' })
+    expect(synced).toHaveLength(0)
+  })
+  test('when the sync fails the receipt is rolled back, so Stripe retries', async () => {
+    const failing = createStripeWebhookProcessor(store, async () => true, async () => {}, () => store.clock, stripe as any, async () => { throw Object.assign(new Error('x'), { status: 503, code: 'SUBSCRIPTION_NOT_LINKED' }) })
+    await expect(failing(ev('evt_sub_4', 'customer.subscription.created', { id: 'sub_D' }), 'sig')).rejects.toMatchObject({ code: 'SUBSCRIPTION_NOT_LINKED' })
+    expect(await store.transaction(tx => tx.receipt('evt_sub_4'))).toBeNull()
   })
 })

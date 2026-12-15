@@ -79,3 +79,20 @@ test('the other rates are unchanged', () => {
     AK: 0, DE: 0, MT: 0, NH: 0,
   })
 })
+
+describe('Stripe Tax overrides (lib/stripe-tax.ts)', () => {
+  const quoteWith = (over: Record<string, number> | null) => buildQuote({ items: [{ productId: 'prd_fixture', quantity: 1 }], destination: { state: 'TX', zip: '78701' } }, undefined, {}, over)
+  test('a Stripe amount for every shop replaces the state rate', async () => {
+    const q: any = await quoteWith({ shp_fixture: 213 })
+    expect(q.taxSource).toBe('stripe'); expect(q.taxEstimated).toBe(false)
+    expect(q.taxCents).toBe(213); expect(q.totalCents).toBe(1999 + 600 + 213)
+  })
+  test('missing, fractional or negative overrides keep the state rates', async () => {
+    const base: any = await quoteWith(null)
+    expect(base.taxSource).toBe('rates')
+    for (const over of [{}, { shp_other: 5 }, { shp_fixture: 1.5 }, { shp_fixture: -1 }] as Record<string, number>[]) {
+      const q: any = await quoteWith(over)
+      expect(q.taxSource).toBe('rates'); expect(q.taxCents).toBe(base.taxCents)
+    }
+  })
+})

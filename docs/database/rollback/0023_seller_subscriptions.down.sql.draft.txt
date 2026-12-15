@@ -1,0 +1,23 @@
+-- Reverse of 0023. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Drops shop_subscriptions and shop_subscription_history with their triggers,
+-- functions and grants. Refused while any shop has a Stripe subscription that Stripe may still bill (trialing, active,
+-- past_due, unpaid, paused, incomplete): cancel those in Stripe first, or the API loses track of paying sellers.
+-- DATA LOSS: plan choices and subscription history exist only in these tables. Deploy an API without
+-- routes/subscriptions.ts first, or its writes answer 503 FEATURE_UNAVAILABLE (reads answer "Starter").
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0023' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0023 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.shop_subscriptions
+             WHERE status IN ('trialing', 'active', 'past_due', 'unpaid', 'paused', 'incomplete')) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: a shop still has a Stripe subscription; cancel it in Stripe first';
+  END IF;
+END
+$pre$;
+REVOKE ALL ON TABLE voxbazaar.shop_subscriptions, voxbazaar.shop_subscription_history FROM vb_app;
+DROP TABLE voxbazaar.shop_subscriptions;
+DROP TABLE voxbazaar.shop_subscription_history;
+DROP FUNCTION voxbazaar.shop_subscriptions_check();
+DROP FUNCTION voxbazaar.shop_subscriptions_record();
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0023';
