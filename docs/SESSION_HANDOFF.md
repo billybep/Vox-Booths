@@ -46,7 +46,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
 - Applied migrations: **0001–0021**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14; 0019 (review photos) on 2026-12-14; 0020 (Bazaar Day details) and 0021 (live booths and push) on 2026-12-15 (UTC), by the database team, with all verification checks passing (sha256, columns, tables, `vb_app` grants via `has_column_privilege`, no grants to anon/authenticated/PUBLIC, no SET or INHERIT membership of `postgres` in `vb_owner`).
-- Pending: **0022** (`0022_shipping_shippo`, PR #SHIPPR): shipping tables for Shippo (addresses, parcel presets, rate quotes, shipments, tracking history, webhook inbox), three `vendor_orders` columns and four label/tracking functions. No API route uses it yet, so it can be applied any time. Rehearsed with `docs/database/audit/tools/verify-shipping.sh` (54/54 plus 7/7 reverse). Instructions: `docs/database/DB_TASKS_MAXWEL_0022.md`.
+- Pending: **0022** (`0022_shipping_shippo`, PR #168): shipping tables for Shippo (addresses, parcel presets, rate quotes, shipments, tracking history, webhook inbox), three `vendor_orders` columns and four label/tracking functions. No API route uses it yet, so it can be applied any time. Rehearsed with `docs/database/audit/tools/verify-shipping.sh` (54/54 plus 7/7 reverse). Instructions: `docs/database/DB_TASKS_MAXWEL_0022.md`.
 - Instructions for the database team (Maxwel, who has his own access) for 0019, 0020 and 0021: `docs/database/DB_TASKS_MAXWEL_0019_0020.md`.
 - 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
@@ -77,7 +77,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
-| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #SHIPPR, not applied). Next: migration 0022 (shipping tables, for the database team), then ship-from and parcel presets, live rates, labels, tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Next: migration 0022 (shipping tables, for the database team), then ship-from and parcel presets, live rates, labels, tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
