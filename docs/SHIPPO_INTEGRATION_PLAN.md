@@ -1,6 +1,6 @@
 # Shippo integration plan
 
-**Status:** proposal. No code, keys or calls to Shippo are part of this document. **Date:** 2026-11-23. **Base:** `main` at `9c41707`.
+**Status:** in progress (2026-12-15). PR 2, the server-only client, is built: `apps/api/src/lib/shippo.ts`, tested offline in `apps/api/test/shippo-client.test.ts`. Its wire format was checked against Shippo's official SDK (npm `shippo` 2.19.1). The remaining PRs follow §7. The migration is now numbered **0022**, not 0014, because 0014–0021 are taken. **Date:** 2026-11-23. **Base:** `main` at `9c41707`.
 **Sources:** `CLAUDE.md`; `docs/VoxBazaar-Project-brief  (1).md` (§5 integrations, §7 stack: "Shippo: USPS, UPS, FedEx; rates, labels, tracking", §10 sprint 6); `docs/API_CONTRACT.md`; `apps/web/src/seller/Shipping.tsx`; `apps/api/src/lib/quote.ts`; `apps/api/src/routes/orders.ts`, `seller.ts`; `apps/api/src/lib/transfers.ts`; migrations 0001, 0005 and 0007.
 
 Statements about Shippo's own API are marked **(verify)**. They must be checked against Shippo's current documentation before implementation.
@@ -196,6 +196,15 @@ Payments, payouts and tax changes need tests and two reviewers (brief §9).
    - label cost when an order is refunded (§4, item 5);
    - whether live rates become the default for new shops;
    - label format (PDF 4×6 recommended).
+
+## 6a. Owner decisions taken (2026-12-15)
+
+The owner asked for "the most correct" option on each open point, so the plan's recommendations apply:
+- **Return address:** (a). The seller enters a separate return address, such as a PO box. Using a home address needs an explicit acknowledgement (rule 7).
+- **Label cost when an order is refunded:** the cancel and refund flows offer "void label" first. An unvoidable label is a VoxBazaar loss; no seller debt is recorded.
+- **Live rates:** off by default for new shops. Each seller switches them on.
+- **Label format:** PDF 4×6.
+- **Who pays Shippo:** the company Shippo account. The label cost is deducted from that vendor order's payout before any transfer exists.
 
 ## 7. Dependencies and ordered PRs
 
