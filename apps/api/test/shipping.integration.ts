@@ -5,6 +5,7 @@
 // Runs ONLY on the disposable cluster that docs/database/audit/tools/verify-shipping.sh creates (it checks
 // cluster_name = 'vbx-shipping-verify'). Not discovered by `bun test`.
 import { SQL } from 'bun'
+import { createShippingStore } from '../src/lib/shipping-store'
 
 const port = Number(process.env.VBX_EV_PORT), socket = process.env.VBX_EV_SOCKET!, appPw = process.env.VBX_EV_APP_PASSWORD!
 const su = new SQL({ path: socket + '/.s.PGSQL.' + port, username: 'supabase_admin', database: 'postgres', max: 2 })
@@ -146,6 +147,22 @@ check('a duplicate webhook is refused by its dedupe key', (await err(() => app`i
 check('processed needs processed_at', (await err(() => app`update shippo_webhook_events set status = 'processed' where id = 'we_1'`)).startsWith('23514'))
 await app`update shippo_webhook_events set status = 'processed', processed_at = now(), attempts = 1, outcome = 'applied' where id = 'we_1'`
 check('vb_app cannot rewrite what a webhook was', (await err(() => app`update shippo_webhook_events set object_id = 'x' where id = 'we_1'`)).startsWith('42501'))
+
+// ---------- lib/shipping-store.ts as vb_app ----------
+{
+  const st = createShippingStore(app)
+  const base = { name: 'Two Studio', line1: '9 Elm St', line2: '', city: 'Austin', state: 'TX', zip: '78702', phone: '', is_home_address: false, home_ack_at: null, shippo_address_id: null, validated_at: null }
+  await st.saveAddress('shp_2', 'ship_from', 'adr_s1', base)
+  const again = await st.saveAddress('shp_2', 'ship_from', 'adr_s2', { ...base, line1: '10 Elm St', validated_at: new Date() })
+  check('store: saving again updates the same address (upsert)', again.id === 'adr_s1' && again.line1 === '10 Elm St' && again.validated_at !== null, again)
+  check('store: addresses are per shop', (await st.addresses('shp_2')).length === 1 && (await st.addresses('shp_1')).every((a) => a.shop_id === 'shp_1'))
+  const p = await st.createPreset('shp_2', 'pkg_s1', { name: 'Box', length_tenths_in: 100, width_tenths_in: 80, height_tenths_in: 40, weight_oz: 12 })
+  check('store: preset created', p.weight_oz === 12)
+  check('store: another shop cannot update or delete it', (await st.updatePreset('shp_1', 'pkg_s1', { name: 'X', length_tenths_in: 1, width_tenths_in: 1, height_tenths_in: 1, weight_oz: 1 })) === null && (await st.deletePreset('shp_1', 'pkg_s1')) === false)
+  const merged = await st.mergeShopShipping('shp_2', { liveRates: true, defaultParcelPresetId: 'pkg_s1' })
+  check('store: mergeShopShipping keeps the flat-rate keys', merged.liveRates === true && merged.defaultParcelPresetId === 'pkg_s1' && typeof merged.flatRateCents === 'number', merged)
+  check('store: delete address', (await st.deleteAddress('shp_2', 'ship_from')) === true && (await st.addresses('shp_2')).length === 0)
+}
 
 // ---------- privileges ----------
 const anon = (await su`select count(*)::int as n from information_schema.role_table_grants where table_schema = 'voxbazaar' and grantee in ('PUBLIC', 'anon', 'authenticated') and table_name in ('shop_addresses', 'shop_parcel_presets', 'shipping_rate_quotes', 'shipments', 'shipment_status_history', 'shippo_webhook_events')`)[0].n

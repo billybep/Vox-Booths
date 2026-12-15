@@ -505,3 +505,25 @@ Without migration 0021 the reads answer "not live" and the writes answer 503 `FE
 | `POST /api/seller/live/end` | approved seller | `{ ended }` |
 
 Buyers see a first name only on a doorbell ring, never an email.
+
+## Shipping with Shippo (migration 0022)
+
+Plan: `docs/SHIPPO_INTEGRATION_PLAN.md`. Off unless the API has `SHIPPO_API_TOKEN` (outside production only a
+`shippo_test_` token is accepted; a live token needs `SHIPPO_LIVE_APPROVED=true`). Until migration 0022 is applied the
+setup reads as unavailable and writes answer 503 `FEATURE_UNAVAILABLE`. Every route acts on the signed-in seller's
+own shop. Addresses are private: returned only to that seller and sent only to Shippo.
+
+### Seller setup
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/seller/shipping/setup` | `{ available, liveRates, defaultParcelPresetId, shipFrom, returnAddress, parcelPresets, maxParcelPresets, missing }`. `missing` lists `shipFrom`, `parcelPreset` and `defaultParcelPreset` while they are absent |
+| `PUT /api/seller/shipping/addresses/:kind` | `kind` is `ship-from` or `return`. Body `{ name, line1, line2?, city, state, zip, phone?, isHomeAddress?, homeAddressAcknowledged? }`. Answers the address `{ name, line1, line2, city, state, zip, phone, isHomeAddress, homeAddressAcknowledged, validated }`. A home return address needs `homeAddressAcknowledged: true` (422 otherwise). An address Shippo cannot verify answers 422 on `line1`; if Shippo is unreachable it is saved with `validated: false` |
+| `DELETE /api/seller/shipping/addresses/:kind` | `{ removed }`. 409 `LIVE_RATES_ON` for the ship-from address while live rates are on |
+| `POST /api/seller/shipping/presets` | Body `{ name, lengthTenthsIn, widthTenthsIn, heightTenthsIn, weightOz }` (integers: tenths of an inch and ounces). Answers the preset with its `id`. The first preset becomes the default. 409 `TOO_MANY_PRESETS` past 10 |
+| `PUT /api/seller/shipping/presets/:id` | Same body; answers the preset |
+| `DELETE /api/seller/shipping/presets/:id` | `{ removed }`. 409 `PRESET_IN_USE` for the default preset while live rates are on |
+| `PUT /api/seller/shipping/live-rates` | Body `{ liveRates, defaultParcelPresetId? }`. Answers the setup. Turning on needs Shippo (503 `SHIPPING_UNAVAILABLE`), a ship-from address and a default preset (409 `LIVE_RATES_INCOMPLETE` with details) |
+
+`GET /api/seller/shipping` may now include `liveRates` and `defaultParcelPresetId` beside the flat-rate fields, and
+`PUT /api/seller/shipping` keeps them unchanged.

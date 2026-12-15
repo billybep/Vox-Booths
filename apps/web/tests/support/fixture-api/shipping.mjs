@@ -1,0 +1,91 @@
+// TEST FIXTURE ONLY: the seller shipping setup in the response shapes of apps/api/src/routes/shipping.ts (migration
+// 0022). Shippo is OFF by default (available: false), like an API without SHIPPO_API_TOKEN; tests switch it on with
+// setShipping({ available: true }). No Shippo service is contacted; every address "validates".
+const ok = (data, meta = {}) => [200, { data, meta }]
+const fail = (status, code, message, details) => [status, { error: { code, message, ...(details ? { details } : {}) } }]
+const MAX = 10
+let state
+export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0 } }
+resetShipping()
+/** Test hook: { available }. */
+export function setShipping(opts = {}) { if (opts.available !== undefined) state.available = !!opts.available }
+export const shippingState = () => state
+
+const str = (v) => (typeof v === 'string' ? v.trim() : '')
+function addressErrors(b, kind) {
+  const d = [], state2 = str(b.state).toUpperCase()
+  if (!str(b.name)) d.push({ field: 'name', message: 'Enter the name to print on labels' })
+  if (!str(b.line1)) d.push({ field: 'line1', message: 'Enter the street address' })
+  if (!str(b.city)) d.push({ field: 'city', message: 'Enter the city' })
+  if (!/^[A-Z]{2}$/.test(state2)) d.push({ field: 'state', message: 'Enter the 2-letter state code' })
+  if (!/^[0-9]{5}(-[0-9]{4})?$/.test(str(b.zip))) d.push({ field: 'zip', message: 'Enter a 5-digit ZIP code' })
+  if (kind === 'return' && b.isHomeAddress === true && b.homeAddressAcknowledged !== true) d.push({ field: 'homeAddressAcknowledged', message: 'Confirm that buyers will see this address on the parcel' })
+  return d
+}
+function presetErrors(b) {
+  const d = []
+  if (!str(b.name)) d.push({ field: 'name', message: 'Name this package size' })
+  for (const k of ['lengthTenthsIn', 'widthTenthsIn', 'heightTenthsIn']) if (!Number.isInteger(b[k]) || b[k] < 1 || b[k] > 1200) d.push({ field: k, message: 'Enter a size between 0.1 and 120 inches' })
+  if (!Number.isInteger(b.weightOz) || b.weightOz < 1 || b.weightOz > 2400) d.push({ field: 'weightOz', message: 'Enter a weight between 1 oz and 150 lb' })
+  return d
+}
+function setup() {
+  const ship = state.addresses.ship_from, missing = []
+  const def = state.presets.some((p) => p.id === state.defaultParcelPresetId) ? state.defaultParcelPresetId : null
+  if (!ship) missing.push('shipFrom')
+  if (!state.presets.length) missing.push('parcelPreset')
+  if (!def) missing.push('defaultParcelPreset')
+  return { available: state.available, liveRates: state.available && state.liveRates && !missing.length, defaultParcelPresetId: def, shipFrom: ship || null, returnAddress: state.addresses.return || null, parcelPresets: state.presets, maxParcelPresets: MAX, missing }
+}
+
+/** user: the signed-in user (seller); body: the parsed JSON body. */
+export function handleShipping(method, url, body, user) {
+  const p = url.pathname
+  if (!p.startsWith('/api/seller/shipping/')) return null
+  if (!user) return fail(401, 'UNAUTHENTICATED', 'Please sign in to continue.')
+  let m
+  if (p === '/api/seller/shipping/setup' && method === 'GET') return ok(setup())
+  if (!state.available) return fail(503, 'FEATURE_UNAVAILABLE', 'Shipping labels and live rates are not available yet. Please try again later.')
+  if ((m = p.match(/^\/api\/seller\/shipping\/addresses\/(ship-from|return)$/))) {
+    const kind = m[1] === 'ship-from' ? 'ship_from' : 'return'
+    if (method === 'PUT') {
+      const d = addressErrors(body || {}, kind); if (d.length) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', d)
+      const a = { name: str(body.name), line1: str(body.line1), line2: str(body.line2), city: str(body.city), state: str(body.state).toUpperCase(), zip: str(body.zip), phone: str(body.phone), isHomeAddress: body.isHomeAddress === true, homeAddressAcknowledged: kind === 'return' && body.isHomeAddress === true, validated: true }
+      state.addresses[kind] = a; return ok(a)
+    }
+    if (method === 'DELETE') {
+      if (kind === 'ship_from' && state.liveRates) return fail(409, 'LIVE_RATES_ON', 'Turn live rates off before removing the ship-from address.')
+      const removed = !!state.addresses[kind]; delete state.addresses[kind]; return ok({ removed })
+    }
+  }
+  if (p === '/api/seller/shipping/presets' && method === 'POST') {
+    const d = presetErrors(body || {}); if (d.length) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', d)
+    if (state.presets.length >= MAX) return fail(409, 'TOO_MANY_PRESETS', `You can save up to ${MAX} package sizes.`)
+    const row = { id: 'pkg_fx' + ++state.seq, name: str(body.name), lengthTenthsIn: body.lengthTenthsIn, widthTenthsIn: body.widthTenthsIn, heightTenthsIn: body.heightTenthsIn, weightOz: body.weightOz }
+    if (!state.presets.length && !state.defaultParcelPresetId) state.defaultParcelPresetId = row.id
+    state.presets.push(row); return ok(row)
+  }
+  if ((m = p.match(/^\/api\/seller\/shipping\/presets\/([^/]+)$/))) {
+    const i = state.presets.findIndex((x) => x.id === decodeURIComponent(m[1]))
+    if (i < 0) return fail(404, 'NOT_FOUND', 'Package size not found')
+    if (method === 'PUT') { const d = presetErrors(body || {}); if (d.length) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', d); Object.assign(state.presets[i], { ...body, name: str(body.name) }); return ok(state.presets[i]) }
+    if (method === 'DELETE') {
+      if (state.presets[i].id === state.defaultParcelPresetId && state.liveRates) return fail(409, 'PRESET_IN_USE', 'This is the package size live rates use. Choose another default first.')
+      if (state.presets[i].id === state.defaultParcelPresetId) state.defaultParcelPresetId = null
+      state.presets.splice(i, 1); return ok({ removed: true })
+    }
+  }
+  if (p === '/api/seller/shipping/live-rates' && method === 'PUT') {
+    if (typeof body?.liveRates !== 'boolean') return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'liveRates', message: 'Choose on or off' }])
+    const def = body.defaultParcelPresetId === undefined ? state.defaultParcelPresetId : body.defaultParcelPresetId
+    if (def && !state.presets.some((x) => x.id === def)) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'defaultParcelPresetId', message: 'Choose one of your package sizes' }])
+    if (body.liveRates) {
+      const d = []
+      if (!state.addresses.ship_from) d.push({ field: 'shipFrom', message: 'Add the address you ship from' })
+      if (!def) d.push({ field: 'defaultParcelPresetId', message: 'Choose a default package size' })
+      if (d.length) return fail(409, 'LIVE_RATES_INCOMPLETE', 'Finish your shipping setup first.', d)
+    }
+    state.liveRates = body.liveRates; state.defaultParcelPresetId = def; return ok(setup())
+  }
+  return null
+}
