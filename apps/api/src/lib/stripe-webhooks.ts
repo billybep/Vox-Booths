@@ -10,7 +10,13 @@ const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && ty
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v
 const idOf = (v: any) => typeof v === 'string' ? v : v?.id
 
-export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe) {
+/** Seller plan events (lib/subscriptions.ts). Loaded lazily so the payment tests need no subscription store. */
+export type SubscriptionSync = (subscriptionId: string, eventAt: Date) => Promise<'applied' | 'stale' | 'ignored'>
+const defaultSubscriptionSync: SubscriptionSync = async (id, at) => (await (await import('../routes/subscriptions')).subscriptionServiceForWebhooks()).syncFromStripe(id, at)
+export const SUBSCRIPTION_EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted',
+  'customer.subscription.paused', 'customer.subscription.resumed', 'checkout.session.completed']
+
+export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync) {
   return async (raw: string, signature: string | null) => {
     requirePaymentSafety()
     if (!await verify(raw, signature)) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
@@ -103,6 +109,13 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         if (current.metadata?.shop_id != null && current.metadata.shop_id !== account.shop_id) fail(409, 'STRIPE_ACCOUNT_MISMATCH', 'Account association requires review.')
         const status = current.payouts_enabled && current.capabilities?.transfers === 'active' && !current.requirements?.disabled_reason ? 'active' : 'onboarding'
         await tx.updateAccount(obj.id, status)
+      } else if (SUBSCRIPTION_EVENTS.includes(event.type)) {
+        // Seller plan billing on the platform account. The subscription is re-fetched from Stripe before it is stored.
+        if (event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform subscription event.')
+        const subscriptionId = event.type === 'checkout.session.completed' ? (obj.mode === 'subscription' ? idOf(obj.subscription) : null) : obj.id
+        const created = Number.isSafeInteger(event.created) ? new Date(event.created * 1000) : new Date(now())
+        const outcome = typeof subscriptionId === 'string' ? await syncSubscription(subscriptionId, created) : 'ignored'
+        if (outcome !== 'applied') await tx.receiptOutcome(event.id, 'ignored')
       } else await tx.receiptOutcome(event.id, 'ignored')
       return null
     })

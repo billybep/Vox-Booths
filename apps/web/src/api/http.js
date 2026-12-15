@@ -111,6 +111,11 @@ export const httpApi = {
     shipping: () => http.get('/api/seller/shipping'),
     updateShipping: (body) => http.put('/api/seller/shipping', body),
     // Shipping with Shippo (apps/api/src/routes/shipping.ts; tests/contract/shipping.additive.json). kind: 'ship-from' | 'return'.
+    // Seller plan: Starter (free) or Premium $19.99/month via Stripe Billing (apps/api/src/routes/subscriptions.ts).
+    subscription: () => http.get('/api/seller/subscription'),
+    chooseStarter: () => http.post('/api/seller/subscription/starter', {}),
+    subscriptionCheckout: () => http.post('/api/seller/subscription/checkout', {}),
+    subscriptionPortal: () => http.post('/api/seller/subscription/portal', {}),
     shippingSetup: () => http.get('/api/seller/shipping/setup'),
     saveShippingAddress: (kind, body) => http.put('/api/seller/shipping/addresses/' + kind, body),
     deleteShippingAddress: (kind) => http.del('/api/seller/shipping/addresses/' + kind),
