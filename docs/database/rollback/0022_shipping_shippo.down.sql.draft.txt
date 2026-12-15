@@ -1,0 +1,42 @@
+-- Reverse of 0022. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Removes the shipping tables, functions, triggers and the three
+-- vendor_orders columns. DATA LOSS: seller ship-from and return addresses, parcel presets, rate quotes, purchased
+-- labels and their tracking history exist only in these tables. Deploy an API without the shipping routes first.
+-- Refused while any vendor order uses a live rate or carries a label cost, because removing those columns would
+-- change what the seller is paid (rule 1, rule 2): settle or void those labels first.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0022' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0022 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.vendor_orders WHERE label_cost_cents <> 0 OR shipping_method <> 'flat') THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: vendor orders use live rates or carry label costs';
+  END IF;
+END
+$pre$;
+REVOKE ALL ON TABLE voxbazaar.shop_addresses, voxbazaar.shop_parcel_presets, voxbazaar.shipping_rate_quotes,
+  voxbazaar.shipments, voxbazaar.shipment_status_history, voxbazaar.shippo_webhook_events FROM vb_app;
+DROP FUNCTION voxbazaar.apply_tracking_status(text, text, text, text);
+DROP FUNCTION voxbazaar.settle_label_void(text, boolean, text);
+DROP FUNCTION voxbazaar.request_label_void(text, text, text);
+DROP FUNCTION voxbazaar.record_label_purchase(text, text, text, text, text, text, text, text, text, text, text, integer, jsonb);
+DROP TABLE voxbazaar.shippo_webhook_events;
+DROP TABLE voxbazaar.shipment_status_history;
+DROP TABLE voxbazaar.shipments;
+DROP FUNCTION voxbazaar.shipments_record_status();
+DROP FUNCTION voxbazaar.shipments_check_transition();
+DROP TRIGGER vendor_orders_consume_quote ON voxbazaar.vendor_orders;
+DROP TRIGGER vendor_orders_guard_shipping ON voxbazaar.vendor_orders;
+DROP FUNCTION voxbazaar.vendor_orders_consume_quote();
+DROP FUNCTION voxbazaar.vendor_orders_guard_shipping();
+ALTER TABLE voxbazaar.vendor_orders
+  DROP CONSTRAINT vendor_orders_label_cost_within_payout,
+  DROP CONSTRAINT vendor_orders_live_rate_shape,
+  DROP CONSTRAINT vendor_orders_shipping_method_known,
+  DROP COLUMN label_cost_cents,
+  DROP COLUMN shipping_rate_quote_id,
+  DROP COLUMN shipping_method;
+DROP TABLE voxbazaar.shipping_rate_quotes;
+DROP TABLE voxbazaar.shop_parcel_presets;
+DROP TABLE voxbazaar.shop_addresses;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0022';
