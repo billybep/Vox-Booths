@@ -85,7 +85,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Shippo tracking: webhook `POST /api/webhooks/shippo?token=`, event processor, reconcile job, buyer "Track package", Marketplace Admin › Shipments (`GET /api/admin/shipments`); runbook `docs/SHIPPO_RUNBOOK.md`; no migration | Merged (#174). Off without `SHIPPO_API_TOKEN` and `SHIPPO_WEBHOOK_TOKEN` |
 | Seller plan: Starter (free) or Premium Booth $19.99/month with Stripe Billing (Checkout, billing portal, subscription webhooks, onboarding step "Choose your plan", `/studio/plan`); migration 0023 (pending) | Merged (#175). Off without `STRIPE_PREMIUM_PRICE_ID` and Stripe test keys; before 0023 the page reads as unavailable |
 | Stripe Tax behind `STRIPE_TAX_ENABLED` (per-shop Tax Calculations, fallback to the state rates, `taxSource` in the quote); Apple Pay / Google Pay through the Payment Element (`wallets: auto`) plus `bun run stripe:wallet-domain <domain>`; no migration | Merged (#176) |
-| Marketplace Admin › Stripe check (`/admin/stripe`, `GET /api/admin/stripe/status`): right account, test mode, Connect, Premium price, Stripe Tax, wallet domains; no keys shown; no migration | PR #TBD |
+| Marketplace Admin › Stripe check (`/admin/stripe`, `GET /api/admin/stripe/status`): right account, test mode, Connect, Premium price, Stripe Tax, wallet domains; no keys shown; no migration | PR #177 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
