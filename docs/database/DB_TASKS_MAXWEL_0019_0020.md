@@ -87,10 +87,13 @@ Migration 0021 (live booths and push) is the last one; see its section below. Pl
    -- description (NO, ''), cancel_reason (YES, null)
    SELECT column_name, is_nullable, column_default FROM information_schema.columns
     WHERE table_schema = 'voxbazaar' AND table_name = 'bazaar_events' AND column_name IN ('description', 'cancel_reason');
-   -- vb_app: INSERT description; UPDATE cancel_reason; UPDATE description
-   SELECT privilege_type, column_name FROM information_schema.column_privileges
-    WHERE table_schema = 'voxbazaar' AND table_name = 'bazaar_events' AND grantee = 'vb_app'
-      AND column_name IN ('description', 'cancel_reason') ORDER BY 1, 2;
+   -- vb_app: t, t, f, t (INSERT description; UPDATE description and cancel_reason; no INSERT cancel_reason).
+   -- has_column_privilege, not information_schema.column_privileges: on hosted Supabase that view only
+   -- shows grants involving the current role, and these were granted by vb_owner, so it returns no rows.
+   SELECT has_column_privilege('vb_app', 'voxbazaar.bazaar_events', 'description', 'INSERT')   AS ins_description,
+          has_column_privilege('vb_app', 'voxbazaar.bazaar_events', 'description', 'UPDATE')   AS upd_description,
+          has_column_privilege('vb_app', 'voxbazaar.bazaar_events', 'cancel_reason', 'INSERT') AS ins_cancel_reason,
+          has_column_privilege('vb_app', 'voxbazaar.bazaar_events', 'cancel_reason', 'UPDATE') AS upd_cancel_reason;
    -- 3 rows: doorbell_rings, live_sessions, push_subscriptions
    SELECT table_name FROM information_schema.tables
     WHERE table_schema = 'voxbazaar' AND table_name IN ('push_subscriptions', 'doorbell_rings', 'live_sessions') ORDER BY 1;
