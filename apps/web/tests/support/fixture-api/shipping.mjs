@@ -5,10 +5,42 @@ const ok = (data, meta = {}) => [200, { data, meta }]
 const fail = (status, code, message, details) => [status, { error: { code, message, ...(details ? { details } : {}) } }]
 const MAX = 10
 let state
-export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0 } }
+export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0, checkoutRates: {}, rateGeneration: 0, orderRateError: null, orderShipping: [], quoteBodies: [] } }
 resetShipping()
-/** Test hook: { available }. */
-export function setShipping(opts = {}) { if (opts.available !== undefined) state.available = !!opts.available }
+/**
+ * Test hook: { available, checkoutRates: { [shopId]: [{ carrier, service, amountCents, estimatedDays }] }, orderRateError }.
+ * checkoutRates are the live rates a shop offers at checkout (only with a full street address, like the API);
+ * orderRateError makes the next POST /api/orders with a chosen rate answer that 409 once (SHIPPING_RATE_EXPIRED or _CHANGED).
+ */
+export function setShipping(opts = {}) {
+  if (opts.available !== undefined) state.available = !!opts.available
+  if (opts.checkoutRates) state.checkoutRates = opts.checkoutRates
+  if (opts.orderRateError !== undefined) state.orderRateError = opts.orderRateError
+}
+
+/** Live checkout rates for one quote group, in the shape of apps/api/src/routes/orders.ts (lib/live-rates.ts). */
+export function liveQuoteFor(g, body) {
+  const d = body.destination || {}
+  const offered = state.checkoutRates[g.shopId] || []
+  const charged = g.delivery === 'ship' && g.flatRateCents > 0 && !(g.freeOverCents != null && g.subtotalCents >= g.freeOverCents)
+  if (!offered.length || !charged || !str(d.line1) || !str(d.city) || !/^[A-Z]{2}$/.test(String(d.state || '')) || !/^\d{5}(-\d{4})?$/.test(str(d.zip))) {
+    return { shippingOptions: [], selectedQuoteId: null, shippingMethod: g.delivery === 'pickup' ? 'pickup' : 'flat' }
+  }
+  const options = offered.map((o, i) => ({ quoteId: `rq_fx_${g.shopId}_${state.rateGeneration}_${i}`, carrier: o.carrier, service: o.service, amountCents: o.amountCents, estimatedDays: o.estimatedDays ?? null, expiresAt: '2099-01-01T00:00:00.000Z' }))
+  const pick = options.find((o) => o.quoteId === body.shipping?.[g.shopId]?.quoteId) || options.reduce((a, b) => (b.amountCents < a.amountCents ? b : a))
+  return { shippingOptions: options, selectedQuoteId: pick.quoteId, shippingMethod: 'live', shippingCents: pick.amountCents }
+}
+
+/** POST /api/orders: records the chosen rates; answers the configured 409 once and starts a new rate generation. */
+export function orderRateCheck(body) {
+  state.orderShipping.push(body.shipping || null)
+  if (state.orderRateError && body.shipping && Object.keys(body.shipping).length) {
+    const code = state.orderRateError; state.orderRateError = null; state.rateGeneration++
+    const message = code === 'SHIPPING_RATE_EXPIRED' ? 'A shipping rate you chose has expired. Please review the new rates and place your order again.' : 'Shipping rates changed because your bag or address changed. Please review the new rates and place your order again.'
+    return fail(409, code, message, Object.keys(body.shipping).map((field) => ({ field, message })))
+  }
+  return null
+}
 export const shippingState = () => state
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '')

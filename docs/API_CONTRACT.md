@@ -527,3 +527,19 @@ own shop. Addresses are private: returned only to that seller and sent only to S
 
 `GET /api/seller/shipping` may now include `liveRates` and `defaultParcelPresetId` beside the flat-rate fields, and
 `PUT /api/seller/shipping` keeps them unchanged.
+
+### Live rates at checkout
+
+Additive fields; a client that ignores them keeps the flat rate behaviour.
+
+- `POST /api/checkout/quote` also accepts `destination.line1`, `destination.line2`, `destination.city` and
+  `shipping: { [shopId]: { quoteId } }`. Each shop in the answer adds `liveRates`, `shippingMethod`
+  (`flat` | `live` | `pickup`), `shippingOptions: [{ quoteId, carrier, service, amountCents, estimatedDays, expiresAt }]`
+  and `selectedQuoteId`. Options appear only when the shop switched live rates on, the shop ships and its flat rules
+  would charge (free shipping wins), Shippo is configured and the destination is a full US street address. The
+  selected option (the requested `quoteId` when offered, otherwise the cheapest) is that shop's `shippingCents`. Any
+  Shippo error, timeout or missing setup falls back to the flat rate. Quotes last 20 minutes.
+- `POST /api/orders` accepts the same `shipping` map. Only quote ids are read; the amount is the stored quote's.
+  409 `SHIPPING_RATE_EXPIRED` (expired or already used) or 409 `SHIPPING_RATE_CHANGED` (the bag, the address or the
+  shop no longer matches the quote), each with `details: [{ field: shopId, message }]`. The client asks for a new quote
+  and lets the buyer review it. A vendor order that used a live rate records `shipping_method = 'live'` and its quote.

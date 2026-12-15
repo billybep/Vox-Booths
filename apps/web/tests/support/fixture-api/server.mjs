@@ -12,7 +12,7 @@ import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
-import { handleShipping, resetShipping, setShipping, shippingState } from './shipping.mjs'
+import { handleShipping, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -97,7 +97,8 @@ function quote(body) {
     g.items.push({ productId: p.id, slug: p.slug, title: p.title, image: p.images[0], variant: line.variant ?? null, variantName: p.variants?.name || null, personalization: line.personalization ?? null, quantity: line.quantity, unitCents: unit, lineCents: unit * line.quantity })
     g.subtotalCents += unit * line.quantity
   }
-  const shops = Object.values(groups).map((g) => { const shippingCents = g.delivery === 'pickup' || (g.freeOverCents != null && g.subtotalCents >= g.freeOverCents) ? 0 : g.flatRateCents; return { ...g, shippingCents, taxCents: 0, totalCents: g.subtotalCents + shippingCents } })
+  const shops = Object.values(groups).map((g) => { const flat = g.delivery === 'pickup' || (g.freeOverCents != null && g.subtotalCents >= g.freeOverCents) ? 0 : g.flatRateCents; const live = liveQuoteFor(g, body), shippingCents = live.shippingCents ?? flat
+    return { ...g, liveRates: live.shippingMethod === 'live', shippingMethod: live.shippingMethod, shippingOptions: live.shippingOptions, selectedQuoteId: live.selectedQuoteId, shippingCents, taxCents: 0, totalCents: g.subtotalCents + shippingCents } })
   const itemsCents = shops.reduce((a, g) => a + g.subtotalCents, 0), shippingCents = shops.reduce((a, g) => a + g.shippingCents, 0)
   const st = body.destination?.state
   return { currency: 'USD', shops, errors: [], itemsCents, shippingCents, taxCents: 0, taxEstimated: !st, taxRegion: st || null, totalCents: itemsCents + shippingCents, platformFeeRate: 0.05 }
@@ -346,6 +347,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       if (!a.state) details.push({ field: 'state', message: 'Select a state' })
       if (!/^\d{5}(-\d{4})?$/.test(String(a.zip || ''))) details.push({ field: 'zip', message: 'Enter a valid ZIP code' })
       if (details.length) return send(invalid(details))
+      { const rate = orderRateCheck(body); if (rate) return send(rate) }
       return send(err(503, 'PAYMENTS_NOT_CONFIGURED', 'Payments are not configured.'))
     }
 

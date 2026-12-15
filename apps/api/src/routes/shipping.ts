@@ -6,8 +6,8 @@
 // owning seller, and sent only to Shippo. Until 0022 is applied the tables do not exist: the setup reads as
 // unavailable and writes answer 503 FEATURE_UNAVAILABLE. Without SHIPPO_API_TOKEN live rates stay off.
 import { Router, fail, invalid, notFound, type Ctx, type ErrorDetail } from '../lib/http'
-import { MAX_PARCEL_PRESETS, type AddressInput, type AddressRow, type PresetInput, type PresetRow, type ShippingStore } from '../lib/shipping-store'
-import { ShippoError, type ShippoAddress, type ShippoClient } from '../lib/shippo'
+import { MAX_PARCEL_PRESETS, toShippoAddress, type AddressInput, type AddressRow, type PresetInput, type PresetRow, type ShippingStore } from '../lib/shipping-store'
+import { ShippoError, type ShippoClient } from '../lib/shippo'
 
 export interface ShippingDeps {
   store: ShippingStore
@@ -78,8 +78,6 @@ export function presetErrors(b: any): { details: ErrorDetail[]; value: PresetInp
   return { details, value }
 }
 
-export const toShippoAddress = (a: Pick<AddressRow, 'name' | 'line1' | 'line2' | 'city' | 'state' | 'zip' | 'phone'>): ShippoAddress =>
-  ({ name: a.name, street1: a.line1, street2: a.line2 || undefined, city: a.city, state: a.state, zip: a.zip, country: 'US', phone: a.phone || undefined })
 
 export function shippingRoutes(r: Router, injected?: ShippingDeps) {
   const deps = () => (injected ? Promise.resolve(injected) : realDeps())
