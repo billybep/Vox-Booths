@@ -223,6 +223,17 @@ export function CheckoutPage() {
 
 const MAX_REVIEW_PHOTOS = 3
 
+const SHIPMENT_LABELS: Record<string, string> = { label_purchased: 'Label created', in_transit: 'In transit', delivered: 'Delivered', returned: 'Returned to sender', failure: 'Delivery problem' }
+
+/** Carrier tracking for a shop order that has a VoxBooths label (Shippo). The link opens the carrier's own page. */
+function ShipmentLine({ shipment: s }: { shipment: { carrier: string; service: string; trackingNumber: string; trackingUrl: string | null; status: string } }) {
+  return <p className="vb-commerce-muted mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="shipment-line">
+    <Truck size={15} aria-hidden="true" className="shrink-0" />
+    <span>{SHIPMENT_LABELS[s.status] || 'Shipping'} · {s.carrier}{s.service ? ` ${s.service}` : ''} · <span className="break-all">{s.trackingNumber}</span></span>
+    {s.trackingUrl && <a className="font-semibold text-vb-blue-text underline-offset-2 hover:underline" href={s.trackingUrl} target="_blank" rel="noopener noreferrer">Track package<span className="sr-only"> (opens the carrier’s site)</span></a>}
+  </p>
+}
+
 function ReviewForm({ vo, item, accessKey, onDone }: { order: any; vo: any; item: any; accessKey: string | null; onDone: () => void }) {
   const [rating, setRating] = useState(0), [body, setBody] = useState(''), [error, setError] = useState<any>(null), [busy, setBusy] = useState(false)
   // WP8: up to 3 photos, each uploaded when picked (POST /api/reviews/photos), sent as URLs with the review.
@@ -333,7 +344,8 @@ export function OrderPage({ id, params }: { id: string; params: URLSearchParams 
             ? <p className="vb-commerce-muted"><Star size={14} fill="currentColor" /> Thanks for reviewing this item.</p>
             : <ReviewForm order={o} vo={v} item={l} accessKey={key} onDone={res.reload} />)}
         </div>)}
-        <p className="vb-commerce-muted">{v.delivery === 'pickup' ? `Local pickup in ${v.shop.city}, ${v.shop.state}` : `Ships from ${v.shop.city}, ${v.shop.state} · ready in ${processingLabel(v.processingDays)}`}{v.tracking ? ` · ${v.carrier} tracking ${v.tracking}` : ''}</p>
+        <p className="vb-commerce-muted">{v.delivery === 'pickup' ? `Local pickup in ${v.shop.city}, ${v.shop.state}` : `Ships from ${v.shop.city}, ${v.shop.state} · ready in ${processingLabel(v.processingDays)}`}{v.tracking && !v.shipment ? ` · ${v.carrier} tracking ${v.tracking}` : ''}</p>
+        {v.shipment && <ShipmentLine shipment={v.shipment} />}
       </article>)}
     </div>
     <div className="vb-commerce-summary vb-order-totals">

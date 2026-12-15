@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-14 (after #153, listing photo rule).
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-15 (Shippo tracking; deploy copy at `billybep/Vox-Booths`).
 
 ## 1. Identity (binding)
 
@@ -16,8 +16,12 @@ Read this at the start of any new Claude Code session, then follow it. Last upda
 
 ## 2. Branch workflow (binding)
 
+**Development happens here, in `flienschyF/Vox-Booths`** (feature PRs to `dev`, releases to `main` on the owner's
+instruction). `billybep/Vox-Booths` is a copy connected to Netlify and Railway; the owner copies released work there by
+hand. Don't push to it from this repo's sessions.
+
 ```
-feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  auto deploy
+feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  copied to billybep/Vox-Booths  ──▶  deploy
 ```
 
 - `main` auto-deploys: web to Netlify, API to Railway. Every merge to `main` costs Netlify credits.
@@ -28,7 +32,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 3. Repo and tooling notes
 
-- Repo: `flienschyF/Vox-Booths`. Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
+- Repo: `flienschyF/Vox-Booths` (deploy copy: `billybep/Vox-Booths`). Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
 - Cloud sessions use a shallow clone. Fetch branches by name:
   ```
   git fetch origin +dev:refs/remotes/origin/dev
@@ -78,6 +82,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
 | Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 (PR #168) applied 2026-12-15. Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): merged (#170). Labels (rates, buy, PDF through the API, void; transfer = payout − label cost; My Orders, Money and finance show it): merged (#171), released to `main` (#172). Next: tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo tracking: webhook `POST /api/webhooks/shippo?token=`, event processor, reconcile job, buyer "Track package", Marketplace Admin › Shipments (`GET /api/admin/shipments`); runbook `docs/SHIPPO_RUNBOOK.md`; no migration | PR #174. Off without `SHIPPO_API_TOKEN` and `SHIPPO_WEBHOOK_TOKEN` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |

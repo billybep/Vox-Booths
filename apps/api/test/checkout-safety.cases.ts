@@ -43,6 +43,7 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
   } else if (text.startsWith("update vendor_orders set status = 'cancelled', history = ? where id =")) {
     Object.assign(db.vendors.get(values[1]), { status: 'cancelled', history: values[0] })
   } else if (text.startsWith('select * from refunds') || text.startsWith('select vendor_order_id, product_id from reviews') || text.startsWith('select u.email from shops')) result = []
+  else if (text.startsWith("select to_regclass('shipments')")) result = [{ labels: false }]
   else throw new Error('Unexpected fixture SQL: ' + text)
   return Promise.resolve(structuredClone(result))
 }
