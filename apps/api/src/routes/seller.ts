@@ -291,7 +291,9 @@ export function sellerRoutes(r: Router) {
     const [a, z] = b.processingDays || []
     if (!(a >= 1 && z >= a && z <= 60)) details.push({ field: 'processingDays', message: 'Enter a valid processing range' })
     if (details.length) invalid(details)
-    const shipping = { flatRateCents: b.flatRateCents, freeOverCents: b.freeOverCents ?? null, pickup: !!b.pickup, processingDays: [a, z] }
+    // The live-rates keys (routes/shipping.ts) live in the same JSON; this form never changes them.
+    const keep = Object.fromEntries(['liveRates', 'defaultParcelPresetId'].filter((k) => shop.shipping && k in shop.shipping).map((k) => [k, shop.shipping[k]]))
+    const shipping = { ...keep, flatRateCents: b.flatRateCents, freeOverCents: b.freeOverCents ?? null, pickup: !!b.pickup, processingDays: [a, z] }
     await sql`update shops set shipping = ${shipping} where id = ${shop.id}`
     await audit(user.email, 'Shipping settings updated')
     return shipping

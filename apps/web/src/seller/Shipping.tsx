@@ -2,19 +2,21 @@
 // My Shop Dashboard › Shipping & pickup. PUT /api/seller/shipping body is unchanged:
 // { flatRateCents, freeOverCents | null, pickup, processingDays: [min, max] }.
 import { useRef, useState, type FormEvent } from 'react'
-import { Clock3, Info, MapPin, Truck } from 'lucide-react'
+import { Clock3, MapPin, Truck } from 'lucide-react'
 import { api } from '../api'
 import { useResource, fieldErrors } from '../lib/useResource'
 import { Async, FormAlert } from '../components/ui'
 import { centsToDollars, dollarsToCents, formatCents, processingLabel } from '../lib/format'
 import { href } from '../lib/router'
 import { CheckRow, Field, MoneyInput, PageHeader, Panel, inputClass } from './ui'
+import { ShippingLabels } from './ShippingLabels'
 
 export function SellerShipping() {
   const res = useResource<any>(() => Promise.all([api.seller.shipping(), api.seller.shop()]).then(([shipping, shop]) => ({ shipping, shop })), [])
   return <div className="flex flex-col gap-5">
     <PageHeader title="Shipping & pickup" description="Rates are charged once per order from your shop, no matter what else the buyer has in their bag." />
     <Async resource={res} skeleton="list">{(d) => <ShippingForm initial={d.shipping} shop={d.shop} />}</Async>
+    <ShippingLabels />
   </div>
 }
 
@@ -69,10 +71,6 @@ function ShippingForm({ initial, shop }: { initial: any; shop: any }) {
           <CheckRow checked={f.pickup} onChange={(v) => set('pickup', v)} label={`Offer free local pickup in ${shop.city}`} hint="Buyers choose pickup at checkout. You message them a time and place; your address is never shown." />
         </Panel>
 
-        <Panel title="Live carrier rates and labels">
-          <p className="m-0 flex items-start gap-2.5 text-sm leading-relaxed text-muted"><Info size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-vb-blue-text" />
-            <span>Real-time USPS, UPS and FedEx rates and printable labels are planned with the Shippo integration. They aren’t available yet, so buyers pay your flat rate and you add tracking numbers from <a className="font-semibold text-vb-link underline" href={href('/studio/orders')}>Orders</a>.</span></p>
-        </Panel>
       </div>
 
       <div className="flex min-w-0 flex-col gap-5">

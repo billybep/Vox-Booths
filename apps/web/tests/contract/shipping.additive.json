@@ -1,0 +1,20 @@
+{
+  "description": "Shipping with Shippo (apps/api/src/routes/shipping.ts, schema 0022). Seller setup: private ship-from and return addresses, parcel presets and the live-rates switch. Every route acts on the signed-in seller's own shop.",
+  "routes": [
+    "GET /api/seller/shipping/setup",
+    "PUT /api/seller/shipping/addresses/:kind",
+    "DELETE /api/seller/shipping/addresses/:kind",
+    "POST /api/seller/shipping/presets",
+    "PUT /api/seller/shipping/presets/:id",
+    "DELETE /api/seller/shipping/presets/:id",
+    "PUT /api/seller/shipping/live-rates"
+  ],
+  "errorCodes": {
+    "FEATURE_UNAVAILABLE": [503],
+    "SHIPPING_UNAVAILABLE": [503],
+    "LIVE_RATES_INCOMPLETE": [409],
+    "LIVE_RATES_ON": [409],
+    "PRESET_IN_USE": [409],
+    "TOO_MANY_PRESETS": [409]
+  }
+}
