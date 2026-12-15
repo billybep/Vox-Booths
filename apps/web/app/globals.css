@@ -132,14 +132,14 @@
     min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--color-vb-blue);
     background: var(--color-vb-blue); color: #fff; font-size: 15px; font-weight: 650; line-height: 1.2; cursor: pointer; text-decoration: none;
   }
-  .vbx-btn:hover { background: var(--color-vb-blue-hover); border-color: var(--color-vb-blue-hover); }
+  @media (hover: hover) { .vbx-btn:hover { background: var(--color-vb-blue-hover); border-color: var(--color-vb-blue-hover); } }
   .vbx-btn:disabled { opacity: .5; cursor: not-allowed; }
   .vbx-btn-outline {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--color-outline);
     background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; text-decoration: none;
   }
-  .vbx-btn-outline:hover { border-color: var(--color-vb-blue); color: var(--color-vb-link); }
+  @media (hover: hover) { .vbx-btn-outline:hover { border-color: var(--color-vb-blue); color: var(--color-vb-link); } }
   .vbx-chip {
     display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px;
     border: 1px solid var(--color-outline); background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -180,4 +180,26 @@ html.lenis.lenis-smooth { scroll-behavior: auto !important; }
     animation-iteration-count: 1;
   }
   .vb-spinner { animation-duration: 2.4s; animation-iteration-count: infinite; }
+}
+
+/* Touch feedback like iOS: no blue tap box (Android/Chrome highlight); instead a quick dim and a slight press-in
+   while the finger is down. Only on touch screens (no hover), so mouse users keep the hover styles. */
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  @media (hover: none) {
+    :where(a, button, [role="button"], summary, label[for]) {
+      -webkit-touch-callout: none;
+      transition: opacity 180ms ease-out, transform 180ms ease-out;
+    }
+    :where(a, button, [role="button"], summary):active:not(:disabled) {
+      opacity: 0.55;
+      transition-duration: 0ms;
+    }
+    :where(.vbx-btn, .vbx-btn-outline, .vbx-chip, nav[aria-label="Mobile navigation"] a):active:not(:disabled) {
+      transform: scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(a, button, [role="button"], summary):active { transform: none !important; }
+  }
 }
