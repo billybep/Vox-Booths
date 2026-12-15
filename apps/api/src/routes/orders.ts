@@ -20,6 +20,27 @@ import { mediaRules } from './site-images'
 import { MEDIA_TYPES, detectMediaType } from '../lib/media-check'
 import { REVIEW_PHOTO_TYPES, parseReviewPhotos, reviewPhotoKey } from '../lib/review-photos'
 import { mail } from '../lib/mail-templates'
+import { checkChosenRates, liveRatesFor, type LiveRateDeps } from '../lib/live-rates'
+
+// Live carrier rates (lib/live-rates.ts). Built once; without SHIPPO_API_TOKEN the client is null and every shop keeps
+// its flat rate. Checkout uses a shorter Shippo timeout so a slow carrier answer falls back to the flat rate quickly.
+let liveDepsCache: Promise<LiveRateDeps> | null = null
+export const liveRateDeps = (): Promise<LiveRateDeps> => (liveDepsCache ??= (async () => {
+  const [{ createShippingStore }, shippo] = await Promise.all([import('../lib/shipping-store'), import('../lib/shippo')])
+  const config = shippo.readShippo()
+  return { store: createShippingStore(sql as any), shippo: config ? shippo.createShippoClient(config, { timeoutMs: 4000 }) : null,
+    newId: uid, now: () => new Date(), log: (e) => console.error(JSON.stringify(e)) }
+})())
+
+const RATE_MESSAGES: Record<string, string> = {
+  SHIPPING_RATE_EXPIRED: 'A shipping rate you chose has expired. Please review the new rates and place your order again.',
+  SHIPPING_RATE_CHANGED: 'Shipping rates changed because your bag or address changed. Please review the new rates and place your order again.',
+}
+/** Maps a stale chosen rate (lib/live-rates.ts) or the 0022 quote trigger to a 409 the checkout re-quotes on. */
+function rateConflict(e: any): never | void {
+  const code = e?.rateCode ?? (/VBX_RATE_QUOTE_(USED|EXPIRED)/.test(String(e?.message)) ? 'SHIPPING_RATE_EXPIRED' : /VBX_RATE_QUOTE_(MISMATCH|AMOUNT)/.test(String(e?.message)) ? 'SHIPPING_RATE_CHANGED' : null)
+  if (code) fail(409, code, RATE_MESSAGES[code]!, (e.shops ?? []).map((shopId: string) => ({ field: shopId, message: RATE_MESSAGES[code]! })))
+}
 
 export const toVendorOrder = (v: any, shop?: any) => ({
   id: v.id, orderId: v.order_id, shopId: v.shop_id, shop: shop || v.shop_json || null, items: v.items, delivery: v.delivery, processingDays: v.processing_days,
@@ -90,7 +111,15 @@ async function canSeeOrder(ctx: Ctx, o: any) {
 export function orderRoutes(r: Router) {
   r.post('/api/checkout/quote', async (ctx) => {
     limitPublicRoute(ctx, 'quote', (await currentUser(ctx))?.id ?? null)
-    return buildQuote(ctx.body || {})
+    const b = ctx.body || {}
+    // Only these fields reach the calculation; the client never sends shipping amounts.
+    const input = { items: b.items, destination: { state: b.destination?.state, zip: b.destination?.zip }, delivery: b.delivery }
+    const base = await buildQuote(input)
+    const live = await liveRatesFor(base.shops, b.destination || {}, b.shipping || {}, await liveRateDeps())
+    const quote = Object.keys(live.selected).length
+      ? await buildQuote(input, sql, Object.fromEntries(Object.entries(live.selected).map(([k, o]) => [k, o.amountCents])))
+      : base
+    return { ...quote, shops: quote.shops.map((s) => ({ ...s, shippingOptions: live.options[s.shopId] ?? [], selectedQuoteId: s.shippingMethod === 'live' ? live.selected[s.shopId]?.quoteId ?? null : null })) }
   })
 
   r.post('/api/orders', async (ctx) => {
@@ -121,7 +150,11 @@ export function orderRoutes(r: Router) {
         }
       }
       if (recoveryOnly) fail(409, 'CHECKOUT_RECOVERY_NOT_FOUND', 'No matching checkout was found. Use the original bag and contact details, or review your bag.')
-      const quote = await buildQuote({ items, destination: { state: address.state, zip: address.zip }, delivery }, tx)
+      let quote = await buildQuote({ items, destination: { state: address.state, zip: address.zip }, delivery }, tx)
+      // A chosen live rate is re-checked against the stored quote; its stored amount replaces the flat rate.
+      let chosen: Record<string, { quoteId: string; amountCents: number }> = {}
+      try { chosen = await checkChosenRates(quote.shops, address, (ctx.body || {}).shipping || {}, await liveRateDeps()) } catch (e) { rateConflict(e); throw e }
+      if (Object.keys(chosen).length) quote = await buildQuote({ items, destination: { state: address.state, zip: address.zip }, delivery }, tx, Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.amountCents])))
       if (!quote.shops.length && !quote.errors.length) details.push({ field: 'items', message: 'Your bag is empty' })
       const needsAddress = quote.shops.some((s) => s.delivery === 'ship')
       if (needsAddress) {
@@ -151,13 +184,22 @@ export function orderRoutes(r: Router) {
       for (const g of quote.shops) {
         const fee = Math.round(g.subtotalCents * settings.platformFeeRate)
         const status = g.delivery === 'pickup' ? 'preparing_pickup' : 'awaiting_shipment'
-        await tx`insert into vendor_orders (id, order_id, shop_id, items, delivery, processing_days, subtotal_cents, shipping_cents, tax_cents, platform_fee_cents, payout_cents, status, history)
-          values (${`${id}-${++n}`}, ${id}, ${g.shopId}, ${g.items}, ${g.delivery}, ${g.processingDays}, ${g.subtotalCents}, ${g.shippingCents}, ${g.taxCents},
-            ${fee}, ${g.subtotalCents + g.shippingCents - fee}, ${status}, ${[{ status, at: new Date().toISOString() }]})`
+        const voId = `${id}-${++n}`, liveQuote = g.shippingMethod === 'live' ? chosen[g.shopId]?.quoteId : undefined
+        if (liveQuote) {
+          // 0022 columns only for live rates, so this path also runs before 0022 exists (no live quote can exist then).
+          // The 0022 trigger re-checks the quote (same shop, amount, unexpired, unused) and marks it used.
+          await tx`insert into vendor_orders (id, order_id, shop_id, items, delivery, processing_days, subtotal_cents, shipping_cents, tax_cents, platform_fee_cents, payout_cents, status, history, shipping_method, shipping_rate_quote_id)
+            values (${voId}, ${id}, ${g.shopId}, ${g.items}, ${g.delivery}, ${g.processingDays}, ${g.subtotalCents}, ${g.shippingCents}, ${g.taxCents},
+              ${fee}, ${g.subtotalCents + g.shippingCents - fee}, ${status}, ${[{ status, at: new Date().toISOString() }]}, 'live', ${liveQuote})`
+        } else {
+          await tx`insert into vendor_orders (id, order_id, shop_id, items, delivery, processing_days, subtotal_cents, shipping_cents, tax_cents, platform_fee_cents, payout_cents, status, history)
+            values (${voId}, ${id}, ${g.shopId}, ${g.items}, ${g.delivery}, ${g.processingDays}, ${g.subtotalCents}, ${g.shippingCents}, ${g.taxCents},
+              ${fee}, ${g.subtotalCents + g.shippingCents - fee}, ${status}, ${[{ status, at: new Date().toISOString() }]})`
+        }
       }
       await audit(email, `Order ${id} placed (${quote.shops.length} shops, ${formatCents(quote.totalCents)})`, tx)
       return { id, total: quote.totalCents, paid, replay: false }
-    })
+    }).catch((e: any) => { rateConflict(e); throw e })
 
     if (result.replay) return replayCheckout(result.id)
     let paymentOut: any = { mode: 'none' }

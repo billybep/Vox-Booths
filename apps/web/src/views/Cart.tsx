@@ -11,19 +11,30 @@ import { href } from '../lib/router'
 
 const keyOf = (l: any) => [l.productId, l.variant || '', (l.personalization || '').trim()].join('|')
 
-/** Live quote for the current bag. Re-requested whenever items, delivery or destination change. */
-export function useQuote(destination: { state?: string; zip?: string } = {}) {
+type Destination = { state?: string; zip?: string; line1?: string; line2?: string; city?: string }
+/**
+ * Live quote for the current bag. Re-requested whenever items, delivery, destination or the chosen carrier rates
+ * change. A full street address can bring live carrier rates per shop (shippingOptions); typing in it waits a moment
+ * so each keystroke does not ask for rates. `refresh` asks again after a chosen rate expired.
+ */
+export function useQuote(destination: Destination = {}, shipping: Record<string, string> = {}, refresh = 0) {
   const cart = useCart()
   const [state, setState] = useState<{ quote: any; error: any; loading: boolean }>({ quote: null, error: null, loading: true })
-  const body = useMemo(() => JSON.stringify({ items: cart.payload, delivery: cart.delivery, destination }), [cart.payload, cart.delivery, destination.state, destination.zip])
+  const choice = Object.fromEntries(Object.entries(shipping).filter(([, q]) => q).map(([k, q]) => [k, { quoteId: q }]))
+  const street = destination.line1 ? { line1: destination.line1, line2: destination.line2 || '', city: destination.city || '' } : {}
+  const body = useMemo(() => JSON.stringify({ items: cart.payload, delivery: cart.delivery, destination: { state: destination.state, zip: destination.zip, ...street }, ...(Object.keys(choice).length ? { shipping: choice } : {}) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cart.payload, cart.delivery, destination.state, destination.zip, destination.line1, destination.line2, destination.city, JSON.stringify(choice)])
   useEffect(() => {
     let alive = true
     if (!cart.ready) return
     if (!cart.items.length) { setState({ quote: null, error: null, loading: false }); return }
     setState((s) => ({ ...s, loading: true }))
-    api.checkout.quote(JSON.parse(body)).then((quote: any) => alive && setState({ quote, error: null, loading: false })).catch((error: any) => alive && setState({ quote: null, error, loading: false }))
-    return () => { alive = false }
-  }, [body, cart.ready])
+    const run = () => api.checkout.quote(JSON.parse(body)).then((quote: any) => alive && setState({ quote, error: null, loading: false })).catch((error: any) => alive && setState({ quote: null, error, loading: false }))
+    const timer = destination.line1 ? setTimeout(run, 600) : (run(), null)
+    return () => { alive = false; if (timer) clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body, cart.ready, refresh])
   return state
 }
 

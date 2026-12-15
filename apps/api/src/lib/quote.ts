@@ -6,7 +6,8 @@ import { shopSummary } from './catalog'
 export interface QuoteLine { productId: string; variant?: string | null; personalization?: string | null; quantity: number }
 export interface QuoteInput { items?: QuoteLine[]; destination?: { state?: string; zip?: string }; delivery?: Record<string, 'ship' | 'pickup'> }
 
-export async function buildQuote({ items = [], destination = {}, delivery = {} }: QuoteInput, tx: Tx = sql) {
+/** shippingOverrides: per-shop shipping from live rates (lib/live-rates.ts), never from the client body. */
+export async function buildQuote({ items = [], destination = {}, delivery = {} }: QuoteInput, tx: Tx = sql, shippingOverrides: Record<string, number> = {}) {
   const settings = await getSettings(tx)
   const ids = [...new Set(items.map((i) => String(i.productId)))]
   const rows = ids.length ? await tx`
@@ -46,11 +47,13 @@ export async function buildQuote({ items = [], destination = {}, delivery = {} }
     const subtotalCents = lines.reduce((a, l) => a + l.lineCents, 0)
     const method = delivery[shopId] === 'pickup' && cfg.pickup ? 'pickup' : 'ship'
     const free = cfg.flatRateCents === 0 || (cfg.freeOverCents != null && subtotalCents >= cfg.freeOverCents)
-    const shippingCents = method === 'pickup' || free ? 0 : cfg.flatRateCents
+    const live = method === 'ship' && !free && Number.isInteger(shippingOverrides[shopId])
+    const shippingCents = method === 'pickup' || free ? 0 : live ? shippingOverrides[shopId]! : cfg.flatRateCents
     const taxCents = rate == null ? 0 : Math.round((subtotalCents + shippingCents) * rate)
     const processingDays = lines.reduce((m, l) => [Math.max(m[0], l.processingDays[0]), Math.max(m[1], l.processingDays[1])], [0, 0])
     const shop = shopSummary({ id: shopId, slug: meta.s_slug, name: meta.s_name, city: meta.s_city, state: meta.s_state, logo: meta.s_logo, brand_color: meta.s_brand_color, founding: meta.s_founding, shipping: cfg, verification_status: meta.s_verification_status })
     return { shopId, shop, items: lines, delivery: method, pickupAvailable: !!cfg.pickup, freeOverCents: cfg.freeOverCents, flatRateCents: cfg.flatRateCents,
+      liveRates: cfg.liveRates === true, shippingMethod: (method === 'pickup' ? 'pickup' : live ? 'live' : 'flat') as 'pickup' | 'live' | 'flat',
       processingDays, subtotalCents, shippingCents, taxCents, totalCents: subtotalCents + shippingCents + taxCents }
   })
   const sum = (k: 'subtotalCents' | 'shippingCents' | 'taxCents' | 'totalCents') => shops.reduce((a, s) => a + s[k], 0)

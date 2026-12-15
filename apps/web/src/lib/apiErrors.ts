@@ -23,6 +23,8 @@ export const CHECKOUT_ERRORS: Messages = {
   PAYMENT_RECONCILIATION_REQUIRED: 'This checkout needs a payment review. Please contact VoxBooths support before starting another order.',
   CHECKOUT_STORAGE_UNAVAILABLE: 'Your browser could not save checkout retry information. Enable site storage and try again.',
   CHECKOUT_BROWSER_UNSUPPORTED: 'Update your browser to use secure checkout, then try again.',
+  SHIPPING_RATE_EXPIRED: 'A shipping rate you chose has expired. We loaded fresh rates: review them, then place your order again.',
+  SHIPPING_RATE_CHANGED: 'Shipping rates changed with your bag or address. We loaded fresh rates: review them, then place your order again.',
 }
 
 // Resume operates on an existing order: payment configuration errors cannot imply that no order exists.

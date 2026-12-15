@@ -88,7 +88,11 @@ export function CheckoutPage() {
   const [form, setForm] = useState<Form>({ email: '', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', zip: '' })
   const [status, setStatus] = useState<{ busy: boolean; error: any }>({ busy: false, error: null })
   const [recoveryPickup, setRecoveryPickup] = useState(false)
-  const { quote, error, loading } = useQuote({ state: form.state, zip: form.zip })
+  // Chosen live carrier rate per shop (quote id). The API keeps the amounts; the page only sends the ids back.
+  const [rateChoice, setRateChoice] = useState<Record<string, string>>({})
+  const [rateRefresh, setRateRefresh] = useState(0)
+  const streetReady = !!(form.line1.trim() && form.city.trim() && form.state && /^\d{5}(-\d{4})?$/.test(form.zip.trim()))
+  const { quote, error, loading } = useQuote(streetReady ? { state: form.state, zip: form.zip, line1: form.line1, line2: form.line2, city: form.city } : { state: form.state, zip: form.zip }, rateChoice, rateRefresh)
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const errs = fieldErrors(status.error)
   useEffect(() => { if (user) setForm((f) => ({ ...f, email: f.email || user.email, fullName: f.fullName || user.fullName })) }, [user])
@@ -101,6 +105,8 @@ export function CheckoutPage() {
   // A reservation may have consumed the final item before its response was lost. Keep the form accessible;
   // the server only replays a matching existing intent in this mode. Never trust this quote to create an order.
   const needsAddress = recoveryOnly ? !recoveryPickup : quote.shops.some((s: any) => s.delivery === 'ship')
+  // Every shop showing live rates sends the rate it shows (the buyer's pick, or the cheapest the API selected).
+  const shippingChoice = Object.fromEntries(quote.shops.filter((g: any) => g.selectedQuoteId).map((g: any) => [g.shopId, { quoteId: g.selectedQuoteId }]))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (submitting.current || finished.current || loading || !sessionReady) return
@@ -112,13 +118,16 @@ export function CheckoutPage() {
         items: cart.payload, delivery: cart.delivery,
         contact: { email: form.email, fullName: form.fullName, phone: form.phone },
         address: needsAddress ? { line1: form.line1, line2: form.line2, city: form.city, state: form.state, zip: form.zip } : { state: form.state, zip: form.zip },
+        ...(!recoveryOnly && Object.keys(shippingChoice).length ? { shipping: shippingChoice } : {}),
       }, JSON.stringify([config.apiUrl, user?.id || 'guest', cart.checkoutIntentId]), recoveryOnly)
       finished.current = true
       rememberOrder(order.id, accessKey)
       // The URL preserves the existing order reference across refresh, even with sessionStorage blocked.
       // Keep the bag until that reference has loaded; a refresh during navigation can safely retry the original key.
       navigate(`/orders/${encodeURIComponent(order.id)}?placed=1&bag=${encodeURIComponent(cart.checkoutIntentId)}&key=${encodeURIComponent(accessKey)}${payment?.clientSecret ? '&pay=1' : ''}`)
-    } catch (err) {
+    } catch (err: any) {
+      // A chosen carrier rate expired or no longer fits the bag: ask for fresh rates and let the buyer review them.
+      if (err?.code === 'SHIPPING_RATE_EXPIRED' || err?.code === 'SHIPPING_RATE_CHANGED') { setRateChoice({}); setRateRefresh((n) => n + 1) }
       setStatus({ busy: false, error: explainError(err, CHECKOUT_ERRORS) })
       setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 50)
     } finally { submitting.current = false }
@@ -170,10 +179,17 @@ export function CheckoutPage() {
 
         <section className="vb-commerce-card">
           <h2>Delivery</h2>
-          {quote.shops.map((g: any) => { const n = g.items.reduce((a: number, l: any) => a + l.quantity, 0); return <div className="vb-commerce-shipping-option" key={g.shopId}>{g.delivery === 'pickup' ? <MapPin size={21} /> : <Truck size={21} />}
+          {quote.shops.map((g: any) => { const n = g.items.reduce((a: number, l: any) => a + l.quantity, 0); return <div className={'vb-commerce-shipping-option' + (g.shippingOptions?.length ? ' flex-wrap' : '')} key={g.shopId}>{g.delivery === 'pickup' ? <MapPin size={21} /> : <Truck size={21} />}
             <div><b>{g.shop.name} · {n} {n === 1 ? 'item' : 'items'}</b>
               <small>{g.delivery === 'pickup' ? `Local pickup in ${g.shop.city}, ${g.shop.state}. The maker will message you a pickup time.` : `Ships from ${g.shop.city}, ${g.shop.state} · ready in ${processingLabel(g.processingDays)} · ${g.shippingCents ? formatCents(g.shippingCents) : 'Free shipping'}`}</small></div>
-            <a href={href('/cart')}>Change</a></div> })}
+            <a href={href('/cart')}>Change</a>
+            {g.delivery === 'ship' && g.shippingOptions?.length > 0 && <fieldset className="mt-3 basis-full border-0 p-0" data-testid={'rates-' + g.shopId}>
+              <legend className="mb-2 text-sm font-semibold">Shipping service</legend>
+              <div className="grid gap-2">{g.shippingOptions.map((o: any) => { const on = o.quoteId === (g.shippingOptions.some((x: any) => x.quoteId === rateChoice[g.shopId]) ? rateChoice[g.shopId] : g.selectedQuoteId); return <label key={o.quoteId} className={'vb-commerce-method items-center !p-3 text-sm' + (on ? ' chosen' : '')}>
+                <input type="radio" name={'rate-' + g.shopId} checked={on} disabled={status.busy || loading} onChange={() => setRateChoice((c) => ({ ...c, [g.shopId]: o.quoteId }))} />
+                <span className="flex-1">{o.carrier} {o.service}{o.estimatedDays != null && <small className="block text-muted">Estimated {o.estimatedDays} {o.estimatedDays === 1 ? 'day' : 'days'} in transit</small>}</span>
+                <b>{formatCents(o.amountCents)}</b></label> })}</div>
+            </fieldset>}</div> })}
         </section>
 
         <section className="vb-commerce-card vb-commerce-form">

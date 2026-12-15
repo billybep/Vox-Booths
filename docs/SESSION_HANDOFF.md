@@ -77,7 +77,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
-| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Seller shipping setup (ship-from and return address, package sizes, live-rates switch): PR #169. Next: live rates at checkout, labels, tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): PR #170. Next: labels, tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |

@@ -164,6 +164,31 @@ check('vb_app cannot rewrite what a webhook was', (await err(() => app`update sh
   check('store: delete address', (await st.deleteAddress('shp_2', 'ship_from')) === true && (await st.addresses('shp_2')).length === 0)
 }
 
+// ---------- rate quotes through the store (lib/live-rates.ts uses these) ----------
+{
+  const st = createShippingStore(app)
+  await su`update voxbazaar.products set weight_oz = 10.5 where id = 'prd_1'`
+  await app`insert into shop_parcel_presets (id, shop_id, name, length_tenths_in, width_tenths_in, height_tenths_in, weight_oz) values ('pkg_1', 'shp_1', 'Mailer', 90, 60, 20, 6)`
+  await st.mergeShopShipping('shp_1', { liveRates: true, defaultParcelPresetId: 'pkg_1' })
+  const ctx = await st.rateContext('shp_1', ['prd_1', 'prd_missing'])
+  check('store: rateContext gives the ship-from, the default preset and item weights', ctx.shipFrom?.id === 'adr_1' && ctx.preset?.id === 'pkg_1' && ctx.weights.prd_1 === 10.5 && !('prd_missing' in ctx.weights), ctx)
+  { const other = await st.rateContext('shp_2', ['prd_1']); check('store: rateContext never reads another shop', other.preset?.shop_id === 'shp_2' && other.shipFrom === null && Object.keys(other.weights).length === 0, other) }
+  const H = 'c0ffee'.repeat(10) + 'c0ff', soon = new Date(Date.now() + 20 * 60_000)
+  const row = (id: string, cents: number, over: Record<string, unknown> = {}) => ({ id, shop_id: 'shp_1', context_hash: H, shippo_shipment_id: 'shp_s_' + id, shippo_rate_id: 'rate_' + id, carrier: 'USPS', service_token: 'usps_ground_advantage', service_name: 'Ground Advantage', amount_cents: cents, estimated_days: 3, expires_at: soon, ...over })
+  await st.saveQuotes([row('rq_s1', 700), row('rq_s2', 450), row('rq_old', 300, { expires_at: new Date(Date.now() + 1000) })])
+  const fresh = await st.freshQuotes('shp_1', H, new Date(Date.now() + 5000))
+  check('store: freshQuotes skips expired quotes and sorts by price', fresh.map((q) => q.id).join(',') === 'rq_s2,rq_s1', fresh.map((q) => q.id))
+  check('store: freshQuotes is per shop and per context', (await st.freshQuotes('shp_2', H, new Date())).length === 0 && (await st.freshQuotes('shp_1', 'd'.repeat(64), new Date())).length === 0)
+  check('store: quotesByIds', (await st.quotesByIds(['rq_s1', 'rq_s2', 'nope'])).length === 2 && (await st.quotesByIds([])).length === 0)
+  // The checkout insert: live method with a matching stored quote is accepted and consumes it; reuse is refused.
+  await order('live1', { db: app, method: 'live', quote: 'rq_s1', shipping: 700 })
+  const used = (await st.quotesByIds(['rq_s1']))[0]
+  check('order: a live quote is consumed by the vendor order', used.consumed_by_vendor_order_id === 'vo_live1', used)
+  check('store: a consumed quote is no longer fresh', (await st.freshQuotes('shp_1', H, new Date())).every((q) => q.id !== 'rq_s1'))
+  check('order: a used quote is refused', (await err(() => order('live2', { db: app, method: 'live', quote: 'rq_s1', shipping: 700 }))).includes('VBX_RATE_QUOTE'))
+  check('order: a live quote with another amount is refused', (await err(() => order('live3', { db: app, method: 'live', quote: 'rq_s2', shipping: 999 }))).includes('VBX_RATE_QUOTE'))
+}
+
 // ---------- privileges ----------
 const anon = (await su`select count(*)::int as n from information_schema.role_table_grants where table_schema = 'voxbazaar' and grantee in ('PUBLIC', 'anon', 'authenticated') and table_name in ('shop_addresses', 'shop_parcel_presets', 'shipping_rate_quotes', 'shipments', 'shipment_status_history', 'shippo_webhook_events')`)[0].n
 check('no grants to PUBLIC, anon or authenticated', anon === 0, anon)
