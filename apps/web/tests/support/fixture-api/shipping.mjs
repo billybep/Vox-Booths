@@ -5,7 +5,7 @@ const ok = (data, meta = {}) => [200, { data, meta }]
 const fail = (status, code, message, details) => [status, { error: { code, message, ...(details ? { details } : {}) } }]
 const MAX = 10
 let state
-export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0, checkoutRates: {}, rateGeneration: 0, orderRateError: null, orderShipping: [], quoteBodies: [], labels: {}, labelRates: {}, voidResult: 'success' } }
+export function resetShipping() { state = { available: false, liveRates: false, defaultParcelPresetId: null, addresses: {}, presets: [], seq: 0, checkoutRates: {}, rateGeneration: 0, orderRateError: null, orderShipping: [], quoteBodies: [], labels: {}, labelRates: {}, voidResult: 'success', buyerShipments: {}, adminShipments: null } }
 resetShipping()
 /**
  * Test hook: { available, checkoutRates: { [shopId]: [{ carrier, service, amountCents, estimatedDays }] }, orderRateError }.
@@ -17,6 +17,8 @@ export function setShipping(opts = {}) {
   if (opts.checkoutRates) state.checkoutRates = opts.checkoutRates
   if (opts.orderRateError !== undefined) state.orderRateError = opts.orderRateError
   if (opts.voidResult) state.voidResult = opts.voidResult
+  if (opts.buyerShipments) state.buyerShipments = opts.buyerShipments
+  if (opts.adminShipments !== undefined) state.adminShipments = opts.adminShipments
 }
 
 // ---- Shipping labels (apps/api/src/routes/labels.ts) ----
@@ -71,6 +73,21 @@ export function handleLabels(method, url, body, user, findOrder) {
     return ok(l.shipment)
   }
   return null
+}
+
+// ---- Tracking (apps/api/src/routes/orders.ts loadOrder `shipment`; routes/admin-shipments.ts) ----
+/** The buyer-facing shipment of a vendor order (set with setShipping({ buyerShipments: { [voId]: {...} } })), or null. */
+export const buyerShipment = (vendorOrderId) => state.buyerShipments[vendorOrderId] || null
+/** GET /api/admin/shipments?status=&q= for staff with orders:read. adminShipments: null means migration 0022 not applied. */
+export function handleAdminShipments(method, url, user) {
+  if (method !== 'GET' || url.pathname !== '/api/admin/shipments') return null
+  if (!['super_admin', 'support'].includes(user?.staffRole)) return fail(403, 'FORBIDDEN', 'Your staff role cannot do this.')
+  const status = url.searchParams.get('status') || '', q = (url.searchParams.get('q') || '').trim().toLowerCase()
+  const known = ['label_purchased', 'in_transit', 'delivered', 'returned', 'failure', 'void_requested', 'voided']
+  if (status && !known.includes(status)) return fail(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'status', message: `Use one of: ${known.join(', ')}.` }])
+  if (!state.adminShipments) return ok({ available: false, shipments: [], inbox: { pending: 0, failed: 0, gaveUp: 0 } })
+  const list = state.adminShipments.shipments.filter((x) => (!status || x.status === status) && (!q || [x.trackingNumber, x.orderId, x.vendorOrderId].some((v) => v.toLowerCase().includes(q))))
+  return ok({ available: true, shipments: list, inbox: state.adminShipments.inbox })
 }
 
 /** Live checkout rates for one quote group, in the shape of apps/api/src/routes/orders.ts (lib/live-rates.ts). */

@@ -12,7 +12,7 @@ import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
-import { handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
+import { buyerShipment, handleAdminShipments, handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -324,7 +324,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (om && req.method === 'GET') {
       const o = BUYER_ORDERS.find((x) => x.id === decodeURIComponent(om[1])); if (!o) return send(err(404, 'NOT_FOUND', 'Order not found'))
       const staff = ['super_admin', 'support'].includes(user?.staffRole)
-      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
+      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, shipment: buyerShipment(v.id), reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
       if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(withReviews)))
       return send(err(403, 'FORBIDDEN', 'You do not have access to this order.'))
     }
@@ -365,6 +365,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
     // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
     { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Marketplace Admin › Shipments (apps/api/src/routes/admin-shipments.ts).
+    { const as = handleAdminShipments(req.method, url, user); if (as) return send(as) }
     // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.
     { const lb = handleLabels(req.method, url, body, user, (id) => (user?.role === 'seller' ? sellerOrders().find((o) => o.id === id) || null : null))
       if (lb?.pdf) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }); return res.end('%PDF-1.4 fixture label\n%%EOF') }

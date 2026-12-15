@@ -55,11 +55,18 @@ export async function loadOrder(id: string, tx: Tx = sql) {
     from vendor_orders vo join shops s on s.id = vo.shop_id where vo.order_id = ${id} order by vo.id`
   const refunds = await tx`select * from refunds where order_id = ${id} order by created_at`
   const reviews = await tx`select vendor_order_id, product_id from reviews where vendor_order_id in (select id from vendor_orders where order_id = ${id})`
+  // Shipping labels (migration 0022): the buyer sees the carrier, service, tracking and status, never the label or its
+  // cost. Checked with to_regclass first, so an order read inside a transaction never fails before 0022 is applied.
+  const [{ labels }] = await tx`select to_regclass('shipments') is not null as labels`
+  const shipments = labels ? await tx`select vendor_order_id, carrier, service_name, service_token, tracking_number, tracking_url, status from shipments
+    where vendor_order_id in (select id from vendor_orders where order_id = ${id}) and status not in ('voided', 'void_requested')` : []
+  const shipmentOf = (voId: string) => { const s = shipments.find((x: any) => x.vendor_order_id === voId)
+    return s ? { carrier: s.carrier, service: s.service_name || s.service_token, trackingNumber: s.tracking_number, trackingUrl: s.tracking_url || null, status: s.status, estimatedDelivery: null } : null }
   return {
     id: o.id, createdAt: o.created_at, buyerId: o.buyer_id, email: o.email, contact: o.contact, address: o.address, currency: 'USD',
     itemsCents: o.items_cents, shippingCents: o.shipping_cents, taxCents: o.tax_cents, totalCents: o.total_cents, payment: publicPayment(o.payment),
     refunds: refunds.map((r: any) => ({ id: r.id, vendorOrderId: r.vendor_order_id, amountCents: r.amount_cents, reason: r.reason, at: r.created_at })),
-    vendorOrders: vos.map((v: any) => ({ ...toVendorOrder(v), reviewedProductIds: reviews.filter((x: any) => x.vendor_order_id === v.id).map((x: any) => x.product_id) })),
+    vendorOrders: vos.map((v: any) => ({ ...toVendorOrder(v), shipment: shipmentOf(v.id), reviewedProductIds: reviews.filter((x: any) => x.vendor_order_id === v.id).map((x: any) => x.product_id) })),
     _accessKey: o.access_key,
   }
 }

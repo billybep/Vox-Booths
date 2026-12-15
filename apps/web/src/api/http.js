@@ -154,6 +154,7 @@ export const httpApi = {
     addCategory: (body) => http.post('/api/admin/categories', body),
     updateCategory: (slug, body) => http.patch('/api/admin/categories/' + slug, body),
     finance: (query) => http.get('/api/admin/finance', { query }),
+    shipments: (query) => http.get('/api/admin/shipments', { query }),
     settings: () => http.get('/api/admin/settings'),
     saveSettings: (body) => http.put('/api/admin/settings', body),
     // Marketplace Admin › Site images, plus image edits on listings and shops (see apps/api/src/routes/site-images.ts).

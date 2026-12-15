@@ -562,3 +562,19 @@ Additive fields: `GET /api/seller/orders` adds `shipment` (the label that isn't 
 `GET /api/seller/payouts` adds `labelCostCents` to each order, `money.weeks[].labelCents` and `money.totals.labelCents`
 (earnings and payout buckets are after labels; `availableCents` and `pendingCents` too); `GET /api/admin/finance` adds
 `labelCostsCents` (payable and pending are after labels).
+
+### Tracking
+
+Carrier updates reach VoxBooths two ways: Shippo's webhook and a reconcile job that re-checks labels with no update for
+6 hours (up to 60 days after purchase). Both re-fetch the label from Shippo and apply it with `apply_tracking_status`
+(0022): the first `in_transit` or `delivered` moves the vendor order to `shipped` (the buyer gets the shipped email),
+and `delivered` moves it to `delivered`, which queues the seller transfer. Runbook: `docs/SHIPPO_RUNBOOK.md`.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/webhooks/shippo?token=…` | Shippo only. 404 without `SHIPPO_WEBHOOK_TOKEN`; 401 on a wrong token (compared in constant time). Stores the event type and object id (no payload) once per reported state and answers `{ received: true, stored }`; `stored: false` for a repeat, an event type it doesn't use, or before 0022 |
+| `GET /api/admin/shipments?status=&q=` | `orders:read`. `{ available, shipments: [{ id, vendorOrderId, orderId, shop: { id, name }, status, statusSource, carrierStatus, carrier, service, trackingNumber, trackingUrl, labelCostCents, purchasedAt, updatedAt, lastCheckedAt }], inbox: { pending, failed, gaveUp } }`, newest change first, at most 200. `status` is one of `label_purchased`, `in_transit`, `delivered`, `returned`, `failure`, `void_requested`, `voided` (else 422); `q` matches the tracking or order number. Before 0022: `available: false` and empty lists |
+
+Additive field: `GET /api/orders/:id` (and the order in `GET /api/orders`) adds `shipment` to each vendor order:
+`{ carrier, service, trackingNumber, trackingUrl, status, estimatedDelivery }` for the label that isn't voided, or
+null (no label, pickup, or before 0022). `estimatedDelivery` is null for now.

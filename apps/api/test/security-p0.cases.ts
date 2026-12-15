@@ -25,6 +25,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
     result = orders.has(values[0]) ? [vendorOrder(values[0])] : []
   } else if (text.startsWith('select * from refunds') || text.startsWith('select vendor_order_id, product_id from reviews')) {
     result = []
+  } else if (text.startsWith("select to_regclass('shipments')")) {
+    result = [{ labels: false }]
   } else if (text.startsWith('select id from orders where buyer_id =')) {
     result = [...orders.values()].filter(o => o.buyer_id === values[0] || (text.includes('or email =') && o.email === values[1])).map(o => ({ id: o.id }))
   } else if (text.startsWith('select id from orders')) {
