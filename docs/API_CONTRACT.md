@@ -591,3 +591,15 @@ from Stripe webhooks (`customer.subscription.*`, `checkout.session.completed` in
 | `POST /api/seller/subscription/starter` | Records the free plan. 409 `SUBSCRIPTION_ACTIVE` while Premium is live |
 | `POST /api/seller/subscription/checkout` | `{ url }` of a Stripe Checkout session. 503 `SUBSCRIPTIONS_UNAVAILABLE`, `SUBSCRIPTION_PRICE_MISMATCH`; 409 `SUBSCRIPTION_EXISTS` |
 | `POST /api/seller/subscription/portal` | `{ url }` of the Stripe billing portal. 409 `NO_BILLING_ACCOUNT` |
+
+## Sales tax with Stripe Tax (flag) and wallets
+
+`POST /api/checkout/quote` and `POST /api/orders` keep the same fields. The quote adds `taxSource: 'stripe' | 'rates'`.
+With `STRIPE_TAX_ENABLED=1` and Stripe test mode configured, the API asks Stripe Tax for each shop (one Tax Calculation
+per vendor order, integer cents, tax exclusive, US address with ZIP). If any shop's answer is missing or odd, or Stripe
+fails or times out, the whole quote uses the per-state rates as before (`taxSource: 'rates'`). A Stripe-taxed order keeps
+`payment.taxSource` and `payment.taxCalculationIds` (per shop) for later tax reporting.
+
+Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts them and the Payment Element shows them
+(`wallets: auto`) on supported browsers once the storefront domain is registered with Stripe:
+`bun run stripe:wallet-domain <domain>` in `apps/api` (test mode only; prints the Apple Pay and Google Pay status).
