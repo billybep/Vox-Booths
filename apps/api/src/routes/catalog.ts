@@ -6,10 +6,15 @@ import { shopSummary } from '../lib/catalog'
 import { LISTING_SELECT, SHOP_COLUMNS, SHOP_PRODUCT_COUNT, toListing, publicShop, toProduct, totalStock, isFreeShipping, fromPrice } from '../lib/catalog'
 import { ok } from '../lib/http'
 import { getSiteImages } from './site-images'
+import { shopBazaarDays } from '../lib/shop-bazaar-days'
+import { reviewPhotos } from '../lib/review-photos'
+import { readFeaturedSchedule, activeFeatured, mergeFeatured } from '../lib/featured-schedule'
 
 const LIVE = sql`p.status = 'published' and s.status = 'approved'`
 
-export const toReview = (r: any) => ({ id: r.id, productId: r.product_id, productTitle: r.product_title, shopId: r.shop_id, authorName: r.author_name, rating: r.rating, body: r.body, reply: r.reply, createdAt: r.created_at })
+export const toReview = (r: any) => ({ id: r.id, productId: r.product_id, productTitle: r.product_title, shopId: r.shop_id, authorName: r.author_name, rating: r.rating, body: r.body, reply: r.reply, createdAt: r.created_at,
+  // WP8: photos (0019; [] before it) and the verified purchase flag. Every review is tied to a delivered vendor order.
+  photos: reviewPhotos(r), verifiedPurchase: !!r.vendor_order_id })
 
 export function catalogRoutes(r: Router) {
   r.get('/api/categories', async (ctx) => {
@@ -95,7 +100,8 @@ export function catalogRoutes(r: Router) {
     if (!s) notFound('Shop')
     const products = (await sql`${LISTING_SELECT()} where ${LIVE} and p.shop_id = ${s.id} order by p.created_at desc`).map(toListing)
     const reviews = (await sql`select r.*, p.title as product_title from reviews r join products p on p.id = r.product_id where r.shop_id = ${s.id} and r.status = 'published' order by r.created_at desc limit 20`).map(toReview)
-    return { shop: { ...publicShop(s), productCount: products.length }, products, reviews }
+    const bazaarDays = await shopBazaarDays(sql as any, s.id)
+    return { shop: { ...publicShop(s), productCount: products.length }, products, reviews, bazaarDays }
   })
 
   // Home page content managed in Marketplace Admin → Settings.
@@ -103,11 +109,18 @@ export function catalogRoutes(r: Router) {
   r.get('/api/home', async (ctx) => {
     ctx.cacheControl = 'no-cache'
     const st = await getSettings()
-    const featuredShops = st.featuredShopIds.length
+    const schedule = readFeaturedSchedule((st as any).featuredSchedule), now = Date.now()
+    const shopIds = activeFeatured(schedule, 'shop', now), productIds = activeFeatured(schedule, 'product', now)
+    const standingShops = st.featuredShopIds.length
       ? (await sql`select ${SHOP_COLUMNS()}, ${SHOP_PRODUCT_COUNT()} from shops s left join verifications v on v.shop_id = s.id where s.status = 'approved' and s.id in ${sql(st.featuredShopIds)}`).map(publicShop)
       : (await sql`select ${SHOP_COLUMNS()}, ${SHOP_PRODUCT_COUNT()} from shops s left join verifications v on v.shop_id = s.id where s.status = 'approved' and (s.featured or s.founding) order by s.created_at limit 6`).map(publicShop)
-    const featuredProducts = st.featuredProductIds.length
+    const standingProducts = st.featuredProductIds.length
       ? (await sql`${LISTING_SELECT()} where ${LIVE} and p.id in ${sql(st.featuredProductIds)}`).map(toListing) : []
+    // Scheduled slots that are running now come first (lib/featured-schedule.ts); only approved shops and live listings.
+    const scheduledShops = shopIds.length ? (await sql`select ${SHOP_COLUMNS()}, ${SHOP_PRODUCT_COUNT()} from shops s left join verifications v on v.shop_id = s.id where s.status = 'approved' and s.id in ${sql(shopIds)}`).map(publicShop) : []
+    const scheduledProducts = productIds.length ? (await sql`${LISTING_SELECT()} where ${LIVE} and p.id in ${sql(productIds)}`).map(toListing) : []
+    const featuredShops = mergeFeatured(shopIds, scheduledShops, standingShops)
+    const featuredProducts = mergeFeatured(productIds, scheduledProducts, standingProducts)
     return { banner: st.homeBanner, featuredShops, featuredProducts, states: US_STATES, images: await getSiteImages() }
   })
 }

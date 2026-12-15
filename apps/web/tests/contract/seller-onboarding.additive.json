@@ -1,0 +1,15 @@
+{
+  "description": "My Shop Dashboard launch checklist, today and audience (apps/api/src/lib/seller-onboarding.ts, routes/seller.ts GET /api/seller/dashboard). Additive fields on an existing route; no new routes. The booth step needs logo, cover, tagline and story (About the Maker) and lists the empty ones in `missing`; GET /api/admin/sellers carries the same list as `boothProfileMissing` (informational, approval is not blocked), except `location`: shops from the quick Open Your Shop signup have no city/state yet; `missing` then also lists `location`, and PATCH /api/admin/sellers/:id with status approved answers 409 LOCATION_REQUIRED until it is set (lib/seller-signup.ts). audience.followers and newFollowers30d are null without migration 0018.",
+  "responseFields": {
+    "dashboard": ["onboarding", "today", "audience"],
+    "onboarding": ["steps", "done", "total", "next"],
+    "onboardingStep": ["key", "done"],
+    "boothStep": ["key", "done", "missing"],
+    "adminSeller": ["boothProfileMissing"],
+    "today": ["storeHours", "hasStoreHours", "nextBazaarDay"],
+    "nextBazaarDay": ["slug", "name", "startsAt", "claimClosesAt", "boothClaimed"],
+    "audience": ["followers", "newFollowers30d", "buyers", "repeatBuyers"]
+  },
+  "boothFields": ["logo", "cover", "tagline", "story"],
+  "stepKeys": ["booth", "verification", "payouts", "product", "storeHours", "bazaarDay"]
+}

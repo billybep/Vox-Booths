@@ -191,6 +191,15 @@ describe('seller', () => {
     // buyer can't review before delivery
     expect((await call('POST', '/api/reviews', { vendorOrderId: vo.id, productId: 'prd_002', rating: 5, key: state.key })).status).toBe(409)
     expect((await call('PATCH', `/api/seller/orders/${vo.id}`, { status: 'delivered' }, t)).data.status).toBe('delivered')
+    // WP9 Money view: the delivered order is in this week's earnings and ready to pay out (no transfer queued without Stripe).
+    const pay = (await call('GET', '/api/seller/payouts', undefined, t)).data
+    expect(pay.money.weeks).toHaveLength(12)
+    expect(pay.money.weeks.at(-1).earningsCents).toBeGreaterThanOrEqual(vo.payoutCents)
+    expect(pay.money.payouts.readyCents).toBe(pay.availableCents)
+    expect(pay.money.payouts.paidCents + pay.money.payouts.sendingCents + pay.money.payouts.needsReviewCents + pay.money.payouts.readyCents + pay.money.payouts.inProgressCents)
+      .toBe(pay.availableCents + pay.pendingCents)
+    const otherPay = (await call('GET', '/api/seller/payouts', undefined, await loginFixture('usr_seller_lonestar'))).data
+    expect(otherPay.money.weeks.some((w: any) => w.earningsCents === vo.payoutCents && w.orders > 0) && otherPay.orders.some((o: any) => o.id === vo.id)).toBe(false)
     const rev = await call('POST', '/api/reviews', { vendorOrderId: vo.id, productId: 'prd_002', rating: 5, body: 'Beautiful glaze, even nicer in person.', key: state.key })
     expect(rev.status).toBe(201)
     expect(rev.data.authorName).toBe('Guest B.')
@@ -210,8 +219,11 @@ describe('seller', () => {
     const t = state.seller
     const bad = await call('POST', '/api/seller/products', { title: '', priceCents: 50, images: [] }, t)
     expect(bad.error.details.map((d: any) => d.field)).toEqual(expect.arrayContaining(['title', 'category', 'priceCents', 'images']))
+    const onePhoto = await call('POST', '/api/seller/products', { title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, stock: 1, images: ['https://cdn.example.com/a.jpg'], status: 'published' }, t)
+    expect(onePhoto.status).toBe(422)
+    expect(onePhoto.error.details).toEqual([{ field: 'images', message: 'Add at least 3 photos to publish (you have 1). You can save it as a draft for now.' }])
     const created = await call('POST', '/api/seller/products', {
-      title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, images: ['https://cdn.example.com/a.jpg'], status: 'published',
+      title: 'Glazed Pasta Bowl', category: 'kitchen-dining', priceCents: 3800, images: ['https://cdn.example.com/a.jpg', 'https://cdn.example.com/b.jpg', 'https://cdn.example.com/c.jpg'], status: 'published',
       variants: { name: 'Glaze', options: [{ label: 'Sea', stock: 2 }, { label: 'Sand', stock: 0, priceCents: 4200 }] },
     }, t)
     expect(created.status).toBe(201)
@@ -314,6 +326,18 @@ describe('admin', () => {
     expect(home.data.banner.title).toBe('Holiday Market')
     expect(home.data.featuredShops.map((x: any) => x.id)).toEqual(['shp_loom'])
     expect((await call('PUT', '/api/admin/settings', { platformFeeRate: 0.04 }, state.mod)).status).toBe(403)
+    // New-seller payout hold: off by default, validated, and computed from the shop's first paid sale in the database.
+    expect((await call('GET', '/api/admin/settings', undefined, state.admin)).data.payoutHold).toEqual({ enabled: false, days: 14 })
+    const badHold = await call('PUT', '/api/admin/settings', { payoutHold: { enabled: true, days: 90 } }, state.admin)
+    expect([badHold.status, badHold.error.details[0].field]).toEqual([422, 'payoutHold.days'])
+    const { sql: db } = await import('../src/lib/db'), { SqlPaymentTransaction } = await import('../src/lib/payment-store')
+    const holdOf = (shopId: string) => db.begin((tx: any) => new SqlPaymentTransaction(tx).payoutHoldUntil(shopId))
+    expect(await holdOf('shp_blueridge')).toBeNull()
+    expect((await call('PUT', '/api/admin/settings', { payoutHold: { enabled: true, days: 10 } }, state.admin)).data.payoutHold).toEqual({ enabled: true, days: 10 })
+    const [{ first }] = await db`select min(vo.created_at) as first from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = 'shp_blueridge' and o.payment->>'status' = 'paid'`
+    expect(await holdOf('shp_blueridge')).toBe(first ? new Date(new Date(first).getTime() + 10 * 86_400_000).toISOString() : null)
+    expect((await call('PUT', '/api/admin/settings', { payoutHold: { enabled: false, days: 10 } }, state.admin)).status).toBe(200)
+    expect(await holdOf('shp_blueridge')).toBeNull()
     // finance
     const f = await call('GET', '/api/admin/finance', undefined, state.admin)
     expect(f.data.orders).toBe(2)

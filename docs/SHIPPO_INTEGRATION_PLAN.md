@@ -1,6 +1,6 @@
 # Shippo integration plan
 
-**Status:** proposal. No code, keys or calls to Shippo are part of this document. **Date:** 2026-11-23. **Base:** `main` at `9c41707`.
+**Status:** in progress (2026-12-15). Built: the server-only client (#167), migration 0022 (#168, applied by the DB team separately), seller shipping setup (#169), live rates at checkout (#170) and labels with the transfer deduction (labels PR). Remaining: the tracking webhook, processor and reconciliation job (§5). The client's wire format was checked against Shippo's official SDK (npm `shippo` 2.19.1). The migration is numbered **0022**, not 0014, because 0014–0021 are taken. Label file hosts are limited to `*.goshippo.com` and `*.amazonaws.com` **(verify** against the first test label**)**. **Date:** 2026-11-23. **Base:** `main` at `9c41707`.
 **Sources:** `CLAUDE.md`; `docs/VoxBazaar-Project-brief  (1).md` (§5 integrations, §7 stack: "Shippo: USPS, UPS, FedEx; rates, labels, tracking", §10 sprint 6); `docs/API_CONTRACT.md`; `apps/web/src/seller/Shipping.tsx`; `apps/api/src/lib/quote.ts`; `apps/api/src/routes/orders.ts`, `seller.ts`; `apps/api/src/lib/transfers.ts`; migrations 0001, 0005 and 0007.
 
 Statements about Shippo's own API are marked **(verify)**. They must be checked against Shippo's current documentation before implementation.
@@ -48,6 +48,13 @@ These are no longer marked **(verify)**.
 - the mobile app.
 
 ## 2. Data model (proposed migration `0014_shipping_shippo`, for the Database team, not applied)
+
+> **Built as migration 0022 (2026-12-15)**, `apps/api/db/migrations/0022_shipping_shippo.sql`; task for the database team: `docs/database/DB_TASKS_MAXWEL_0022.md`. Differences from the proposal below:
+> - The repository's migration policy forbids `DROP`, so the 0003 and 0007 payout checks are **kept**. `payout_cents` stays the seller's earnings. `label_cost_cents` is recorded beside it, with CHECK `label_cost_cents <= payout_cents`, and **the seller transfer is `payout_cents - label_cost_cents`**. The labels PR must change `lib/transfers.ts` and the Money view to use that amount, and skip the transfer when it is 0.
+> - One `shop_addresses` table holds both the ship-from and the return address (`kind`), with the home-address acknowledgement (`home_ack_at`) required for a home return address (§6a).
+> - `shipping_method` is `'flat'` or `'live'`. Pickup is still told by `vendor_orders.delivery`, so an API without the shipping routes inserts vendor orders unchanged.
+> - Void is two functions: `request_label_void` (seller) and `settle_label_void` (Shippo's answer).
+> - Webhook events are deduplicated by a `dedupe_key` (sha256 that the API computes).
 
 **Numbering:** #84 uses 0008–0013, so the next free number is **0014**. It must be written by the DB team in the repository's migration format (manifest, rollback, privilege review). Nothing here is applied.
 
@@ -196,6 +203,15 @@ Payments, payouts and tax changes need tests and two reviewers (brief §9).
    - label cost when an order is refunded (§4, item 5);
    - whether live rates become the default for new shops;
    - label format (PDF 4×6 recommended).
+
+## 6a. Owner decisions taken (2026-12-15)
+
+The owner asked for "the most correct" option on each open point, so the plan's recommendations apply:
+- **Return address:** (a). The seller enters a separate return address, such as a PO box. Using a home address needs an explicit acknowledgement (rule 7).
+- **Label cost when an order is refunded:** the cancel and refund flows offer "void label" first. An unvoidable label is a VoxBazaar loss; no seller debt is recorded.
+- **Live rates:** off by default for new shops. Each seller switches them on.
+- **Label format:** PDF 4×6.
+- **Who pays Shippo:** the company Shippo account. The label cost is deducted from that vendor order's payout before any transfer exists.
 
 ## 7. Dependencies and ordered PRs
 

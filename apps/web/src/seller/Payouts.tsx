@@ -10,6 +10,7 @@ import { formatCents } from '../lib/format'
 import { useRoute } from '../lib/router'
 import { PageHeader, Panel, StatusPill, paymentsEnabled, payoutStatusLabel } from './ui'
 import { PAYOUT_SETUP_ERRORS, explainError } from '../lib/apiErrors'
+import { MoneyPanels, hasMoney } from './Money'
 
 
 const STATUS_COPY: Record<string, { label: string; tone: string; body: string }> = {
@@ -74,6 +75,8 @@ function PayoutsView({ p, busy, onConnect }: { p: any; busy: boolean; onConnect:
           <span className="text-[13px] font-medium text-muted">{k}</span><strong className="mt-1.5 block text-[22px] font-bold tabular-nums text-ink">{v}</strong><small className="mt-0.5 block text-xs leading-snug text-muted">{d}</small>
         </div>)}
       </div>
+
+      {hasMoney(p.money) && <MoneyPanels money={p.money} />}
 
       <Panel title="Earnings by order">
         {p.orders.length ? <>

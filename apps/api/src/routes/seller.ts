@@ -1,3 +1,6 @@
+import { sellerMoney, transfersFor } from '../lib/seller-money'
+import { createShippingStore, type ShipmentRow } from '../lib/shipping-store'
+import { shipmentDto } from './labels'
 import { startConnectOnboarding } from '../lib/connect-onboarding'
 import { US_STATES, slugify, isEmail, isStrongPassword, isZip, RESERVED_SLUGS, VENDOR_ORDER_FLOW, OPEN_VENDOR_STATUSES, formatCents, cityLooksLikeState, CITY_NOT_STATE_MESSAGE } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound } from '../lib/http'
@@ -31,6 +34,9 @@ const SUBMIT_VERIFICATION_ERRORS: ContractErrors = {
 import { refundVendorOrderService } from '../lib/refunds'
 import { isAllowedMediaUrl } from '../lib/media-check'
 import { readStoreHours, storeHoursStatus, validateStoreHours } from '../lib/store-hours'
+import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
+import { publishPhotoProblem } from '../lib/listing-rules'
+import { applicationDetails } from '../lib/seller-signup'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
 const API_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -38,15 +44,15 @@ const cleanUrl = (v: unknown) => { const s = String(v || '').trim(); return !s |
 
 export function sellerRoutes(r: Router) {
   r.post('/api/seller/applications', async (ctx) => {
-    const { shopName, fullName, email, password, category, state, city } = ctx.body || {}
+    const { shopName, fullName, email, password } = ctx.body || {}
     const details: any[] = [], name = String(shopName || '').trim(), slug = slugify(name)
     if (name.length < 3) details.push({ field: 'shopName', message: 'Shop name must be at least 3 characters' })
     if (RESERVED_SLUGS.includes(slug)) details.push({ field: 'shopName', message: 'Choose a different shop name' })
     else if ((await sql`select 1 from shops where slug = ${slug}`).length) details.push({ field: 'shopName', message: 'This shop name is already taken' })
-    if (!category) details.push({ field: 'category', message: 'Choose what you make' })
-    if (!US_STATES[state]) details.push({ field: 'state', message: 'VoxBooths is open to US-based sellers at launch' })
-    if (!String(city || '').trim()) details.push({ field: 'city', message: 'Enter your city' })
-    else if (cityLooksLikeState(city)) details.push({ field: 'city', message: CITY_NOT_STATE_MESSAGE })
+    // What they make, city and state are optional here (lib/seller-signup.ts); added later in Booth settings.
+    const extra = applicationDetails(ctx.body)
+    const { category, city, state } = extra
+    details.push(...extra.details)
     let user = await currentUser(ctx)
     const e = String(email || '').trim().toLowerCase()
     if (!user) {
@@ -65,7 +71,7 @@ export function sellerRoutes(r: Router) {
       if (!userId) { userId = uid('usr'); const passwordHash=await hashPassword(password); await tx`insert into users(id,email,password_hash,full_name) values(${userId},${e},${passwordHash},${String(fullName).trim()})`; const [created]=await tx`select * from issue_verified_login(${userId},${passwordHash})`; newRefresh=created.refresh_token }
       const [{ n }] = await tx`select count(*)::int as n from shops where founding`
       const shopId = uid('shp')
-      await tx`insert into shops (id, slug, owner_id, name, category, city, state, founding) values (${shopId}, ${slug}, ${userId}, ${name}, ${category}, ${String(city).trim()}, ${state}, ${n < settings.foundingQuota})`
+      await tx`insert into shops (id, slug, owner_id, name, category, city, state, founding) values (${shopId}, ${slug}, ${userId}, ${name}, ${category}, ${city}, ${state}, ${n < settings.foundingQuota})`
       await tx`insert into verifications (shop_id) values (${shopId})`
       await tx`insert into payout_accounts (shop_id) values (${shopId})`
       await tx`select become_seller(${userId}, ${shopId})`
@@ -81,7 +87,7 @@ export function sellerRoutes(r: Router) {
 
   r.get('/api/seller/dashboard', async (ctx) => {
     const { shop } = await requireSeller(ctx)
-    const vos = await sql`select vo.*, o.created_at as order_created from vendor_orders vo join orders o on o.id = vo.order_id
+    const vos = await sql`select vo.*, o.created_at as order_created, o.email as order_email from vendor_orders vo join orders o on o.id = vo.order_id
       where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
     const products = await sql`select * from products where shop_id = ${shop.id}`
     const [verification] = await sql`select status from verifications where shop_id = ${shop.id}`
@@ -94,7 +100,10 @@ export function sellerRoutes(r: Router) {
       if (opts.length) return opts.map((o: any) => ({ id: p.id, title: `${p.title} (${o.label})`, stock: o.stock }))
       return p.stock != null && p.stock <= 3 ? [{ id: p.id, title: p.title, stock: p.stock }] : []
     })
+    const { onboarding, today, followers } = await dashboardExtras(sql as any, shop, products, verification?.status, payout?.status)
     return {
+      onboarding, today,
+      audience: { followers: followers?.total ?? null, newFollowers30d: followers?.new30d ?? null, ...buyerCounts(live.map((v: any) => String(v.order_email || ''))) },
       shop: toShop(shop), verification: verification || { status: 'not_started' }, payouts: { status: payout?.status || 'not_connected' },
       stats: { products: products.length, published: products.filter((p: any) => p.status === 'published').length, openOrders: vos.filter((v: any) => OPEN_VENDOR_STATUSES.includes(v.status)).length,
         salesCents: live.reduce((a: number, v: any) => a + v.subtotal_cents, 0), payoutCents: live.reduce((a: number, v: any) => a + v.payout_cents, 0),
@@ -156,6 +165,8 @@ export function sellerRoutes(r: Router) {
     const images = (Array.isArray(b.images) ? b.images : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 8)
     if (!images.length) details.push({ field: 'images', message: 'Add at least one photo' })
     else if (!images.every(allowedMedia)) details.push({ field: 'images', message: 'Upload your photos to VoxBooths; links to other sites can’t be used' })
+    const photoProblem = publishPhotoProblem(b.status === 'published' ? 'published' : 'draft', images.length, base)
+    if (photoProblem) details.push({ field: 'images', message: photoProblem })
     if (b.videoUrl && !allowedMedia(b.videoUrl)) details.push({ field: 'videoUrl', message: 'Upload your video to VoxBooths; links to other sites can’t be used' })
     let variants: { name: string; options: { label: string; priceCents?: number; stock?: number }[] } | null = null
     if (b.variants?.options?.length) {
@@ -230,7 +241,12 @@ export function sellerRoutes(r: Router) {
     const { shop } = await requireSeller(ctx)
     const rows = await sql`select vo.*, o.contact, o.email, o.address, o.created_at as order_created from vendor_orders vo join orders o on o.id = vo.order_id
       where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
-    return rows.map((v: any) => ({ ...toVendorOrder(v), buyer: { name: v.contact.fullName, email: v.email, phone: v.contact.phone },
+    // Shipping labels (migration 0022): the label that is not voided, and its cost (deducted from the transfer).
+    const shipments = await createShippingStore(sql as any).activeShipments(shop.id, rows.map((v: any) => v.id))
+      .catch((e: any) => { if (e?.errno === '42P01' || e?.code === '42P01') return []; throw e })
+    const byOrder = new Map<string, ShipmentRow>(shipments.map((s: ShipmentRow) => [s.vendor_order_id, s] as const))
+    return rows.map((v: any) => ({ ...toVendorOrder(v), labelCostCents: v.label_cost_cents ?? 0, shipment: shipmentDto(byOrder.get(v.id)),
+      buyer: { name: v.contact.fullName, email: v.email, phone: v.contact.phone },
       shipTo: v.delivery === 'ship' && v.address?.line1 ? { name: v.contact.fullName, ...v.address } : null }))
   })
 
@@ -282,7 +298,9 @@ export function sellerRoutes(r: Router) {
     const [a, z] = b.processingDays || []
     if (!(a >= 1 && z >= a && z <= 60)) details.push({ field: 'processingDays', message: 'Enter a valid processing range' })
     if (details.length) invalid(details)
-    const shipping = { flatRateCents: b.flatRateCents, freeOverCents: b.freeOverCents ?? null, pickup: !!b.pickup, processingDays: [a, z] }
+    // The live-rates keys (routes/shipping.ts) live in the same JSON; this form never changes them.
+    const keep = Object.fromEntries(['liveRates', 'defaultParcelPresetId'].filter((k) => shop.shipping && k in shop.shipping).map((k) => [k, shop.shipping[k]]))
+    const shipping = { ...keep, flatRateCents: b.flatRateCents, freeOverCents: b.freeOverCents ?? null, pickup: !!b.pickup, processingDays: [a, z] }
     await sql`update shops set shipping = ${shipping} where id = ${shop.id}`
     await audit(user.email, 'Shipping settings updated')
     return shipping
@@ -296,7 +314,7 @@ export function sellerRoutes(r: Router) {
   })
   r.put('/api/seller/store-hours', async (ctx) => {
     const { shop, user } = await requireSeller(ctx, 'shop')
-    const result = validateStoreHours(ctx.body)
+    const result = validateStoreHours(ctx.body, readStoreHours(shop.store_hours).closures)
     if ('details' in result) invalid(result.details)
     const storeHours = (result as { value: ReturnType<typeof readStoreHours> }).value
     await sql`update shops set store_hours = ${storeHours} where id = ${shop.id}`
@@ -309,9 +327,14 @@ export function sellerRoutes(r: Router) {
     const [p] = await sql`select * from payout_accounts where shop_id = ${shop.id}`
     const settings = await getSettings()
     const vos = await sql`select vo.* from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
-    const sum = (f: (v: any) => boolean) => vos.filter(f).reduce((a: number, v: any) => a + v.payout_cents, 0)
-    return { status: p?.status || 'not_connected', availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
-      feeRate: settings.platformFeeRate, orders: vos.map((v: any) => ({ id: v.id, status: v.status, subtotalCents: v.subtotal_cents, shippingCents: v.shipping_cents, platformFeeCents: v.platform_fee_cents, payoutCents: v.payout_cents })) }
+    // After shipping labels (migration 0022): the amount the seller transfer sends.
+    const sum = (f: (v: any) => boolean) => vos.filter(f).reduce((a: number, v: any) => a + v.payout_cents - (v.label_cost_cents ?? 0), 0)
+    // WP9 Money view: weekly earnings and payout states from the same orders plus their transfer operations.
+    const transfers = await transfersFor(sql, vos.map((v: any) => v.id))
+    const hold = await new SqlPaymentTransaction(sql).payoutHoldUntil(shop.id)
+    const money = sellerMoney(vos as any, transfers, new Date(), undefined, hold)
+    return { money, status: p?.status || 'not_connected', availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
+      feeRate: settings.platformFeeRate, orders: vos.map((v: any) => ({ id: v.id, status: v.status, subtotalCents: v.subtotal_cents, shippingCents: v.shipping_cents, platformFeeCents: v.platform_fee_cents, payoutCents: v.payout_cents, labelCostCents: v.label_cost_cents ?? 0 })) }
   })
 
   r.post('/api/seller/payouts/onboarding', async (ctx) => {

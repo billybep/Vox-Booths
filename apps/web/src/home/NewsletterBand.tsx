@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { isEmail } from '../lib/format'
 import { pillPrimary } from './ui'
+import { WordReveal } from '../motion/WordReveal'
 
 /** Light line-art sprig for the card corners. Decorative only. */
 function Sprig({ className }: { className: string }) {
@@ -27,7 +28,7 @@ export function NewsletterBand() {
       <Sprig className="-bottom-5 -left-5 -z-10 size-16 md:size-20" />
       <Sprig className="-right-5 -top-5 -z-10 size-16 rotate-180 md:size-20" />
       <div className="md:flex-[1_1_360px]">
-        <h2 id="newsletter-title" className="m-0 font-display text-[22px] font-normal text-navy md:text-[30px]">Never miss a Bazaar Day</h2>
+        <h2 id="newsletter-title" className="m-0 font-display text-[22px] font-normal text-navy md:text-[30px]"><WordReveal text="Never miss a Bazaar Day" /></h2>
         <p className="m-0 mt-1.5 text-[14px] text-ink-warm md:text-[16px]">One email before each market day. Unsubscribe anytime.</p>
       </div>
       <form onSubmit={submit} noValidate className="mt-3 flex flex-col gap-2 md:mt-0 md:flex-[1_1_400px] md:flex-row">

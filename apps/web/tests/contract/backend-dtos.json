@@ -26,7 +26,7 @@
     "report": { "source": "routes/admin.ts GET /api/admin/reports", "fields": ["id", "targetType", "targetId", "target", "reason", "details", "reporter", "status", "note", "at"] },
     "adminReview": { "source": "routes/admin.ts GET /api/admin/reviews (toReview + status)", "fields": ["id", "productId", "productTitle", "shopId", "authorName", "rating", "body", "reply", "createdAt", "status"] },
     "auditEntry": { "source": "routes/admin.ts GET /api/admin/audit", "fields": ["id", "at", "actor", "action"] },
-    "settings": { "source": "lib/db.ts DEFAULT_SETTINGS (GET/PUT /api/admin/settings)", "fields": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates"] },
+    "settings": { "source": "lib/db.ts DEFAULT_SETTINGS (GET/PUT /api/admin/settings)", "fields": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates", "featuredSchedule"] },
     "adminUser": { "source": "routes/admin.ts GET /api/admin/users", "fields": ["id", "email", "fullName", "role", "staffRole", "shopId", "status", "shopName", "orderCount", "createdAt"] }
   },
   "requests": {
@@ -34,7 +34,7 @@
     "productCreate": { "source": "routes/seller.ts saveProduct (POST)", "required": ["title", "category", "priceCents", "images"], "forbidden": ["updatedAt"] },
     "adminRefund": { "source": "routes/admin.ts POST /api/admin/orders/:id/refunds", "required": ["vendorOrderId", "amountCents", "reason"] },
     "sellerOrderUpdate": { "source": "routes/seller.ts PATCH /api/seller/orders/:id", "allowed": ["status", "carrier", "tracking"] },
-    "settingsSave": { "source": "routes/admin.ts PUT /api/admin/settings", "allowed": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates"] },
+    "settingsSave": { "source": "routes/admin.ts PUT /api/admin/settings", "allowed": ["platformFeeRate", "foundingQuota", "homeBanner", "featuredShopIds", "featuredProductIds", "fallbackTaxRates", "payoutHold", "featuredSchedule"] },
     "reportResolve": { "source": "routes/admin.ts PATCH /api/admin/reports/:id", "allowed": ["status", "note"] }
   },
   "clientOnlyCodes": ["VERSION_MISSING", "NETWORK_ERROR"]

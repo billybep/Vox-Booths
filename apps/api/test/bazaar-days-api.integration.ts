@@ -82,8 +82,14 @@ const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', y
 { const list = await call('GET', `/api/admin/bazaar-days?month=${month}&status=draft`, { user: STAFF })
   check('staff list shows the draft (RLS with a staff actor)', list.status === 200 && list.data.some((d: any) => d.id === ID), list) }
 
-const edited = await call('PUT', `/api/admin/bazaar-days/${ID}`, { user: STAFF, body: body('api-day-' + run, { name: 'API Bazaar Day (edited)', capacity: 3 }) })
+// 0020 (description, cancel_reason) may or may not be applied: VBX_STOP_AT=0019 runs this file before it.
+const [{ has0020 }] = await su`select exists(select 1 from information_schema.columns where table_schema = 'voxbazaar' and table_name = 'bazaar_events' and column_name = 'cancel_reason') as has0020`
+const DESC = has0020 ? 'Clay and glaze demos all day.' : ''
+if (!has0020) { const early = await call('PUT', `/api/admin/bazaar-days/${ID}`, { user: STAFF, body: body('api-day-' + run, { description: 'Too early' }) })
+  check('before 0020 a description is 503 BAZAAR_DETAILS_UNAVAILABLE', early.status === 503 && early.error?.code === 'BAZAAR_DETAILS_UNAVAILABLE', early) }
+const edited = await call('PUT', `/api/admin/bazaar-days/${ID}`, { user: STAFF, body: body('api-day-' + run, { name: 'API Bazaar Day (edited)', capacity: 3, description: DESC }) })
 check('staff edits a draft', edited.status === 200 && edited.data.name === 'API Bazaar Day (edited)' && edited.data.capacity === 3, edited)
+check(has0020 ? 'the description is stored as vb_app (0020 column grant)' : 'before 0020 the description reads as empty', edited.data?.description === DESC, edited)
 const pub = await call('PATCH', `/api/admin/bazaar-days/${ID}`, { user: STAFF, body: { status: 'published' } })
 check('staff publishes', pub.status === 200 && pub.data.status === 'published', pub)
 const slug = await call('PUT', `/api/admin/bazaar-days/${ID}`, { user: STAFF, body: body('renamed-' + run, { capacity: 3 }) })
@@ -94,6 +100,7 @@ check('published -> published is a 409 CONFLICT (VBX_INVALID_TRANSITION)', back.
 // ---------- Public ----------
 { const d = await call('GET', '/api/bazaar-days/api-day-' + run)
   check('the published day is public by slug, with booths and without createdBy', d.status === 200 && Array.isArray(d.data.booths) && d.data.createdBy === undefined, d)
+  check('the public detail shows the description but no cancelReason', d.data.description === DESC && !('cancelReason' in d.data), d)
   const l = await call('GET', `/api/bazaar-days?month=${month}`)
   check('the public month list includes it', l.status === 200 && l.data.some((x: any) => x.id === ID) && l.meta?.month === month, l) }
 
@@ -143,6 +150,11 @@ check('after the deadline a claim is 409 CLAIMING_CLOSED', late.status === 409 &
 
 const cancel = await call('PATCH', `/api/admin/bazaar-days/${closed.data.id}`, { user: STAFF, body: { status: 'cancelled', reason: 'Venue closed' } })
 check('staff cancel with a reason', cancel.status === 200 && cancel.data.status === 'cancelled', cancel)
+if (has0020) {
+  check('the cancel reason is stored on the day (0020) and shown to staff', cancel.data.cancelReason === 'Venue closed', cancel)
+  const [r] = await su`select cancel_reason from voxbazaar.bazaar_events where id = ${closed.data.id}`
+  check('cancel_reason is written in the same update as the status', r?.cancel_reason === 'Venue closed', r)
+} else check('before 0020 cancelReason is null (the reason is only in the audit log)', cancel.data.cancelReason === null, cancel)
 { const [a] = await su`select action from voxbazaar.audit_log where action like ${'%cancelled%' + closed.data.id + '%'} order by id desc limit 1`
   check('the cancel reason is in the audit log', !!a && String(a.action).includes('Venue closed'), a) }
 const onCancelled = await call('POST', `/api/bazaar-days/${closed.data.id}/booths`, { user: 'usr_a1' })

@@ -10,6 +10,8 @@ const copy = <T>(v: T): T => structuredClone(v)
 export class MemoryPaymentStore implements PaymentStore {
   data = empty()
   clock = Date.now()
+  /** New-seller payout hold end per shop (ISO), as SqlPaymentTransaction.payoutHoldUntil would compute it. */
+  holds = new Map<string, string>()
   depth = 0
   transactions = 0
   failAudit = false
@@ -17,7 +19,7 @@ export class MemoryPaymentStore implements PaymentStore {
   private context = new AsyncLocalStorage<boolean>()
   inTransaction() { return this.context.getStore() === true }
   private tail = Promise.resolve()
-  reset() { this.data = empty(); this.clock = Date.now(); this.depth = 0; this.transactions = 0; this.failAudit = false; this.failSave = null; this.tail = Promise.resolve() }
+  reset() { this.data = empty(); this.clock = Date.now(); this.holds = new Map(); this.depth = 0; this.transactions = 0; this.failAudit = false; this.failSave = null; this.tail = Promise.resolve() }
   async transaction<T>(fn: (tx: PaymentTransaction) => Promise<T>): Promise<T> {
     const previous = this.tail; let release!: () => void
     this.tail = new Promise<void>(resolve => { release = resolve }); await previous
@@ -31,6 +33,7 @@ export class MemoryPaymentStore implements PaymentStore {
       async lockVendorOrder(id) { return copy(s.data.vendors.get(id) || null) },
       async vendorOrders(orderId) { return copy([...s.data.vendors.values()].filter(v=>v.order_id===orderId).sort((a,b)=>a.id.localeCompare(b.id))) },
       async account(id) { return copy(s.data.accounts.get(id) || null) },
+      async payoutHoldUntil(id) { return s.holds.get(id) ?? null },
       async accountByStripe(id) { return copy([...s.data.accounts.values()].find(a=>a.stripe_account_id===id) || null) },
       async refundTotal(id) { return s.data.refunds.get(id) || 0 },
       async operation(id) { return copy(s.data.operations.get(id) || null) },

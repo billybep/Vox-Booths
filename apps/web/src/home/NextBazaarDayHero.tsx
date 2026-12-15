@@ -7,18 +7,12 @@ import type { BazaarEvent, HeroMaker } from '../lib/mocks/bazaarDay'
 import type { HomeShop } from './types'
 import { Countdown } from './Countdown'
 import { eyebrow, focusRing, pillOutline, pillPrimary } from './ui'
+import { WordReveal } from '../motion/WordReveal'
+import { RemindMeButton, calendarHref } from '../features/follows'
 
 const tz = 'America/New_York'
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz })
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz })
-
-/** Builds an .ics file for "Add to calendar" from the event the page already has. */
-function icsHref(e: BazaarEvent) {
-  const stamp = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VoxBooths//Bazaar Day//EN', 'BEGIN:VEVENT', 'UID:' + e.id + '@voxbooths',
-    'DTSTAMP:' + stamp(new Date().toISOString()), 'DTSTART:' + stamp(e.startsAt), 'DTEND:' + stamp(e.endsAt), 'SUMMARY:' + e.name, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
-  return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(body)
-}
 
 export interface HeroLiveMaker { shop: HomeShop; live: boolean; activity?: string }
 
@@ -75,22 +69,22 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
       <div className="min-w-0 px-4 pb-[26px] pt-2 min-[40rem]:w-[58%] min-[40rem]:px-0 min-[40rem]:pb-24 min-[40rem]:pt-16 lg:w-[50%] lg:pb-[104px]">
         {event ? <>
           <p className={eyebrow}><span className="min-[40rem]:hidden">Next Bazaar Day · {shortDate(event.startsAt)}</span><span className="hidden min-[40rem]:inline">Next Bazaar Day · {longDate(event.startsAt)}</span></p>
-          <h1 id="hero-title" className="m-0 mb-2.5 mt-2.5 font-display text-[36px] font-normal leading-[1.08] text-navy [text-wrap:balance] min-[40rem]:mb-4 min-[40rem]:mt-3.5 min-[40rem]:text-[48px] min-[40rem]:leading-[1.04] lg:text-[60px]">{event.name}</h1>
+          <h1 id="hero-title" className="m-0 mb-2.5 mt-2.5 font-display text-[36px] font-normal leading-[1.08] text-navy [text-wrap:balance] min-[40rem]:mb-4 min-[40rem]:mt-3.5 min-[40rem]:text-[48px] min-[40rem]:leading-[1.04] lg:text-[60px]"><WordReveal text={event.name} /></h1>
           {event.blurb && <p className="m-0 mb-4 max-w-[480px] text-[15px] leading-[1.55] text-ink-warm min-[40rem]:mb-6 min-[40rem]:text-[17px] min-[40rem]:leading-relaxed">{event.blurb}</p>}
           <div className="mb-4 min-[40rem]:mb-[26px] min-[40rem]:flex min-[40rem]:flex-wrap min-[40rem]:items-center min-[40rem]:gap-2.5">
             <Countdown startsAt={event.startsAt} endsAt={event.endsAt} booths={event.boothCount} />
             <p className="m-0 mt-2 text-[13px] text-ink-warm min-[40rem]:mt-0 min-[40rem]:pl-1.5 min-[40rem]:text-[14px]">{event.timeLabel}</p>
           </div>
           <div className="flex flex-col gap-2 min-[40rem]:flex-row min-[40rem]:flex-wrap min-[40rem]:gap-3">
-            <button type="button" className={'btn-reset min-h-12 w-full min-[40rem]:w-auto min-[40rem]:px-6 ' + pillPrimary} onClick={() => setNote('Bazaar Day reminders are coming soon. Add it to your calendar for now.')}>Remind me</button>
+            <RemindMeButton day={event} onNote={setNote} className={'btn-reset min-h-12 w-full gap-2 min-[40rem]:w-auto min-[40rem]:px-6 ' + pillPrimary} />
             <div className="flex gap-2 min-[40rem]:contents">
-              <a className={'min-h-11 flex-1 min-[40rem]:min-h-12 min-[40rem]:flex-none min-[40rem]:px-6 ' + pillOutline} href={event.calendarUrl || icsHref(event)} download={event.calendarUrl ? undefined : 'bazaar-day.ics'}>Add to calendar</a>
+              <a className={'min-h-11 flex-1 min-[40rem]:min-h-12 min-[40rem]:flex-none min-[40rem]:px-6 ' + pillOutline} href={event.calendarUrl || calendarHref(event.id)}>Add to calendar</a>
               {event.boothMapUrl && <a className={'inline-flex min-h-11 flex-1 items-center justify-center rounded px-1.5 text-[14px] font-semibold text-vb-blue-text no-underline hover:underline min-[40rem]:min-h-12 min-[40rem]:flex-none ' + focusRing} href={href(event.boothMapUrl)}><span className="min-[40rem]:hidden">Booth map →</span><span className="hidden min-[40rem]:inline">See the booth map →</span></a>}
             </div>
           </div>
           <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-ink-2">{note}</p>
         </> : <>
-          <h1 id="hero-title" className="m-0 font-display text-[36px] font-normal leading-[1.06] text-navy min-[40rem]:text-[48px] lg:text-[60px]">Every booth is open 24/7</h1>
+          <h1 id="hero-title" className="m-0 font-display text-[36px] font-normal leading-[1.06] text-navy min-[40rem]:text-[48px] lg:text-[60px]"><WordReveal text="Every booth is open 24/7" /></h1>
           <p className="m-0 mt-4 max-w-[480px] text-[16px] leading-relaxed text-ink-warm">The next Bazaar Day will be announced soon. Until then, shop independent makers any time.</p>
           <div className="mt-6"><a className={pillPrimary} href={href('/products')}>Shop All</a></div>
         </>}

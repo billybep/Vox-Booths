@@ -40,6 +40,16 @@ const realDeps = (): Promise<BazaarDeps> => (cached ??= (async () => {
   }
 })())
 
+/**
+ * Whether this write names the 0020 columns. Before 0020 is applied a day without a description saves as before; one
+ * with a description is refused with 503, so nothing the admin typed is silently dropped.
+ */
+async function detailsFor(tx: BazaarTx, input: { description: string }): Promise<boolean> {
+  if (await tx.hasDetails()) return true
+  if (input.description) fail(503, 'BAZAAR_DETAILS_UNAVAILABLE', 'Bazaar Day descriptions aren’t available yet. Save it without a description.')
+  return false
+}
+
 async function run<T>(store: BazaarStore, actor: Actor, fn: (tx: BazaarTx) => Promise<T>): Promise<T> {
   try { return await store.transaction(actor, fn) } catch (e) { rethrowBazaarError(e) }
 }
@@ -127,7 +137,7 @@ export function bazaarDayRoutes(r: Router, injected?: BazaarDeps) {
     const me = await requireStaff(ctx)
     const input = bazaarInput(ctx.body)
     return run(store, { kind: 'staff', id: me.id }, async (tx) => {
-      const day = await tx.insertDay(newId(), input)
+      const day = await tx.insertDay(newId(), input, await detailsFor(tx, input))
       await tx.audit(me.email, `Bazaar Day created (draft): ${day.name} [${day.id}]`)
       return adminBazaarDay(day, now())
     })
@@ -148,13 +158,14 @@ export function bazaarDayRoutes(r: Router, injected?: BazaarDeps) {
     return run(store, { kind: 'staff', id: me.id }, async (tx) => {
       const day = await tx.day(ctx.params.id, true)
       if (!day) notFound('Bazaar Day')
-      const saved = await tx.updateDay(day!.id, input)
+      const saved = await tx.updateDay(day!.id, input, await detailsFor(tx, input))
       await tx.audit(me.email, `Bazaar Day updated: ${saved.name} [${saved.id}]`)
       return adminBazaarDay(saved, now())
     })
   })
 
-  // { status: 'published' } or { status: 'cancelled', reason }. The reason goes to the audit log (no column yet).
+  // { status: 'published' } or { status: 'cancelled', reason }. The reason is stored on the day (0020; staff-facing) and
+  // always written to the audit log, which is its only record before 0020 is applied.
   r.patch('/api/admin/bazaar-days/:id', async (ctx) => {
     const { store, requireStaff, now } = await deps()
     const me = await requireStaff(ctx)
@@ -164,7 +175,8 @@ export function bazaarDayRoutes(r: Router, injected?: BazaarDeps) {
       if (!day) notFound('Bazaar Day')
       // The database treats an unchanged status as a no-op; the API reports it, so a double click is not audited twice.
       if (day!.status === change.status) fail(409, 'CONFLICT', `This Bazaar Day is already ${change.status}.`)
-      const saved = await tx.setStatus(day!.id, change.status)
+      const reason = change.status === 'cancelled' && await tx.hasDetails() ? change.reason : null
+      const saved = await tx.setStatus(day!.id, change.status, reason)
       await tx.audit(me.email, `Bazaar Day ${change.status}: ${saved.name} [${saved.id}]${change.reason ? ` (${change.reason})` : ''}`)
       return adminBazaarDay(saved, now())
     })

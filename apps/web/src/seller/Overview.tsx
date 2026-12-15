@@ -1,7 +1,7 @@
 'use client'
 // My Shop Dashboard › Overview. Every figure comes from GET /api/seller/dashboard; nothing is estimated here.
 import { useState, type ComponentType, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, Circle, ClipboardList, CreditCard, DollarSign, ExternalLink, Link2, MessageCircle, Package, Plus, Store, Truck } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Circle, ClipboardList, Clock, CreditCard, DollarSign, ExternalLink, Heart, Link2, MessageCircle, Package, Plus, Repeat, Store, Truck, Users } from 'lucide-react'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
 import { Async, EMPTY_CTA, EmptyState, statusLabel } from '../components/ui'
@@ -10,6 +10,7 @@ import { boothAddress, useSiteOrigin } from '../lib/origin'
 import { formatCents, formatDate } from '../lib/format'
 import { href } from '../lib/router'
 import { Panel, StatusPill, payoutStatusLabel } from './ui'
+import { missingBoothText } from '../lib/booth-profile'
 
 const SHOP_STATUS: Record<string, string> = { approved: 'Live', pending: 'Under review', rejected: 'Not approved', suspended: 'Suspended' }
 
@@ -21,6 +22,76 @@ function Stat({ label, value, detail, icon: Icon }: { label: string; value: Reac
     <strong className="mt-2 block text-[22px] font-bold tabular-nums tracking-[-.01em] text-ink md:text-[26px]">{value}</strong>
     <small className="mt-0.5 block text-xs text-muted">{detail}</small>
   </div>
+}
+
+// The booth launch checklist. The API decides what is done (d.onboarding, WP3); an older API without it falls back to
+// the four steps the dashboard always had.
+const STEP_COPY: Record<string, { label: string; detail: string; url: string }> = {
+  booth: { label: 'Personalize your booth', detail: 'Add your logo, cover photo, tagline and About the Maker story.', url: '/studio/booth' },
+  verification: { label: 'Verify your identity', detail: 'Our team reviews your details.', url: '/studio/verification' },
+  payouts: { label: 'Connect payouts', detail: 'Stripe sends your earnings to your bank.', url: '/studio/payouts' },
+  product: { label: 'Publish your first product', detail: 'With at least 3 photos, a price and shipping details.', url: '/studio/products/new' },
+  storeHours: { label: 'Set your store hours', detail: 'Buyers see when your booth is open.', url: '/studio/store-hours' },
+  bazaarDay: { label: 'Claim a booth at a Bazaar Day', detail: 'Join the next live market day.', url: '/studio/bazaar-days' },
+}
+
+function boothDetail(missing: unknown) {
+  const text = missingBoothText(missing)
+  return text ? { detail: `Still needed: ${text}.` } : {}
+}
+
+function launchSteps(d: any) {
+  const list = Array.isArray(d.onboarding?.steps) ? d.onboarding.steps.filter((s: any) => STEP_COPY[s.key]) : null
+  if (list?.length) return list.map((s: any) => ({ key: s.key, done: !!s.done, ...STEP_COPY[s.key], ...(s.key === 'booth' && !s.done ? boothDetail(s.missing) : {}) }))
+  const shop = d.shop
+  return [
+    { key: 'booth', done: !!shop.story && !!shop.logo, ...STEP_COPY.booth, detail: 'Add your logo, cover photo and story.' },
+    { key: 'verification', done: ['verified', 'submitted'].includes(d.verification?.status), ...STEP_COPY.verification },
+    { key: 'payouts', done: d.payouts?.status === 'active', ...STEP_COPY.payouts },
+    { key: 'product', done: d.stats.published > 0, ...STEP_COPY.product, detail: 'Photos, price and shipping details.' },
+  ]
+}
+
+const dayTime = (iso: string) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+function TodayPanel({ today }: { today: any }) {
+  const h = today.storeHours, day = today.nextBazaarDay
+  const hoursLine = h?.closedToday ? `Closed today${h.closedToday.note ? ` (${h.closedToday.note})` : ''} · back ${h.closedToday.backOn}` : !today.hasStoreHours ? 'Not set yet' : h?.openNow ? `Open now · ${h.hoursToday}` : h?.hoursToday ? (h.opensNext ? `Closed · opens ${h.opensNext}` : `Closed for today · ${h.hoursToday}`) : 'Closed today'
+  const claimOpen = day && Date.parse(day.claimClosesAt) > Date.now()
+  const row = 'flex min-h-14 items-center gap-3 border-b border-line text-sm no-underline last:border-0 hover:text-vb-link'
+  return <Panel title="Today">
+    <ul className="m-0 flex list-none flex-col p-0">
+      <li><a href={href('/studio/store-hours')} className={row}>
+        <Clock size={17} aria-hidden="true" className={'shrink-0 ' + (h?.openNow ? 'text-success' : 'text-vb-blue-text')} />
+        <span className="min-w-0 flex-1"><b className="block text-ink">Store hours</b><small className="block text-xs text-muted" data-today="hours">{hoursLine}</small></span>
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
+      </a></li>
+      <li><a href={href(day ? '/studio/bazaar-days' : '/bazaar-days')} className={row}>
+        <CalendarDays size={17} aria-hidden="true" className="shrink-0 text-vb-blue-text" />
+        <span className="min-w-0 flex-1"><b className="block truncate text-ink">{day ? day.name : 'Next Bazaar Day'}</b>
+          <small className="block text-xs text-muted" data-today="bazaar-day">{!day ? 'No Bazaar Day scheduled yet' : day.boothClaimed ? `${dayTime(day.startsAt)} · Your booth is booked` : claimOpen ? `${dayTime(day.startsAt)} · Claim a booth by ${dayTime(day.claimClosesAt)}` : `${dayTime(day.startsAt)} · Booth claims closed`}</small></span>
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
+      </a></li>
+    </ul>
+  </Panel>
+}
+
+function AudiencePanel({ a }: { a: any }) {
+  const n = (v: any) => (typeof v === 'number' ? v.toLocaleString('en-US') : '—')
+  const items: [string, any, string, ComponentType<any>][] = [
+    ['Followers', a.followers, a.newFollowers30d != null ? `+${n(a.newFollowers30d)} in 30 days` : 'Shoppers following you', Heart],
+    ['Buyers', a.buyers, 'With a paid order', Users],
+    ['Returning', a.repeatBuyers, 'Ordered more than once', Repeat],
+  ]
+  return <Panel title="Your audience">
+    <dl className="m-0 grid grid-cols-3 gap-2 text-center">
+      {items.map(([k, v, detail, Icon]) => <div key={k} className="min-w-0 rounded-xl bg-canvas px-1.5 py-3" data-audience={k}>
+        <dt className="flex items-center justify-center gap-1 text-xs font-medium text-muted"><Icon size={13} aria-hidden="true" className="shrink-0 text-vb-blue-text" /><span className="truncate">{k}</span></dt>
+        <dd className="m-0 mt-1 text-xl font-bold tabular-nums text-ink">{n(v)}</dd>
+        <dd className="m-0 text-[11px] leading-tight text-muted">{detail}</dd>
+      </div>)}
+    </dl>
+  </Panel>
 }
 
 const itemsSummary = (items: any[] = []) => {
@@ -42,13 +113,8 @@ function OverviewView({ d, welcome }: { d: any; welcome: boolean }) {
   // The address on the origin this page is served from (lib/origin.ts), never the configured fallback domain.
   const origin = useSiteOrigin()
   const boothUrl = boothAddress(origin, shop.slug)
-  const steps = [
-    { done: !!shop.story && !!shop.logo, label: 'Personalize your booth', detail: 'Add your logo, cover photo and story.', url: '/studio/booth' },
-    { done: ['verified', 'submitted'].includes(d.verification?.status), label: 'Verify your identity', detail: 'Our team reviews your details.', url: '/studio/verification' },
-    { done: d.payouts?.status === 'active', label: 'Connect payouts', detail: 'Stripe sends your earnings to your bank.', url: '/studio/payouts' },
-    { done: stats.published > 0, label: 'Publish your first product', detail: 'Photos, price and shipping details.', url: '/studio/products/new' },
-  ]
-  const doneCount = steps.filter((s) => s.done).length
+  const steps = launchSteps(d)
+  const doneCount = steps.filter((s: any) => s.done).length
   const drafts = stats.products - stats.published
   const copy = async () => {
     try { await navigator.clipboard.writeText(`${window.location.origin}${boothPath}`); setCopied('done') } catch { setCopied('failed') }
@@ -83,7 +149,7 @@ function OverviewView({ d, welcome }: { d: any; welcome: boolean }) {
         <div className="h-full rounded-full bg-vb-blue" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
       </div>
       <ol className="m-0 grid list-none gap-2 p-0 md:grid-cols-2">
-        {steps.map((s) => <li key={s.label}>
+        {steps.map((s: any) => <li key={s.key}>
           <a href={href(s.url)} className="flex min-h-14 items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 no-underline hover:border-vb-blue">
             {s.done ? <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-success" /> : <Circle size={20} aria-hidden="true" className="shrink-0 text-outline" />}
             <span className="min-w-0 flex-1"><b className={'block text-sm ' + (s.done ? 'text-muted line-through decoration-1' : 'text-ink')}>{s.label}</b><small className="block text-xs text-muted">{s.done ? 'Done' : s.detail}</small></span>
@@ -152,13 +218,16 @@ function OverviewView({ d, welcome }: { d: any; welcome: boolean }) {
       <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
         <Panel title="Needs attention">
           <ul className="m-0 flex list-none flex-col p-0">
-            {doneCount < steps.length && <li><a href={href(steps.find((x) => !x.done)!.url)} className="flex min-h-12 items-center gap-3 border-b border-line text-sm no-underline hover:text-vb-link"><Circle size={17} aria-hidden="true" className="text-vb-blue-text" /><span className="flex-1"><b className="block text-ink">Finish setting up your booth</b><small className="text-xs text-muted">{steps.length - doneCount} of {steps.length} steps left</small></span><ChevronRight size={16} aria-hidden="true" /></a></li>}
+            {doneCount < steps.length && <li><a href={href(steps.find((x: any) => !x.done)!.url)} className="flex min-h-12 items-center gap-3 border-b border-line text-sm no-underline hover:text-vb-link"><Circle size={17} aria-hidden="true" className="text-vb-blue-text" /><span className="flex-1"><b className="block text-ink">Finish setting up your booth</b><small className="text-xs text-muted">{steps.length - doneCount} of {steps.length} steps left</small></span><ChevronRight size={16} aria-hidden="true" /></a></li>}
             {stats.openOrders > 0 && <li><a href={href('/studio/orders')} className="flex min-h-12 items-center gap-3 border-b border-line text-sm no-underline hover:text-vb-link"><Truck size={17} aria-hidden="true" className="text-vb-blue-text" /><span className="flex-1 font-semibold text-ink">{stats.openOrders} {stats.openOrders === 1 ? 'order' : 'orders'} to ship or hand over</span><ChevronRight size={16} aria-hidden="true" /></a></li>}
             {d.unreadThreads > 0 && <li><a href={href('/studio/messages')} className="flex min-h-12 items-center gap-3 border-b border-line text-sm no-underline hover:text-vb-link"><MessageCircle size={17} aria-hidden="true" className="text-vb-blue-text" /><span className="flex-1"><b className="block text-ink">{d.unreadThreads} buyer {d.unreadThreads === 1 ? 'question' : 'questions'}</b><small className="text-xs text-muted">Reply within 2 business days</small></span><ChevronRight size={16} aria-hidden="true" /></a></li>}
             {d.lowStock.length > 0 && <li><a href={href('/studio/products')} className="flex min-h-12 items-center gap-3 border-b border-line text-sm no-underline hover:text-vb-link"><AlertTriangle size={17} aria-hidden="true" className="text-warn" /><span className="flex-1 font-semibold text-ink">{d.lowStock.length} low-stock {d.lowStock.length === 1 ? 'item' : 'items'}</span><ChevronRight size={16} aria-hidden="true" /></a></li>}
           </ul>
           {doneCount === steps.length && !stats.openOrders && !d.unreadThreads && !d.lowStock.length && <p className="m-0 flex items-center gap-2 text-sm text-muted"><CheckCircle2 size={17} aria-hidden="true" className="text-success" /> You’re all caught up.</p>}
         </Panel>
+
+        {d.today && <TodayPanel today={d.today} />}
+        {d.audience && <AudiencePanel a={d.audience} />}
 
         <Panel title="Shop status">
           <dl className="m-0 flex flex-col">

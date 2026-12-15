@@ -1,0 +1,25 @@
+{
+  "description": "Live booths, doorbell and web push (apps/api/src/routes/live.ts, schema 0021). The live list and a booth's live state are public; viewer tokens, the doorbell and push subscriptions need a signed-in member; /api/seller/live/* needs an approved seller and only touches their own booth.",
+  "routes": [
+    "GET /api/push/config",
+    "PUT /api/push/subscription",
+    "DELETE /api/push/subscription",
+    "POST /api/push/test",
+    "GET /api/live",
+    "GET /api/shops/:slug/live",
+    "POST /api/shops/:slug/live/viewer",
+    "POST /api/shops/:slug/doorbell",
+    "GET /api/seller/live",
+    "POST /api/seller/live/start",
+    "POST /api/seller/live/heartbeat",
+    "POST /api/seller/live/end"
+  ],
+  "errorCodes": {
+    "FEATURE_UNAVAILABLE": [503],
+    "PUSH_UNAVAILABLE": [503],
+    "LIVE_UNAVAILABLE": [503],
+    "NOT_LIVE": [409],
+    "OWN_SHOP": [409],
+    "RATE_LIMITED": [429]
+  }
+}

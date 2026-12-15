@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import { href } from '../lib/router'
 import { eyebrow, pillPrimary } from './ui'
+import { WordReveal } from '../motion/WordReveal'
 
 /**
  * "For makers" band: a rounded cream card, copy on the left, a maker-at-work photo on the right ~45% that fades
@@ -20,7 +21,7 @@ export function SellBand({ photo }: { photo: { src: string | null; alt: string }
       </div>
       <div className="relative min-w-0 p-[22px] pt-2 md:w-[60%] md:py-12 md:pl-12 md:pr-8">
         <p className={eyebrow}>For makers</p>
-        <h2 id="sell-title" className="m-0 mt-1.5 font-display text-[26px] font-normal leading-[1.1] text-navy md:mt-2 md:text-[36px]">Open your booth. Sell live.</h2>
+        <h2 id="sell-title" className="m-0 mt-1.5 font-display text-[26px] font-normal leading-[1.1] text-navy md:mt-2 md:text-[36px]"><WordReveal text="Open your booth. Sell live." /></h2>
         <p className="m-0 mt-2 max-w-[520px] text-[14px] leading-relaxed text-ink-warm md:mt-3 md:text-[16px]">A store open 24/7, your own live store hours, and promoted Bazaar Days every month. We help you set up.</p>
         <a href={href('/sell#founding')} className={'mt-5 min-h-12 w-full md:mt-6 md:w-auto md:min-h-[52px] md:px-7 ' + pillPrimary}>Become a Founding Maker <span aria-hidden="true">→</span></a>
       </div>

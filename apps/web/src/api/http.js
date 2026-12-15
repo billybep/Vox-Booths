@@ -1,6 +1,6 @@
 // Remote implementation of the VoxBooths API contract (see docs/API_CONTRACT.md).
 // The local adapter in ./local implements exactly the same functions.
-import { http, refreshSession, tokenStore, beginAuthentication, acceptAuthentication, logoutSession } from './client'
+import { http, refreshSession, requestBlob, tokenStore, beginAuthentication, acceptAuthentication, logoutSession } from './client'
 import { prepareImageUpload } from '../lib/prepareImageUpload'
 
 const authenticate = async (path, body) => { const ticket = beginAuthentication(); const data = await http.post(path, body, { auth: false }); acceptAuthentication(data, ticket); return data.user }
@@ -42,6 +42,11 @@ export const httpApi = {
   },
   reviews: {
     create: (body) => http.post('/api/reviews', body),
+    // WP8: buyers upload review photos here (not /api/media). Resized and stripped of metadata (GPS) first.
+    uploadPhoto: async (file, { vendorOrderId, key }) => {
+      const f = new FormData(); f.append('file', await prepareImageUpload(file, { maxEdge: 1600 })); f.append('vendorOrderId', vendorOrderId); if (key) f.append('key', key)
+      return http.post('/api/reviews/photos', f)
+    },
   },
   messages: {
     send: (body) => http.post('/api/messages', body),
@@ -62,6 +67,36 @@ export const httpApi = {
     withdraw: (id) => http.del(`/api/bazaar-days/${encodeURIComponent(id)}/booths/mine`),
     myBooths: () => http.get('/api/me/bazaar-booths'),
   },
+  // Follow a maker and Bazaar Day reminders (apps/api/src/routes/follows.ts; tests/contract/follows.additive.json).
+  follows: {
+    state: (shopSlug) => http.get(`/api/shops/${encodeURIComponent(shopSlug)}/follow`),
+    follow: (shopSlug) => http.put(`/api/shops/${encodeURIComponent(shopSlug)}/follow`, {}),
+    unfollow: (shopSlug) => http.del(`/api/shops/${encodeURIComponent(shopSlug)}/follow`),
+    mine: () => http.get('/api/me/following'),
+  },
+  // Live booths, doorbell and web push (apps/api/src/routes/live.ts; tests/contract/live.additive.json).
+  push: {
+    config: () => http.get('/api/push/config'),
+    subscribe: (subscription) => http.put('/api/push/subscription', subscription),
+    unsubscribe: (endpoint) => http.del('/api/push/subscription', { body: { endpoint } }),
+    test: () => http.post('/api/push/test', {}),
+  },
+  live: {
+    now: () => http.get('/api/live'),
+    booth: (shopSlug) => http.get(`/api/shops/${encodeURIComponent(shopSlug)}/live`),
+    watch: (shopSlug) => http.post(`/api/shops/${encodeURIComponent(shopSlug)}/live/viewer`, {}),
+    ring: (shopSlug) => http.post(`/api/shops/${encodeURIComponent(shopSlug)}/doorbell`, {}),
+    mine: () => http.get('/api/seller/live'),
+    start: (title) => http.post('/api/seller/live/start', { title }),
+    heartbeat: () => http.post('/api/seller/live/heartbeat', {}),
+    end: () => http.post('/api/seller/live/end', {}),
+  },
+  reminders: {
+    state: (idOrSlug) => http.get(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`),
+    remind: (idOrSlug) => http.put(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`, {}),
+    cancel: (idOrSlug) => http.del(`/api/bazaar-days/${encodeURIComponent(idOrSlug)}/reminder`),
+    mine: () => http.get('/api/me/reminders'),
+  },
   seller: {
     apply: (body) => http.post('/api/seller/applications', body),
     dashboard: () => http.get('/api/seller/dashboard'),
@@ -75,6 +110,19 @@ export const httpApi = {
     updateOrder: (id, body) => http.patch('/api/seller/orders/' + id, body),
     shipping: () => http.get('/api/seller/shipping'),
     updateShipping: (body) => http.put('/api/seller/shipping', body),
+    // Shipping with Shippo (apps/api/src/routes/shipping.ts; tests/contract/shipping.additive.json). kind: 'ship-from' | 'return'.
+    shippingSetup: () => http.get('/api/seller/shipping/setup'),
+    saveShippingAddress: (kind, body) => http.put('/api/seller/shipping/addresses/' + kind, body),
+    deleteShippingAddress: (kind) => http.del('/api/seller/shipping/addresses/' + kind),
+    createParcelPreset: (body) => http.post('/api/seller/shipping/presets', body),
+    updateParcelPreset: (id, body) => http.put('/api/seller/shipping/presets/' + encodeURIComponent(id), body),
+    deleteParcelPreset: (id) => http.del('/api/seller/shipping/presets/' + encodeURIComponent(id)),
+    setLiveRates: (body) => http.put('/api/seller/shipping/live-rates', body),
+    // Shipping labels (apps/api/src/routes/labels.ts). The PDF comes through the API, never from a Shippo URL.
+    labelRates: (vendorOrderId, body) => http.post(`/api/seller/orders/${encodeURIComponent(vendorOrderId)}/label-rates`, body),
+    buyLabel: (vendorOrderId, body) => http.post(`/api/seller/orders/${encodeURIComponent(vendorOrderId)}/labels`, body),
+    labelPdf: (shipmentId) => requestBlob(`/api/seller/shipments/${encodeURIComponent(shipmentId)}/label`),
+    voidLabel: (shipmentId) => http.post(`/api/seller/shipments/${encodeURIComponent(shipmentId)}/void`, {}),
     storeHours: () => http.get('/api/seller/store-hours'),
     updateStoreHours: (body) => http.put('/api/seller/store-hours', body),
     payouts: () => http.get('/api/seller/payouts'),

@@ -1,0 +1,78 @@
+{
+  "description": "Shipping with Shippo (apps/api/src/routes/shipping.ts, schema 0022). Seller setup: private ship-from and return addresses, parcel presets and the live-rates switch. Every route acts on the signed-in seller's own shop. Checkout: POST /api/checkout/quote adds per shop liveRates, shippingMethod (flat|live|pickup), shippingOptions [{quoteId, carrier, service, amountCents, estimatedDays, expiresAt}] and selectedQuoteId, and accepts destination line1/line2/city and shipping {shopId: {quoteId}}; POST /api/orders accepts the same shipping map (quote ids only; amounts come from the stored quote). Labels: the seller buys a label for a stored rate (rate ids only), prints the PDF through the API and can void an unused label; the label cost is deducted from the seller transfer (payout_cents - label_cost_cents). GET /api/seller/orders adds shipment and labelCostCents; GET /api/seller/payouts orders add labelCostCents and money weeks add labelCents; GET /api/admin/finance adds labelCostsCents.",
+  "routes": [
+    "GET /api/seller/shipping/setup",
+    "PUT /api/seller/shipping/addresses/:kind",
+    "DELETE /api/seller/shipping/addresses/:kind",
+    "POST /api/seller/shipping/presets",
+    "PUT /api/seller/shipping/presets/:id",
+    "DELETE /api/seller/shipping/presets/:id",
+    "PUT /api/seller/shipping/live-rates",
+    "POST /api/seller/orders/:id/label-rates",
+    "POST /api/seller/orders/:id/labels",
+    "GET /api/seller/shipments/:id/label",
+    "POST /api/seller/shipments/:id/void"
+  ],
+  "errorCodes": {
+    "FEATURE_UNAVAILABLE": [
+      503
+    ],
+    "SHIPPING_UNAVAILABLE": [
+      503
+    ],
+    "LIVE_RATES_INCOMPLETE": [
+      409
+    ],
+    "LIVE_RATES_ON": [
+      409
+    ],
+    "PRESET_IN_USE": [
+      409
+    ],
+    "TOO_MANY_PRESETS": [
+      409
+    ],
+    "SHIPPING_RATE_EXPIRED": [
+      409
+    ],
+    "SHIPPING_RATE_CHANGED": [
+      409
+    ],
+    "SHIPPING_PROVIDER_ERROR": [
+      502
+    ],
+    "LABEL_PURCHASE_FAILED": [
+      502
+    ],
+    "LABEL_EXISTS": [
+      409
+    ],
+    "LABEL_RATE_EXPIRED": [
+      409
+    ],
+    "LABEL_EXCEEDS_PAYOUT": [
+      409
+    ],
+    "ORDER_NOT_AWAITING_SHIPMENT": [
+      409
+    ],
+    "PAYMENT_NOT_CONFIRMED": [
+      409
+    ],
+    "PAYOUT_ALREADY_SENT": [
+      409
+    ],
+    "SHIP_FROM_REQUIRED": [
+      409
+    ],
+    "LABEL_VOIDED": [
+      409
+    ],
+    "LABEL_NOT_VOIDABLE": [
+      409
+    ],
+    "LABEL_VOID_REFUSED": [
+      409
+    ]
+  }
+}

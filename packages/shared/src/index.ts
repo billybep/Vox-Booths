@@ -72,6 +72,9 @@ export const isStrongPassword = (s: unknown) => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.
 
 export const RESERVED_SLUGS = ['admin', 'login', 'register', 'account', 'products', 'product', 'shop', 'api', 'checkout', 'cart', 'help', 'studio', 'sell', 'makers', 'local', 'orders', 'search']
 
+/** A listing needs this many photos to be published (Product Audit WP4 photo rules). Drafts may have fewer. */
+export const MIN_LISTING_PHOTOS = 3
+
 export const PRODUCT_TAGS = ['personalized', 'made-to-order', 'free-shipping', 'pickup', 'on-sale', 'vintage', 'in-stock'] as const
 
 /** Business-day date math used for “Estimated arrival” labels. */

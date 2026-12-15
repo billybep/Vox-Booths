@@ -12,6 +12,7 @@ import { Media } from '../components/Cards'
 import { addBusinessDays, formatCents, formatDate, processingLabel } from '../lib/format'
 import { href } from '../lib/router'
 import { Field, PageHeader, Panel, StatusPill, inputClass } from './ui'
+import { OrderLabel, type LabelSetup } from './OrderLabel'
 
 const OPEN = ['awaiting_shipment', 'preparing_pickup', 'ready_for_pickup']
 const NEXT: Record<string, [string, string][]> = {
@@ -30,6 +31,8 @@ const EMAILED = new Set(['shipped', 'ready_for_pickup', 'cancelled'])
 
 export function SellerOrders() {
   const res = useResource<any[]>(() => api.seller.orders(), [])
+  // Shipping labels need the shop's Shippo setup; without it (or on an error) orders work as before.
+  const setupRes = useResource<LabelSetup | null>(() => api.seller.shippingSetup().catch(() => null), [])
   const [filter, setFilter] = useState('open')
   const [notice, setNotice] = useState('')
   return <div className="flex flex-col gap-5">
@@ -44,7 +47,7 @@ export function SellerOrders() {
         </div>
         <p role="status" className={'m-0 rounded-xl bg-success-wash px-4 py-3 text-sm font-semibold text-success ' + (notice ? '' : 'sr-only')}>{notice}</p>
         {shown.length
-          ? <div className="flex flex-col gap-4">{shown.map((o) => <OrderCard key={o.id} order={o} onSettled={(label) => { res.reload(); setNotice(label) }} onChange={(u, label) => { res.setData((l) => (l || []).map((x) => (x.id === u.id ? { ...x, ...u } : x))); setNotice(label) }} />)}</div>
+          ? <div className="flex flex-col gap-4">{shown.map((o) => <OrderCard key={o.id + ':' + (o.shipment?.id || '')} order={o} labelSetup={setupRes.data ?? null} onSettled={(label) => { res.reload(); setNotice(label) }} onChange={(u, label) => { res.setData((l) => (l || []).map((x) => (x.id === u.id ? { ...x, ...u } : x))); setNotice(label) }} />)}</div>
           : <Panel>{list.length
             ? <EmptyState compact icon={Truck} title={filter === 'open' ? 'Nothing to fulfill right now' : 'No orders here yet'} body="Try another filter." />
             : <EmptyState compact icon={Truck} title="No orders yet" body="New orders appear here as soon as a buyer pays. Add more products or share Your Booth to get your first sale." cta={EMPTY_CTA.dashboardProducts} />}</Panel>}
@@ -53,7 +56,7 @@ export function SellerOrders() {
   </div>
 }
 
-function OrderCard({ order: o, onChange, onSettled }: { order: any; onChange: (u: any, notice: string) => void; onSettled: (notice: string) => void }) {
+function OrderCard({ order: o, labelSetup, onChange, onSettled }: { order: any; labelSetup: LabelSetup | null; onChange: (u: any, notice: string) => void; onSettled: (notice: string) => void }) {
   const [carrier, setCarrier] = useState(o.carrier || ''), [tracking, setTracking] = useState(o.tracking || '')
   const [state, setState] = useState<{ busy: boolean; error: any }>({ busy: false, error: null })
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -119,11 +122,13 @@ function OrderCard({ order: o, onChange, onSettled }: { order: any; onChange: (u
         <dt className="text-muted">Items</dt><dd className="m-0 text-right tabular-nums">{formatCents(o.subtotalCents)}</dd>
         <dt className="text-muted">Shipping</dt><dd className="m-0 text-right tabular-nums">{formatCents(o.shippingCents)}</dd>
         <dt className="text-muted">Platform fee</dt><dd className="m-0 text-right tabular-nums">−{formatCents(o.platformFeeCents)}</dd>
-        <dt className="border-t border-line pt-1.5 font-semibold text-ink">You earn</dt><dd className="m-0 border-t border-line pt-1.5 text-right font-bold tabular-nums text-ink">{formatCents(o.payoutCents)}</dd>
+        {o.labelCostCents > 0 && <><dt className="text-muted">Shipping label</dt><dd className="m-0 text-right tabular-nums">−{formatCents(o.labelCostCents)}</dd></>}
+        <dt className="border-t border-line pt-1.5 font-semibold text-ink">You earn</dt><dd className="m-0 border-t border-line pt-1.5 text-right font-bold tabular-nums text-ink">{formatCents(o.payoutCents - (o.labelCostCents || 0))}</dd>
       </dl>
     </div>
 
-    {(actions.length > 0 || canTrack) && <div className="flex flex-col gap-3 border-t border-line px-4 py-4 md:px-5">
+    {(actions.length > 0 || canTrack || o.shipment) && <div className="flex flex-col gap-3 border-t border-line px-4 py-4 md:px-5">
+      <OrderLabel order={o} setup={labelSetup} onChange={onChange} />
       {canTrack && <div className="grid gap-3 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)]">
         <Field label="Carrier">{(a) => <select id={a.id} className={inputClass} value={carrier} onChange={(e) => setCarrier(e.target.value)}><option value="">Choose</option><option>USPS</option><option>UPS</option><option>FedEx</option></select>}</Field>
         <Field label="Tracking number" error={errs.tracking}>{(a) => <input id={a.id} className={inputClass} value={tracking} onChange={(e) => setTracking(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={a.describedBy} aria-invalid={a.invalid || undefined} />}</Field>

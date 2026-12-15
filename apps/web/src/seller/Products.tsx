@@ -1,7 +1,7 @@
 'use client'
 // My Shop Dashboard › Products and the product editor. Request bodies are unchanged from the
 // previous version (see docs/API_CONTRACT.md); prices are typed in dollars and sent as integer cents.
-import { categoryLabel } from '@voxbazaar/shared'
+import { MIN_LISTING_PHOTOS, categoryLabel } from '@voxbazaar/shared'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ExternalLink, ImagePlus, Pencil, Plus, Search, Star, Trash2, Upload } from 'lucide-react'
 import { api } from '../api'
@@ -185,6 +185,9 @@ function ProductForm({ initial, onReload }: { initial: Form; onReload: () => voi
       if (!f.id) navigate('/studio/products/' + saved.id + '?saved=1', { replace: true }); else setF(toForm(saved))
     } catch (error) { fail(error) }
   }
+  // Publishing needs MIN_LISTING_PHOTOS photos (the API decides; listings published before the rule keep theirs).
+  const hadPublished = initial.status === 'published' ? initial.images.length : 0
+  const needPhotos = f.status === 'published' && f.images.length < (hadPublished ? Math.min(MIN_LISTING_PHOTOS, hadPublished) : MIN_LISTING_PHOTOS)
   const saveLabel = state.busy ? 'Saving…' : f.id ? 'Save changes' : f.status === 'published' ? 'Publish product' : 'Save draft'
   const textarea = inputClass.replace('h-12', 'min-h-28') + ' resize-y py-3'
 
@@ -223,7 +226,7 @@ function ProductForm({ initial, onReload }: { initial: Form; onReload: () => voi
           </div>
         </Panel>
 
-        <Panel title="Photos & video" className="order-2 lg:order-none" action={<span className="text-sm text-muted">{f.images.length} of 8 photos</span>}>
+        <Panel title="Photos & video" className="order-2 lg:order-none" action={<span className={'text-sm ' + (needPhotos ? 'font-semibold text-warn' : 'text-muted')} data-photo-count>{needPhotos ? `${f.images.length} of ${MIN_LISTING_PHOTOS} needed to publish` : `${f.images.length} of 8 photos`}</span>}>
           <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-4">
             {f.images.map((src, i) => <li key={src + i} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-photo">
               <Media src={src} alt={`Photo ${i + 1}${i === 0 ? ', main photo' : ''}`} className="size-full" />
@@ -239,7 +242,7 @@ function ProductForm({ initial, onReload }: { initial: Form; onReload: () => voi
             </label></li>}
           </ul>
           {errs.images && <p role="alert" className="m-0 mt-2 text-xs font-semibold text-danger">{errs.images}</p>}
-          <p className="m-0 mt-2 text-xs leading-relaxed text-muted">Up to 8 photos, JPG, PNG or WebP. The first photo is the main image in Shop All and your booth.</p>
+          <p className="m-0 mt-2 text-xs leading-relaxed text-muted">Add at least {MIN_LISTING_PHOTOS} photos to publish, up to 8: the whole piece, a close-up of the detail, and one in use or to show its size. JPG, PNG or WebP. The first photo is the main image in Shop All and your booth.</p>
           <div className="mt-4 border-t border-line pt-4">
             {f.videoUrl ? <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
               <video src={f.videoUrl} controls muted className="max-h-56 w-full rounded-xl bg-black" />

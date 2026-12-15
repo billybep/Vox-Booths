@@ -1,7 +1,7 @@
 import type { ContractErrors } from '../lib/database-errors'
 import { callContract, STAFF_SESSION_ERRORS } from '../lib/database-contract'
 import { currentSessionId } from '../lib/auth'
-import { requireCookieOrigin } from '../lib/http'
+import { requireCookieOrigin, ApiError } from '../lib/http'
 import { isEmail, isStrongPassword, slugify, formatCents, STAFF_ROLE_LABEL, can } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound, type Ctx } from '../lib/http'
 import { sql, uid, audit, getSettings, DEFAULT_SETTINGS } from '../lib/db'
@@ -15,6 +15,10 @@ import { refundVendorOrder } from './seller'
 import { toReview } from './catalog'
 import { mfaRoutes } from './mfa'
 import { parseOptionalImage } from '../lib/site-images'
+import { boothProfileMissing } from '../lib/seller-onboarding'
+import { payoutHoldErrors } from '../lib/payout-hold'
+import { featuredScheduleErrors } from '../lib/featured-schedule'
+import { LOCATION_REQUIRED, locationMissing } from '../lib/seller-signup'
 import { mediaRules } from './site-images'
 
 const SHOP_STATUSES = ['approved', 'rejected', 'suspended', 'pending']
@@ -84,7 +88,7 @@ export function adminRoutes(r: Router) {
       from shops s join users u on u.id = s.owner_id left join verifications v on v.shop_id = s.id left join payout_accounts pa on pa.shop_id = s.id
       where true ${status ? sql`and s.status = ${status}` : sql``} ${q ? sql`and (s.name ilike ${'%' + q + '%'} or u.email ilike ${'%' + q + '%'})` : sql``}
       order by s.created_at desc`
-    return rows.map((s: any) => ({ ...toShop(s), owner: { email: s.owner_email, fullName: s.owner_name },
+    return rows.map((s: any) => ({ ...toShop(s), owner: { email: s.owner_email, fullName: s.owner_name }, boothProfileMissing: boothProfileMissing(s),
       verificationDetail: { status: s.verification_status, businessType: s.verification_data?.businessType, businessName: s.verification_data?.businessName, legalName: s.verification_data?.legalName,
         phone: s.verification_data?.phone, city: s.verification_data?.city, state: s.verification_data?.state,
         ...(reviewer ? { digest: s.verification_digest ?? null } : {}) }, payoutStatus: s.payout_status }))
@@ -102,6 +106,8 @@ export function adminRoutes(r: Router) {
     const credential = await boundStaffCredential(ctx, me)
     const [s] = await sql`select s.*, u.email as owner_email from shops s join users u on u.id = s.owner_id where s.id = ${ctx.params.id}`
     if (!s) notFound('Shop')
+    // A shop goes public on approval, and buyers must see its city and state (lib/seller-signup.ts).
+    if (status === 'approved' && s.status !== 'approved' && locationMissing(s)) throw new ApiError(409, LOCATION_REQUIRED.code, LOCATION_REQUIRED.message)
     if (hasStatus || hasFeatured) {
       // One audited call; the database records the change under the staff session's account (review_shop, 0008).
       await callContract('review_shop_error', REVIEW_SHOP_ERRORS, () => sql`select * from review_shop(${credential}::text, ${s.id}::text,
@@ -312,8 +318,9 @@ export function adminRoutes(r: Router) {
     const from = ctx.query.get('from') || '2000-01-01', to = ctx.query.get('to') || '2100-01-01'
     const [t] = await sql`select coalesce(sum(vo.subtotal_cents),0)::int as gmv, coalesce(sum(vo.shipping_cents),0)::int as shipping, coalesce(sum(vo.tax_cents),0)::int as tax,
         coalesce(sum(vo.platform_fee_cents) filter (where vo.status not in ('cancelled','refunded')),0)::int as fees,
-        coalesce(sum(vo.payout_cents) filter (where vo.status in ('delivered','picked_up')),0)::int as payable,
-        coalesce(sum(vo.payout_cents) filter (where vo.status in ('awaiting_shipment','shipped','preparing_pickup','ready_for_pickup')),0)::int as pending,
+        coalesce(sum(vo.payout_cents - coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status in ('delivered','picked_up')),0)::int as payable,
+        coalesce(sum(vo.payout_cents - coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status in ('awaiting_shipment','shipped','preparing_pickup','ready_for_pickup')),0)::int as pending,
+        coalesce(sum(coalesce((to_jsonb(vo)->>'label_cost_cents')::int, 0)) filter (where vo.status not in ('cancelled','refunded')),0)::int as labels,
         count(distinct o.id)::int as orders
       from vendor_orders vo join orders o on o.id = vo.order_id where o.payment->>'status' = 'paid' and o.created_at >= ${from} and o.created_at < ${to}::date + 1`
     const [rf] = await sql`select coalesce(sum(amount_cents),0)::int as refunds from refunds where created_at >= ${from} and created_at < ${to}::date + 1`
@@ -324,7 +331,7 @@ export function adminRoutes(r: Router) {
     const byMonth = await sql`select to_char(date_trunc('month', o.created_at), 'YYYY-MM') as month, sum(vo.subtotal_cents)::int as sales, sum(vo.platform_fee_cents)::int as fees
       from vendor_orders vo join orders o on o.id = vo.order_id where o.payment->>'status' = 'paid' and vo.status not in ('cancelled','refunded')
       and o.created_at >= ${from} and o.created_at < ${to}::date + 1 group by 1 order by 1`
-    return { gmvCents: t.gmv, shippingCents: t.shipping, taxCents: t.tax, feesCents: t.fees, payableCents: t.payable, pendingPayoutCents: t.pending, refundsCents: rf.refunds, orders: t.orders,
+    return { gmvCents: t.gmv, shippingCents: t.shipping, taxCents: t.tax, feesCents: t.fees, payableCents: t.payable, pendingPayoutCents: t.pending, labelCostsCents: t.labels, refundsCents: rf.refunds, orders: t.orders,
       byShop: byShop.map((x: any) => ({ shopId: x.id, name: x.name, orders: x.orders, salesCents: x.sales, feesCents: x.fees, payoutCents: x.payout })),
       byMonth: byMonth.map((x: any) => ({ month: x.month, salesCents: x.sales, feesCents: x.fees })) }
   })
@@ -336,6 +343,8 @@ export function adminRoutes(r: Router) {
     const b = ctx.body || {}, details: any[] = []
     if (b.platformFeeRate !== undefined && !(typeof b.platformFeeRate === 'number' && b.platformFeeRate >= 0 && b.platformFeeRate <= 0.3)) details.push({ field: 'platformFeeRate', message: 'Fee must be between 0% and 30%' })
     if (b.foundingQuota !== undefined && !(Number.isInteger(b.foundingQuota) && b.foundingQuota >= 0)) details.push({ field: 'foundingQuota', message: 'Enter a whole number' })
+    if (b.payoutHold !== undefined) details.push(...payoutHoldErrors(b.payoutHold))
+    if (b.featuredSchedule !== undefined) details.push(...featuredScheduleErrors(b.featuredSchedule))
     if (details.length) invalid(details)
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
       if (b[key] === undefined) continue

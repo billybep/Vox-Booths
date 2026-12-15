@@ -1,7 +1,7 @@
 // TEST FIXTURE ONLY: Bazaar Day routes in the response shapes of apps/api/src/routes/bazaar-days.ts (migrations
-// 0015-0016). It follows the API's known gaps on purpose, so the browser tests see what production will return:
-// description is always '', cancelReason is always null (the reason goes to the audit log), a booth's id is its shop
-// id, removedReason is always null, and staff can't remove a booth (409 NOT_SUPPORTED).
+// 0015-0016, 0020). It follows the API's known gaps on purpose, so the browser tests see what production will return:
+// a booth's id is its shop id, removedReason is always null, and staff can't remove a booth (409 NOT_SUPPORTED).
+// description is public; cancelReason is on admin routes only (null for the seeded day cancelled "before 0020").
 // Seed: Saturdays 10 am – 4 pm ET in this month and next; next month's 3rd Saturday is full and its 4th is cancelled.
 
 const TZ = 'America/New_York'
@@ -43,7 +43,8 @@ export function resetBazaarDays() {
       const full = mi === 1 && i === 2, cancelled = mi === 1 && i === 3, capacity = 24, id = `bzd_${date}`
       days.push({ id, slug: `bazaar-day-${date}`, name: `${new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)))} Bazaar Day ${i + 1}`,
         theme: THEMES[(m + i) % THEMES.length], startsAt: start.toISOString(), endsAt: end.toISOString(), timeZone: TZ, status: cancelled ? 'cancelled' : 'published',
-        capacity, claimClosesAt: new Date(start.getTime() - 2 * 86400_000).toISOString(), createdBy: 'usr_fx_super' })
+        capacity, claimClosesAt: new Date(start.getTime() - 2 * 86400_000).toISOString(), createdBy: 'usr_fx_super',
+        description: i === 0 ? 'Meet the makers in person: demos all day, gift wrapping at every booth.\nFree entry.' : '', cancelReason: null })
       const claimed = full ? capacity : 6 + ((d * 5) % 13)
       for (let b = 0; b < claimed; b++) {
         const [shopName, city, st] = OTHER_SHOPS[b % OTHER_SHOPS.length], n = Math.floor(b / OTHER_SHOPS.length)
@@ -57,8 +58,8 @@ export function resetBazaarDays() {
 
 const claimedCount = (id) => state.booths.filter((b) => b.eventId === id && b.status === 'claimed').length
 const publicDay = (d) => ({ id: d.id, slug: d.slug, name: d.name, theme: d.theme || null, startsAt: d.startsAt, endsAt: d.endsAt, timeZone: d.timeZone,
-  status: d.status, phase: phaseOf(d), capacity: d.capacity, claimedCount: claimedCount(d.id), claimClosesAt: d.claimClosesAt })
-const adminDay = (d) => ({ ...publicDay(d), description: '', cancelReason: null, createdBy: d.createdBy })
+  status: d.status, phase: phaseOf(d), capacity: d.capacity, claimedCount: claimedCount(d.id), claimClosesAt: d.claimClosesAt, description: d.description || '' })
+const adminDay = (d) => ({ ...publicDay(d), cancelReason: d.cancelReason || null, createdBy: d.createdBy })
 const summary = (d) => { const v = publicDay(d); return { id: v.id, slug: v.slug, name: v.name, startsAt: v.startsAt, endsAt: v.endsAt, timeZone: v.timeZone, phase: v.phase, status: v.status } }
 const myBooth = (b) => ({ id: b.shopId, bazaarDayId: b.eventId, status: b.status, claimedAt: b.claimedAt, withdrawnAt: null, bazaarDay: summary(state.days.find((d) => d.id === b.eventId)) })
 const adminBooth = (b) => ({ id: b.shopId, bazaarDayId: b.eventId, shopId: b.shopId, shopName: b.shopName, shopSlug: b.shopSlug, city: b.city, state: b.state,
@@ -69,9 +70,10 @@ const byStart = (a, b) => a.startsAt.localeCompare(b.startsAt)
 function input(body, existing) {
   const details = [], add = (field, message) => details.push({ field, message })
   const t = (v) => (typeof v === 'string' ? v.trim() : '')
-  const name = t(body.name), slug = t(body.slug), theme = t(body.theme), startsAt = t(body.startsAt), endsAt = t(body.endsAt)
+  const name = t(body.name), slug = t(body.slug), theme = t(body.theme), description = t(body.description).replace(/\r\n?/g, '\n'), startsAt = t(body.startsAt), endsAt = t(body.endsAt)
   const claimClosesAt = t(body.claimClosesAt) || startsAt, capacity = body.capacity
   if (name.length < 2 || name.length > 80) add('name', 'Use 2 to 80 characters')
+  if (description.length > 1000) add('description', 'Use at most 1000 characters')
   if (!SLUG.test(slug) || slug.length < 3 || slug.length > 60) add('slug', 'Use lowercase letters, numbers and single hyphens')
   else if (state.days.some((d) => d.slug === slug && d.id !== existing?.id)) add('slug', 'Another Bazaar Day already uses this web address')
   if (existing && existing.status !== 'draft' && slug !== existing.slug) add('slug', 'The web address of a published Bazaar Day can’t change.')
@@ -81,7 +83,7 @@ function input(body, existing) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 500) add('capacity', 'Enter a whole number from 1 to 500')
   else if (existing && capacity < claimedCount(existing.id)) add('capacity', 'Capacity can’t be lower than the booths already claimed.')
   if (Date.parse(claimClosesAt) > Date.parse(startsAt)) add('claimClosesAt', 'The claim deadline must be before the start')
-  return details.length ? { error: invalid(details) } : { value: { name, slug, theme, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), timeZone: TZ, capacity, claimClosesAt: new Date(claimClosesAt).toISOString() } }
+  return details.length ? { error: invalid(details) } : { value: { name, slug, theme, description, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), timeZone: TZ, capacity, claimClosesAt: new Date(claimClosesAt).toISOString() } }
 }
 
 /**
@@ -167,6 +169,7 @@ export function handleBazaarDays(method, url, raw, user, shopApproved) {
         if (body.status === 'cancelled' && !String(body.reason || '').trim()) return invalid([{ field: 'reason', message: 'Enter a reason' }])
         if (d.status === body.status || d.status === 'cancelled') return fail(409, 'CONFLICT', 'This Bazaar Day can’t move to that status.')
         d.status = body.status
+        if (body.status === 'cancelled') d.cancelReason = String(body.reason).trim().slice(0, 500)
         return ok(adminDay(d))
       }
     }
@@ -178,3 +181,25 @@ export function handleBazaarDays(method, url, raw, user, shopApproved) {
   }
   return fail(method === 'GET' ? 404 : 405, 'NOT_FOUND', `Not available in the test fixture: ${method} ${p}`)
 }
+
+/** A published or cancelled Bazaar Day by id or slug, for the follows fixture (reminders). Drafts are hidden. */
+export function publicBazaarDay(idOrSlug) {
+  if (!state) resetBazaarDays()
+  const d = state.days.find((x) => x.id === idOrSlug || x.slug === idOrSlug)
+  return d && d.status !== 'draft' ? { ...publicDay(d), phase: phaseOf(d) } : null
+}
+
+/**
+ * GET /api/shops/:slug `bazaarDays`, like apps/api/src/lib/shop-bazaar-days.ts: published days not yet ended where the
+ * shop holds a claimed booth, soonest first, at most 4. Booth pages are cached by the web server for 60 s, so the browser
+ * tests read a fixed sample: Green Mountain Woodshop is at the next two published Bazaar Days.
+ */
+export function shopBazaarDays(shopId, slug) {
+  if (!state) resetBazaarDays()
+  const sample = slug === 'green-mountain-woodshop'
+  return state.days.filter((d) => d.status === 'published' && Date.parse(d.endsAt) > Date.now()
+      && (sample || state.booths.some((b) => b.eventId === d.id && b.shopId === shopId && b.status === 'claimed')))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, sample ? 2 : 4)
+    .map((d) => ({ id: d.id, slug: d.slug, name: d.name, startsAt: d.startsAt, endsAt: d.endsAt, timeZone: d.timeZone, phase: phaseOf(d), status: d.status }))
+}
+

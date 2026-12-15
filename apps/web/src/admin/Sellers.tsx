@@ -15,6 +15,7 @@ import { href, useRoute } from '../lib/router'
 import { PageHeader, Panel, StatusPill, inputClass, payoutStatusLabel } from '../seller/ui'
 import { ConfirmDialog, SidePanel } from './ui'
 import { ShopImagesPanel } from './ImageEditors'
+import { missingBoothText } from '../lib/booth-profile'
 
 const TABS: [string, string][] = [['pending', 'Awaiting review'], ['approved', 'Approved'], ['suspended', 'Suspended'], ['rejected', 'Rejected'], ['all', 'All']]
 const SHOP_LABEL: Record<string, string> = { approved: 'Approved', pending: 'Awaiting review', suspended: 'Suspended', rejected: 'Rejected' }
@@ -100,6 +101,8 @@ function SellerPanel({ shop: s, canReview, onClose, onDone, onStale }: { shop: a
   const [editImages, setEditImages] = useState(false)
   const v = s.verificationDetail || {}
   const verified = ['verified', 'submitted'].includes(v.status)
+  // WP4: a booth launches with a tagline and an About the Maker story. Informational only, so existing shops are not blocked.
+  const missing = missingBoothText(s.boothProfileMissing)
   const row = (label: string, value: ReactNode) => <div className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-3 py-2 text-sm"><dt className="text-muted">{label}</dt><dd className="m-0 break-words text-ink">{value || '—'}</dd></div>
   const actions: Action['kind'][] = !canReview ? [] : [
     ...(s.status !== 'approved' ? ['approved' as const] : []),
@@ -115,11 +118,14 @@ function SellerPanel({ shop: s, canReview, onClose, onDone, onStale }: { shop: a
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-1.5"><StatusPill status={s.status} label={SHOP_LABEL[s.status] || s.status} /><StatusPill status={v.status || 'not_started'} label={`Verification: ${statusLabel(v.status || 'not_started')}`} /></div>
       {s.statusReason && <p className="m-0 rounded-xl bg-canvas px-3.5 py-2.5 text-sm text-ink"><b>Reason on file:</b> {s.statusReason}</p>}
+      {missing && <p data-booth-profile="incomplete" className="m-0 flex items-start gap-2 rounded-xl bg-warn-wash px-3.5 py-2.5 text-sm text-warn"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+        <span><b>Booth profile incomplete.</b> Still needed: {missing}. Approving is still possible; the seller sees this on their launch checklist.</span></p>}
       <section aria-labelledby="sp-booth"><h3 id="sp-booth" className="m-0 font-sans text-xs font-bold uppercase tracking-[.08em] text-muted">Booth</h3>
         <dl className="m-0 mt-1 divide-y divide-line">
           {row('Booth address', s.status === 'approved' ? <a className="inline-flex min-h-6 items-center gap-1 font-semibold text-vb-link underline" href={href('/shop/' + s.slug)} target="_blank" rel="noopener">/shop/{s.slug} <ExternalLink size={13} aria-hidden="true" /></a> : `/shop/${s.slug} (not public)`)}
           {row('Makes', s.category)}
-          {row('Tagline', s.tagline)}
+          {row('Tagline', s.tagline?.trim() ? s.tagline : <span className="text-warn">Not added yet</span>)}
+          {row('About the Maker', s.story?.trim() ? <span className="line-clamp-6 whitespace-pre-line">{s.story}</span> : <span className="text-warn">Not added yet</span>)}
           {row('Founding Maker', s.founding ? 'Yes' : 'No')}
           {row('Featured on home', s.featured ? 'Yes' : 'No')}
           {row('Payouts', payoutStatusLabel(s.payoutStatus))}
@@ -165,15 +171,19 @@ function ActionDialog({ action, verified, onClose, onDone, onStale }: { action: 
         : action.kind === 'approved' ? { status: action.kind, reason, verificationDigest: s.verificationDetail?.digest ?? null } : { status: action.kind, reason })
       onDone(`${s.name} ${copy.done}`)
     } catch (e: any) {
-      if (e?.status === 409) return onStale('The seller’s details changed. Reload and review again.')
+      if (e?.status === 409 && e?.code !== 'LOCATION_REQUIRED') return onStale('The seller’s details changed. Reload and review again.')
       setError(e); setBusy(false)
     }
   }
   const verb = s.status !== 'pending' && action.kind === 'approved' ? 'Reinstate' : copy.verb
+  // Quick signup leaves city and state blank; the API refuses approval until they are set (409 LOCATION_REQUIRED).
+  const noLocation = Array.isArray(s.boothProfileMissing) && s.boothProfileMissing.includes('location')
   return <ConfirmDialog title={`${verb} ${s.name}?`} onClose={onClose}
     actions={<><button type="button" className="vbx-btn-outline min-h-12" onClick={onClose} data-autofocus>Cancel</button>
-      <button type="button" disabled={busy} onClick={confirm} className={copy.danger ? 'vbx-btn border-danger bg-danger hover:border-danger hover:bg-danger-fill' : 'vbx-btn'}>{busy ? 'Saving…' : verb}</button></>}>
+      <button type="button" disabled={busy || (action.kind === 'approved' && noLocation && s.status !== 'approved')} onClick={confirm} className={copy.danger ? 'vbx-btn border-danger bg-danger hover:border-danger hover:bg-danger-fill' : 'vbx-btn'}>{busy ? 'Saving…' : verb}</button></>}>
     {action.kind === 'approved' && <p className="m-0">The booth and its published listings go live immediately{verified ? ', and submitted verification is marked verified' : ''}. The seller is emailed.</p>}
+    {action.kind === 'approved' && noLocation && s.status !== 'approved' && <p data-location-required className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-danger-wash px-3 py-2 text-danger"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />Approval needs the shop’s city and state, because buyers see them. Ask the seller to add them in Booth settings.</p>}
+    {action.kind === 'approved' && missingBoothText(s.boothProfileMissing) && <p className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-warn-wash px-3 py-2 text-warn"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />The booth profile still needs: {missingBoothText(s.boothProfileMissing)}.</p>}
     {action.kind === 'approved' && !verified && <p className="m-0 mt-2 flex items-start gap-2 rounded-lg bg-warn-wash px-3 py-2 text-warn"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />This seller hasn’t submitted verification details yet.</p>}
     {copy.needsReason && <>
       <p className="m-0">The seller sees this reason by email and in their dashboard.</p>

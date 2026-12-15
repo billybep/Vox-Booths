@@ -17,7 +17,14 @@ const staffMfa = JSON.parse(readFileSync(new URL('./staff-mfa.additive.json', im
 const siteImages = JSON.parse(readFileSync(new URL('./site-images.additive.json', import.meta.url), 'utf8'))
 const bazaarDays = JSON.parse(readFileSync(new URL('./bazaar-days.additive.json', import.meta.url), 'utf8'))
 const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json', import.meta.url), 'utf8'))
-const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
+const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
+const live = JSON.parse(readFileSync(new URL('./live.additive.json', import.meta.url), 'utf8'))
+const shipping = JSON.parse(readFileSync(new URL('./shipping.additive.json', import.meta.url), 'utf8'))
+const sellerMoney = JSON.parse(readFileSync(new URL('./seller-money.additive.json', import.meta.url), 'utf8'))
+const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
+const reviewPhotos = JSON.parse(readFileSync(new URL('./review-photos.additive.json', import.meta.url), 'utf8'))
+const boothBazaarDays = JSON.parse(readFileSync(new URL('./booth-bazaar-days.additive.json', import.meta.url), 'utf8'))
+const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes, ...live.routes, ...shipping.routes, ...reviewPhotos.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
 /** Every API call the web client makes: http.<verb>('path' + id) or `template/${id}`, plus the client's own refresh. */
@@ -60,7 +67,7 @@ describe('error codes handled by the web (contract)', () => {
   for (const c of ['PAYMENTS_NOT_CONFIGURED', 'PAYMENT_SAFETY_DISABLED']) if (source('lib/apiErrors.ts').includes(`${c}:`)) handled.add(c)
 
   test('every error code the web reacts to is one the backend can return', () => {
-    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
+    const unknown = [...handled].filter((c) => !backendRoutes.errorCodes[c] && !checkoutSafety.errorCodes[c] && !authSessions.errorCodes[c] && !bazaarDays.errorCodes[c] && !follows.errorCodes[c] && !live.errorCodes[c] && !shipping.errorCodes[c] && !reviewPhotos.errorCodes[c] && !authSessions.clientOnlyCodes.includes(c) && !backendDtos.clientOnlyCodes.includes(c) && !checkoutSafety.clientOnlyCodes.includes(c))
     assert.deepEqual(unknown, [])
     assert.ok(handled.has('PRODUCT_CHANGED') && handled.has('REFUND_REQUIRES_RECONCILIATION'), 'scan found the known handlers')
   })
@@ -107,10 +114,60 @@ describe('test fixture ↔ backend response shapes (contract)', () => {
     expectShape('payouts', (await call('GET', '/api/seller/payouts')).json.data)
     expectShape('dashboard', (await call('GET', '/api/seller/dashboard')).json.data)
   })
+  test('booth page: the Bazaar Days where the maker has a booth (additive field)', async () => {
+    api.reset('busy'); api.setRole(null)
+    const has = (kind, obj) => assert.deepEqual(boothBazaarDays.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    const page = (await call('GET', '/api/shops/green-mountain-woodshop')).json.data
+    has('shopPage', page); assert.ok(page.bazaarDays.length > 0)
+    for (const d of page.bazaarDays) has('bazaarDaySummary', d)
+    assert.deepEqual((await call('GET', '/api/shops/blue-ridge-clayworks')).json.data.bazaarDays, [])
+  })
+  test('seller payouts: money view (additive, integer cents)', async () => {
+    const has = (kind, obj) => assert.deepEqual(sellerMoney.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    for (const scenario of ['busy', 'pending']) {
+      api.reset(scenario); api.setRole('seller')
+      const p = (await call('GET', '/api/seller/payouts')).json.data
+      has('payouts', p); has('money', p.money); has('moneyTotals', p.money.totals); has('moneyPayouts', p.money.payouts)
+      assert.equal(p.money.weeks.length, sellerMoney.weeks)
+      for (const w of p.money.weeks) { has('moneyWeek', w); assert.match(w.weekStart, /^\d{4}-\d{2}-\d{2}$/); assert.equal(new Date(w.weekStart + 'T00:00:00Z').getUTCDay(), 1, 'weeks start on Monday') }
+      const amounts = [...p.money.weeks.flatMap((w) => [w.salesCents, w.feeCents, w.earningsCents]), ...Object.entries(p.money.payouts).filter(([k]) => k.endsWith('Cents')).map(([, v]) => v)]
+      assert.ok(amounts.every(Number.isSafeInteger), 'money is integer cents')
+    }
+  })
+  test('seller dashboard: launch checklist, today and audience (additive fields)', async () => {
+    const has = (kind, obj) => assert.deepEqual(sellerOnboarding.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    for (const scenario of ['busy', 'pending']) {
+      api.reset(scenario); api.setRole('seller')
+      const d = (await call('GET', '/api/seller/dashboard')).json.data
+      has('dashboard', d); has('onboarding', d.onboarding); has('today', d.today); has('audience', d.audience)
+      for (const s of d.onboarding.steps) { has('onboardingStep', s); assert.ok(sellerOnboarding.stepKeys.includes(s.key), s.key) }
+      const booth = d.onboarding.steps.find((s) => s.key === 'booth'); has('boothStep', booth)
+      assert.ok(booth.missing.every((k) => sellerOnboarding.boothFields.includes(k)), 'booth.missing uses known fields')
+      assert.equal(booth.done, booth.missing.length === 0)
+      assert.equal(d.onboarding.total, d.onboarding.steps.length)
+      if (d.today.nextBazaarDay) has('nextBazaarDay', d.today.nextBazaarDay)
+    }
+  })
+  test('admin sellers: boothProfileMissing (additive, informational)', async () => {
+    api.reset('busy'); api.setRole('admin')
+    const list = (await call('GET', '/api/admin/sellers')).json.data
+    for (const s of list) { assert.deepEqual(sellerOnboarding.responseFields.adminSeller.filter((f) => !Object.hasOwn(s, f)), []); assert.ok(s.boothProfileMissing.every((k) => sellerOnboarding.boothFields.includes(k))) }
+    assert.ok(list.some((s) => s.boothProfileMissing.length > 0), 'the fixture has an incomplete booth')
+  })
   test('buyer orders', async () => {
     api.reset('busy'); api.setRole('buyer')
     const [order] = (await call('GET', '/api/orders')).json.data
     expectShape('order', order); expectShape('vendorOrder', order.vendorOrders[0])
+  })
+  test('reviews: photos and verifiedPurchase (additive), photo upload for a delivered order', async () => {
+    const has = (kind, obj) => assert.deepEqual(reviewPhotos.responseFields[kind].filter((f) => !(obj && Object.hasOwn(obj, f))), [], `${kind} is missing fields`)
+    api.reset('seed'); api.setRole(null)
+    const reviews = (await call('GET', '/api/products/tenmoku-glazed-tea-bowl')).json.data.reviews
+    assert.ok(reviews.length > 0, 'the fixture has a review')
+    for (const r of reviews) { has('review', r); assert.ok(r.photos.length <= reviewPhotos.maxPhotos) }
+    const form = new FormData(); form.set('file', new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }), 'p.jpg'); form.set('vendorOrderId', 'VB-FXR001-1'); form.set('key', 'fixture-review-key')
+    const up = await fetch(api.url + '/api/reviews/photos', { method: 'POST', body: form })
+    assert.ok(up.ok, String(up.status)); has('reviewPhotoUpload', (await up.json()).data)
   })
   test('admin: stats, sellers, listings, orders, refunds, reports, reviews, audit, settings, users', async () => {
     api.reset('busy'); api.setRole('admin')

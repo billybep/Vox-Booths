@@ -72,15 +72,15 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 ### Seller (role `seller`, own shop only)
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/seller/applications` | `{ shopName, category, city, state, fullName?, email?, password? }` creates a **pending** shop (US states only) and upgrades the user to seller |
-| GET | `/api/seller/dashboard` | `{ shop, verification, payouts, stats, lowStock, recentOrders, unreadThreads }` |
+| POST | `/api/seller/applications` | `{ shopName, fullName?, email?, password?, category?, city?, state? }` creates a **pending** shop and upgrades the user to seller. `category`, `city` and `state` are optional (quick signup, see "Quick Open Your Shop"); when sent they are validated as before (US states only) |
+| GET | `/api/seller/dashboard` | `{ onboarding, today, audience, shop, verification, payouts, stats, lowStock, recentOrders, unreadThreads }` (see "My Shop Dashboard launch checklist") |
 | GET/PUT | `/api/seller/shop` | booth profile; slug unique and not reserved |
 | GET/POST | `/api/seller/products` | list / create |
 | GET/PUT/DELETE | `/api/seller/products/:id` | `{ title, category, description, materials, priceCents, salePriceCents, madeToOrder, stock, images[], videoUrl, variants:{name, options:[{label, priceCents?}]}, personalization:{label, maxLength, required}, processingDays:[min,max], weightOz, dimensions, status }` |
 | GET | `/api/seller/orders` | vendor orders incl. `buyer`, `shipTo`, `platformFeeCents`, `payoutCents` |
 | PATCH | `/api/seller/orders/:id` | `{ status?, carrier?, tracking? }` (409 on invalid transition) |
 | GET/PUT | `/api/seller/shipping` | `{ flatRateCents, freeOverCents, pickup, processingDays }` |
-| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders }` |
+| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders, money }` (`money`: see "My Shop Dashboard Money view") |
 | POST | `/api/seller/payouts/onboarding` | → `{ url }` Stripe Connect Express onboarding link |
 | GET/PUT | `/api/seller/verification` | INFORM Consumers Act details: `{ businessType, legalName, businessName, phone, addressLine1, city, state, zip, homeBased, agreement }`. Tax ID and bank details are collected by Stripe, never by VoxBazaar. |
 
@@ -88,8 +88,8 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/admin/stats` | GMV, fees, sellers, pending, live products, open reports, recent orders |
-| GET | `/api/admin/sellers?status=` | includes owner, verification detail, payout status |
-| PATCH | `/api/admin/sellers/:id` | `{ status: approved\|rejected\|suspended\|pending, reason }` (reason required to reject/suspend) |
+| GET | `/api/admin/sellers?status=` | includes owner, verification detail, payout status, `boothProfileMissing` (empty fields among `logo`, `cover`, `tagline`, `story`; informational, approval is not blocked) |
+| PATCH | `/api/admin/sellers/:id` | `{ status: approved\|rejected\|suspended\|pending, reason }` (reason required to reject/suspend). Approving a shop that has no city and state yet answers **409 `LOCATION_REQUIRED`** |
 | GET | `/api/admin/products?status=` | |
 | PATCH | `/api/admin/products/:id` | `{ status: published\|removed, reason }` |
 | GET | `/api/admin/orders` | |
@@ -113,7 +113,8 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | POST | `/api/auth/password-reset/confirm` | `{ token, password }` (token from the email, 1 hour) |
 | GET | `/api/home` | `{ banner, featuredShops, featuredProducts, states }` managed in Admin → Settings |
 | GET | `/api/products/:slug`, `/api/shops/:slug` | now also return `reviews`; products and shop summaries carry `ratingAvg`, `ratingCount`, `verified` |
-| POST | `/api/reviews` | `{ vendorOrderId, productId, rating 1–5, body, key? }` verified purchase only, after delivered/picked up, once per item |
+| POST | `/api/reviews` | `{ vendorOrderId, productId, rating 1–5, body, key?, photos? }` verified purchase only, after delivered/picked up, once per item. `photos`: at most 3 URLs from `POST /api/reviews/photos` for this vendor order (see "Review photos") |
+| POST | `/api/reviews/photos` | multipart `{ file, vendorOrderId, key? }` → `{ url, type, bytes }`. Same buyer and delivered checks as `/api/reviews`; JPG, PNG or WebP under 10 MB |
 | GET | `/api/seller/reviews` · POST `/api/seller/reviews/:id/reply` | one public reply per review |
 | — | Product `variants.options[].stock` | per-option stock; product `stock` is null when options carry stock |
 | GET/PATCH | `/api/admin/reviews[/:id]` | `{ status: published\|removed }` |
@@ -121,7 +122,7 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | POST | `/api/admin/staff` | `{ email, fullName, staffRole, password }` add or promote staff |
 | GET/POST/PATCH | `/api/admin/categories[/:slug]` | `{ name, image, position, active }` (food categories rejected) |
 | GET | `/api/admin/finance?from=&to=` | GMV, fees, payable/pending payouts, refunds, by shop, by month |
-| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates }` |
+| GET/PUT | `/api/admin/settings` | `{ platformFeeRate, foundingQuota, homeBanner, featuredShopIds, featuredProductIds, fallbackTaxRates, payoutHold, featuredSchedule }`. `featuredSchedule: [{ kind: 'shop'|'product', targetId, startsAt, endsAt }]` (ISO times, end after start, at most 90 days, at most 24 slots; field errors `featuredSchedule` and `featuredSchedule.N.kind|targetId|startsAt|endsAt`; see "Scheduled featured slots"). `payoutHold: { enabled, days }` (boolean, whole days 1–60; default `{ enabled: false, days: 14 }`); field errors `payoutHold` and `payoutHold.days` (see "New-seller payout hold") |
 | POST | `/api/webhooks/stripe` | Stripe events (signature verified) |
 
 Order responses include `vendorOrders[].reviewedProductIds`. `POST /api/orders` returns `{ order, accessKey, payment: { mode: 'stripe', clientSecret } | { mode: 'none' } }`; guests open `/orders/:id?key=<accessKey>`.
@@ -305,6 +306,8 @@ session: `staff` for Marketplace Admin, `seller` for a seller, nothing for publi
 drafts and booth history to staff only, and a seller's withdrawn booths to that seller only. Times are ISO 8601 UTC;
 `?month=YYYY-MM` means a month in America/New_York. `phase` (`upcoming` / `live` / `ended`) is derived from the clock.
 A booth's `id` is its shop id (the database key is Bazaar Day + shop). No field is a money field.
+Every Bazaar Day carries `description` (plain text, `''` when none; migration 0020). Admin routes add `cancelReason`
+(staff-facing; `null` for days cancelled before 0020, whose reason is only in the audit log); public routes never return it.
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
@@ -324,8 +327,10 @@ A booth's `id` is its shop id (the database key is Bazaar Day + shop). No field 
 
 Body of POST/PUT: `{ name (2–80), slug (3–60, a-z0-9 and single hyphens), theme (≤60, optional), startsAt, endsAt,
 timeZone (IANA, default America/New_York), capacity (1–500), claimClosesAt (optional; empty = until the start) }`.
-`description` is accepted and ignored. Create, edit, publish and cancel are written to the audit log; the cancel reason is
-kept there.
+`description` (≤1000, optional, plain text) is stored by 0020. Create, edit, publish and cancel are written to the audit
+log; the cancel reason is also stored on the day (0020), in the same update as the status. Before 0020 is applied, a
+body with a non-empty `description` answers `503 BAZAAR_DETAILS_UNAVAILABLE` (an empty one saves as before) and the
+cancel reason is kept in the audit log only.
 
 Errors (claim and withdraw codes as agreed with the web on 2026-12-08):
 
@@ -341,13 +346,12 @@ Errors (claim and withdraw codes as agreed with the web on 2026-12-08):
 | 409 | `CONFLICT` | Status change not allowed, already in that status, or editing a cancelled day |
 | 422 | `VALIDATION_ERROR` | Field errors, including a taken or locked `slug`, an unknown `timeZone`, `capacity` below claimed booths |
 | 409 | `NOT_SUPPORTED` | Booth removal by Marketplace Admin |
+| 503 | `BAZAAR_DETAILS_UNAVAILABLE` | A non-empty `description` before migration 0020 is applied |
 
-Known gaps against the Marketplace Admin screen (#130), which need a migration after 0016:
-`description` and `cancelReason` have no column (always `''` and `null`; the cancel reason is in the audit log), and
-staff cannot remove a seller's booth (only the seller can withdraw it). A seller's own `withdrawnAt` is `null` because
-the booth history is readable by staff only. The web follows these gaps: the Marketplace Admin form has no description
-field, the booths tab offers no "Remove booth" action, and a cancelled Bazaar Day points staff to the Audit log for
-its reason. A `claimClosesAt` equal to `startsAt` means "claims stay open until the start"; the form shows it as empty.
+Known gaps against the Marketplace Admin screen (#130): staff cannot remove a seller's booth (only the seller can
+withdraw it), and a seller's own `withdrawnAt` is `null` because the booth history is readable by staff only. The web
+follows these gaps: the booths tab offers no "Remove booth" action. A day cancelled before 0020 has no stored reason, so
+its page points staff to the Audit log. A `claimClosesAt` equal to `startsAt` means "claims stay open until the start"; the form shows it as empty.
 
 ## Live store hours (migration 0017)
 
@@ -371,3 +375,190 @@ Derived on the backend at read time, in the shop's time zone (`StoreHoursStatus`
 | GET | `/api/store-hours/today` | public | up to 12 `{ shop: ShopSummary, openNow, hoursToday, opensNext }`, open shops first, then by next opening time; approved shops with hours today only |
 
 Every shop object (`/api/shops`, `/api/shops/:slug`, `/api/seller/shop`) also carries `storeHours`, `openNow`, `hoursToday` and `opensNext`. "Open" means the shop is inside its scheduled hours. Live video is not part of this.
+
+### Days off (store closures, no migration)
+
+Additive. `StoreHours` also has `closures: [{ start, end, note }]`, stored in the same `shops.store_hours` jsonb (0017's check allows the key):
+- `start` and `end`: `"YYYY-MM-DD"` in the shop's time zone, both included, `end` on or after `start`, at most 60 days long.
+- `note`: optional text for shoppers, at most 80 characters.
+- At most 12. Ones that ended before today are dropped on read and on save.
+- PUT without `closures` keeps the shop's current ones (older clients never wipe them). 422 `details` fields: `closures`, `closures.N.start` / `.end` / `.note`.
+
+`StoreHoursStatus` gains two fields, everywhere it appears (shop objects, `/api/store-hours/today` rows, `/api/me/following` rows, the seller routes and the dashboard's `today.storeHours`):
+- `closedToday`: `{ note, until, backOn }` while today is a day off, otherwise `null`. Then `openNow` is false and `hoursToday` and `opensNext` are `null`, so the shop drops out of `/api/store-hours/today`. `until` is the last closed day (back-to-back closures count as one break); `backOn` is a label such as `"Mon, Dec 14"`.
+- `nextClosure`: `{ start, end, note, label }` for the next days off that have not started, for example `label` `"Dec 24 – 26"`; otherwise `null`.
+
+## Follows and reminders (migration 0018)
+
+A signed-in member (any role) can follow an approved shop and ask to be emailed before a published Bazaar Day starts. The member is always the signed-in user; no route takes a user id. Until migration 0018 is applied, reads answer as if nothing is followed and writes answer `503 FEATURE_UNAVAILABLE`.
+
+| Method | Path | Access | Response |
+|---|---|---|---|
+| GET | `/api/shops/:slug/follow` | public | `{ following, followers }`; `following` is true only for the signed-in member who follows; `followers` counts active members; 404 for a shop that is not approved |
+| PUT | `/api/shops/:slug/follow` | signed in | follows (idempotent); returns `{ following: true, followers }` |
+| DELETE | `/api/shops/:slug/follow` | signed in | unfollows (idempotent); returns `{ following: false, followers }` |
+| GET | `/api/me/following` | signed in | up to 200 `{ shop: ShopSummary, followedAt, openNow, hoursToday, opensNext, nextBazaarDay: { slug, name, startsAt } \| null }`, newest follow first, approved shops only; `meta.total` |
+| GET | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded }` |
+| PUT | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded: true }`; 409 `BAZAAR_DAY_CANCELLED` or `BAZAAR_DAY_STARTED`; 404 for drafts and unknown days |
+| DELETE | `/api/bazaar-days/:idOrSlug/reminder` | signed in | `{ reminded: false }` (idempotent) |
+| GET | `/api/me/reminders` | signed in | up to 50 `{ id, slug, name, theme, startsAt, endsAt, timeZone, status, phase }` that have not ended, soonest first; `meta.total` |
+| GET | `/api/bazaar-days/:idOrSlug/calendar.ics` | public | `text/calendar` file (RFC 5545) with a 15-minute alarm; not a JSON envelope |
+
+Reminder emails are sent by the API itself once a minute (`REMINDERS=off` turns this off): one about 24 hours before a Bazaar Day starts (only for reminders set at least 24 hours ahead; sent until 2 hours before) and one from 15 minutes before until 30 minutes after the start. Each email names the followed makers that have a booth that day. Each reminder is claimed with a conditional update before it is sent, so several API instances never send the same email twice; a provider failure is not retried. Nothing is sent for a cancelled Bazaar Day or a disabled member.
+
+## My Shop Dashboard launch checklist, today and audience
+
+Additive fields on `GET /api/seller/dashboard` (no new route, no migration). All are computed by the API (`apps/api/src/lib/seller-onboarding.ts`) for the caller's own shop; the web only displays them.
+
+- `onboarding: { steps: [{ key, done, missing? }], done, total, next }`. `key` is one of `booth` (logo, cover photo, tagline and About the Maker story all set; this step also carries `missing`, the empty fields among `logo`, `cover`, `tagline`, `story`), `verification` (`submitted` or `verified`), `payouts` (`active`), `product` (a published product with at least 3 photos), `storeHours` (at least one weekly window) and `bazaarDay` (a claimed booth at a published Bazaar Day, past or upcoming). The `bazaarDay` step is left out (`total` 5) while no published Bazaar Day takes booth claims and the shop never had a booth. `next` is the first step not done, or `null`.
+- `today: { storeHours, hasStoreHours, nextBazaarDay }`. `storeHours` has the same shape as a shop's `openNow`/`hoursToday`/`opensNext` status. `nextBazaarDay` is the earliest published Bazaar Day that has not ended, `{ slug, name, startsAt, claimClosesAt, boothClaimed }`, or `null`.
+- `audience: { followers, newFollowers30d, buyers, repeatBuyers }`. Followers count active members only (migration 0018); both follower fields are `null` when 0018 is not applied. `buyers` is the distinct order emails of the shop's paid, not cancelled or refunded orders; `repeatBuyers` is the number of those with more than one order.
+
+Clients must tolerate an older API without these fields (the web falls back to its original four steps and hides the Today and audience panels).
+
+## Your Booth: Bazaar Days
+
+Additive field on `GET /api/shops/:slug` (no new route, no migration): `bazaarDays`, the published Bazaar Days that have not ended where the shop holds a claimed booth, soonest first, at most 4 (`apps/api/src/lib/shop-bazaar-days.ts`). Each item has the Bazaar Day summary shape `{ id, slug, name, startsAt, endsAt, timeZone, phase, status }`. It is read under the public row level security of 0015-0016 and is `[]` when those migrations are absent. The web shows a "Find us at Bazaar Days" section with Remind me and hides it when the list is empty.
+
+## Listing photo rule (WP4)
+
+`POST /api/seller/products` and `PUT /api/seller/products/:id` with `status: "published"` need at least 3 photos (`MIN_LISTING_PHOTOS` in `packages/shared`, rule in `apps/api/src/lib/listing-rules.ts`). With fewer, the API answers 422 with `details: [{ field: "images", message: "Add at least 3 photos to publish (you have N). You can save it as a draft for now." }]`. Drafts still need only one photo. A listing that was already published with fewer photos before this rule stays published and may be edited, but may not drop below `min(3, the photos it had)`. No migration; no existing listing is changed.
+
+## Review photos and Verified purchase (WP8, migration 0019)
+
+- Every review object (`/api/products/:slug`, `/api/shops/:slug`, `/api/seller/reviews`, `/api/admin/reviews`, the `POST /api/reviews` answer) carries two additive fields: `photos` (string URLs, `[]` for older reviews and before 0019) and `verifiedPurchase` (true: every review is tied to a delivered vendor order).
+- A buyer uploads each photo first with `POST /api/reviews/photos` (multipart `file`, `vendorOrderId`, and `key` for a guest), then sends the URLs in `photos` with the review. The photo is stored under a name tied to the vendor order; `POST /api/reviews` refuses (422 on `photos`) more than 3 photos, duplicates, and any URL that is not this vendor order's own upload. Buyers still can't use `POST /api/media`.
+- Rate limit: `POST /api/reviews/photos` 60 per 10 minutes per address, 30 per account.
+- Photos are written once, with the review. Moderation removes the whole review (`status: removed`); the public routes only return published reviews.
+- Before migration 0019 is applied, reviews without photos work as before; a review sent with photos gets 503 `REVIEW_PHOTOS_UNAVAILABLE`.
+
+## My Shop Dashboard Money view (WP9)
+
+Additive `money` on `GET /api/seller/payouts` (no new route, no migration), computed by the API
+(`apps/api/src/lib/seller-money.ts`) from the caller's own paid vendor orders and their `seller_transfer_operations`.
+All amounts are integer cents.
+
+- `money.timeZone`: `America/New_York`.
+- `money.weeks: [{ weekStart, orders, salesCents, feeCents, earningsCents }]`: 12 weeks, oldest first, ending with the
+  current week. `weekStart` is the Monday (`YYYY-MM-DD`, ET calendar). An order counts in the week it was placed;
+  cancelled and refunded orders count nowhere. `salesCents` is items plus shipping, `feeCents` the platform fee,
+  `earningsCents` the seller's payout amount.
+- `money.totals: { orders, salesCents, feeCents, earningsCents }`: the sum of the 12 weeks.
+- `money.payouts: { paidCents, sendingCents, needsReviewCents, readyCents, inProgressCents, lastPaidAt }`: every live
+  order (any age) is in exactly one bucket. By its transfer first: `succeeded` is paid (`lastPaidAt` is the latest
+  `completed_at`), `pending`/`in_flight` is sending, `failed`/`needs_reconciliation` is needs review. Without a transfer:
+  delivered or picked up is ready, otherwise in progress. `heldCents` is the transfers waiting for the new-seller payout
+  hold (a pending transfer with `PAYOUT_HOLD`); they are not counted as sending.
+- `money.hold`: `{ until }` (ISO) while the shop's new-seller payout hold runs, otherwise `null`.
+
+## New-seller payout hold (WP5/WP10)
+
+Marketplace Admin switches it with `payoutHold` in `PUT /api/admin/settings` (off by default). While it is on, a shop's
+Stripe transfers wait until `days` days after its first paid sale (`lib/payout-hold.ts`). Nothing changes at checkout,
+and a transfer is still queued when the order is delivered or picked up, with its amount and destination frozen. The
+transfer worker leaves it `pending` with `last_error_code = 'PAYOUT_HOLD'`, as it does for a Connect account that is
+not active yet. Transfer recovery (`bun src/jobs/recover-transfers.ts --run`, an operator command; there is no
+scheduler) sends it on its first run after the hold ends. Turning the hold off releases every held transfer on the next
+run. A transfer already in flight or sent is never affected. Funds are never pooled: Stripe Connect sends each transfer
+(separate charges and transfers).
+
+
+## Scheduled featured slots
+
+Marketplace Admin › Settings › "Scheduled features" stores `featuredSchedule` in the settings table (no migration).
+`GET /api/home` puts the slots running now (`startsAt <= now < endsAt`, earliest start first) at the front of
+`featuredShops` / `featuredProducts`, followed by the standing picks (`featuredShopIds`, `featuredProductIds`, or
+approved shops marked Featured plus Founding Makers) without repeats. Only approved shops and live listings appear;
+an ended or not-yet-started slot changes nothing. The response shape is unchanged.
+
+## Quick Open Your Shop
+
+Open Your Shop asks for the shop name and, when signed out, the account (name, email, password). What the seller makes,
+city and state are added later in My Shop Dashboard › Booth settings (`PATCH /api/seller/shop`). No migration: a shop
+created without them stores `''` in `category`, `city` and `state`, so every field keeps its type (string) and older
+clients that still send them, such as the mobile app, work unchanged. Until city and state are set:
+
+- the launch checklist's booth step lists `location` in `missing`, and `GET /api/admin/sellers` lists it in
+  `boothProfileMissing`;
+- `PATCH /api/admin/sellers/:id` with `status: approved` answers 409 `LOCATION_REQUIRED`, so the shop never appears
+  publicly without its city and state (buyers see city and state only, never a home address).
+
+## Live booths, doorbell and web push (migration 0021)
+
+All of it is off unless the API has its keys: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (video) and
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (push; `bun run src/jobs/vapid-keys.ts` prints a pair).
+Without migration 0021 the reads answer "not live" and the writes answer 503 `FEATURE_UNAVAILABLE`.
+
+| Route | Who | Answer |
+| --- | --- | --- |
+| `GET /api/push/config` | anyone | `{ enabled, publicKey }` |
+| `PUT /api/push/subscription` | member | body `{ endpoint, keys: { p256dh, auth } }` (https endpoint); `{ subscribed: true }`; 503 `PUSH_UNAVAILABLE` without VAPID keys |
+| `DELETE /api/push/subscription` | member | body `{ endpoint }`; removes only the caller's own subscription; `{ subscribed: false }` |
+| `POST /api/push/test` | member | sends a test notification to the caller's devices: `{ devices, sent }` |
+| `GET /api/live` | anyone | booths live now: `{ enabled, booths: [{ shop, session }] }` |
+| `GET /api/shops/:slug/live` | anyone | `{ enabled, live }`, where `live` is the open session or `null` |
+| `POST /api/shops/:slug/live/viewer` | member | `{ url, token, room, session }` (view-only, hidden, 2 h); 409 `NOT_LIVE`, 503 `LIVE_UNAVAILABLE` |
+| `POST /api/shops/:slug/doorbell` | member | `{ rung, notified }`; 409 `OWN_SHOP`; 429 `RATE_LIMITED` with `Retry-After` (one ring per member and booth every 10 minutes) |
+| `GET /api/seller/live` | approved seller | `{ enabled, canGoLive, pushEnabled, devices, session, rings: [{ at, firstName }] }` |
+| `POST /api/seller/live/start` | approved seller | body `{ title }` (at most 120); `{ session, url, token, room }` (camera and microphone only, 4 h). Followers get one "live now" push per session |
+| `POST /api/seller/live/heartbeat` | approved seller | `{ session }`; keeps the session open; a session with no heartbeat for 90 s counts as ended |
+| `POST /api/seller/live/end` | approved seller | `{ ended }` |
+
+Buyers see a first name only on a doorbell ring, never an email.
+
+## Shipping with Shippo (migration 0022)
+
+Plan: `docs/SHIPPO_INTEGRATION_PLAN.md`. Off unless the API has `SHIPPO_API_TOKEN` (outside production only a
+`shippo_test_` token is accepted; a live token needs `SHIPPO_LIVE_APPROVED=true`). Until migration 0022 is applied the
+setup reads as unavailable and writes answer 503 `FEATURE_UNAVAILABLE`. Every route acts on the signed-in seller's
+own shop. Addresses are private: returned only to that seller and sent only to Shippo.
+
+### Seller setup
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/seller/shipping/setup` | `{ available, liveRates, defaultParcelPresetId, shipFrom, returnAddress, parcelPresets, maxParcelPresets, missing }`. `missing` lists `shipFrom`, `parcelPreset` and `defaultParcelPreset` while they are absent |
+| `PUT /api/seller/shipping/addresses/:kind` | `kind` is `ship-from` or `return`. Body `{ name, line1, line2?, city, state, zip, phone?, isHomeAddress?, homeAddressAcknowledged? }`. Answers the address `{ name, line1, line2, city, state, zip, phone, isHomeAddress, homeAddressAcknowledged, validated }`. A home return address needs `homeAddressAcknowledged: true` (422 otherwise). An address Shippo cannot verify answers 422 on `line1`; if Shippo is unreachable it is saved with `validated: false` |
+| `DELETE /api/seller/shipping/addresses/:kind` | `{ removed }`. 409 `LIVE_RATES_ON` for the ship-from address while live rates are on |
+| `POST /api/seller/shipping/presets` | Body `{ name, lengthTenthsIn, widthTenthsIn, heightTenthsIn, weightOz }` (integers: tenths of an inch and ounces). Answers the preset with its `id`. The first preset becomes the default. 409 `TOO_MANY_PRESETS` past 10 |
+| `PUT /api/seller/shipping/presets/:id` | Same body; answers the preset |
+| `DELETE /api/seller/shipping/presets/:id` | `{ removed }`. 409 `PRESET_IN_USE` for the default preset while live rates are on |
+| `PUT /api/seller/shipping/live-rates` | Body `{ liveRates, defaultParcelPresetId? }`. Answers the setup. Turning on needs Shippo (503 `SHIPPING_UNAVAILABLE`), a ship-from address and a default preset (409 `LIVE_RATES_INCOMPLETE` with details) |
+
+`GET /api/seller/shipping` may now include `liveRates` and `defaultParcelPresetId` beside the flat-rate fields, and
+`PUT /api/seller/shipping` keeps them unchanged.
+
+### Live rates at checkout
+
+Additive fields; a client that ignores them keeps the flat rate behaviour.
+
+- `POST /api/checkout/quote` also accepts `destination.line1`, `destination.line2`, `destination.city` and
+  `shipping: { [shopId]: { quoteId } }`. Each shop in the answer adds `liveRates`, `shippingMethod`
+  (`flat` | `live` | `pickup`), `shippingOptions: [{ quoteId, carrier, service, amountCents, estimatedDays, expiresAt }]`
+  and `selectedQuoteId`. Options appear only when the shop switched live rates on, the shop ships and its flat rules
+  would charge (free shipping wins), Shippo is configured and the destination is a full US street address. The
+  selected option (the requested `quoteId` when offered, otherwise the cheapest) is that shop's `shippingCents`. Any
+  Shippo error, timeout or missing setup falls back to the flat rate. Quotes last 20 minutes.
+- `POST /api/orders` accepts the same `shipping` map. Only quote ids are read; the amount is the stored quote's.
+  409 `SHIPPING_RATE_EXPIRED` (expired or already used) or 409 `SHIPPING_RATE_CHANGED` (the bag, the address or the
+  shop no longer matches the quote), each with `details: [{ field: shopId, message }]`. The client asks for a new quote
+  and lets the buyer review it. A vendor order that used a live rate records `shipping_method = 'live'` and its quote.
+
+### Shipping labels
+
+VoxBooths' own Shippo account pays for labels. The cost is recorded on the vendor order and **deducted from the seller
+transfer**: the transfer sends `payoutCents - labelCostCents` (no transfer when that is 0). A label can't be bought or
+voided once the transfer is queued. All routes need the shop owner (shop status allowing fulfillment) and 503
+`SHIPPING_UNAVAILABLE` without Shippo.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/seller/orders/:id/label-rates` | Body `{ parcelPresetId }` or `{ parcel: { lengthTenthsIn, widthTenthsIn, heightTenthsIn, weightOz } }`. Answers `{ buyerPaidShippingCents, payoutCents, labelCostCents, availableCents, rates: [{ rateId, carrier, service, amountCents, estimatedDays, expiresAt, affordable, payoutAfterLabelCents }] }`. Rates last 20 minutes. 409 `ORDER_NOT_AWAITING_SHIPMENT`, `PAYMENT_NOT_CONFIRMED`, `PAYOUT_ALREADY_SENT`, `LABEL_EXISTS`, `SHIP_FROM_REQUIRED`; 502 `SHIPPING_PROVIDER_ERROR` |
+| `POST /api/seller/orders/:id/labels` | Body `{ rateId, parcelPresetId \| parcel }` (the same package as the rates). Answers the shipment `{ id, status, carrier, service, trackingNumber, trackingUrl, labelCostCents, purchasedAt, voidedAt }`. The cost is the stored rate's, never the client's. 409 `LABEL_RATE_EXPIRED`, `LABEL_EXCEEDS_PAYOUT`, `LABEL_EXISTS` and the rate errors above; 502 `LABEL_PURCHASE_FAILED` (nothing recorded; a label Shippo sold that can't be recorded is voided again) |
+| `GET /api/seller/shipments/:id/label` | The label PDF (`application/pdf`, `Cache-Control: no-store`), streamed through the API. 409 `LABEL_VOIDED` |
+| `POST /api/seller/shipments/:id/void` | Answers the shipment: `voided` (cost back in the payout), or `void_requested` while the carrier decides. 409 `LABEL_NOT_VOIDABLE`, `LABEL_VOID_REFUSED`, `PAYOUT_ALREADY_SENT` |
+
+Additive fields: `GET /api/seller/orders` adds `shipment` (the label that isn't voided, or null) and `labelCostCents`;
+`GET /api/seller/payouts` adds `labelCostCents` to each order, `money.weeks[].labelCents` and `money.totals.labelCents`
+(earnings and payout buckets are after labels; `availableCents` and `pendingCents` too); `GET /api/admin/finance` adds
+`labelCostsCents` (payable and pending are after labels).

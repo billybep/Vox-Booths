@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react'
-import { ArrowLeft, CheckCircle2, CreditCard, Lock, MapPin, ShieldCheck, Star, Truck } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, CreditCard, ImagePlus, Lock, MapPin, ShieldCheck, Star, Truck } from 'lucide-react'
 import { US_STATES, checkoutState } from '@voxbazaar/shared'
 import { api } from '../api'
 import { config } from '../config'
@@ -88,7 +88,11 @@ export function CheckoutPage() {
   const [form, setForm] = useState<Form>({ email: '', fullName: '', phone: '', line1: '', line2: '', city: '', state: '', zip: '' })
   const [status, setStatus] = useState<{ busy: boolean; error: any }>({ busy: false, error: null })
   const [recoveryPickup, setRecoveryPickup] = useState(false)
-  const { quote, error, loading } = useQuote({ state: form.state, zip: form.zip })
+  // Chosen live carrier rate per shop (quote id). The API keeps the amounts; the page only sends the ids back.
+  const [rateChoice, setRateChoice] = useState<Record<string, string>>({})
+  const [rateRefresh, setRateRefresh] = useState(0)
+  const streetReady = !!(form.line1.trim() && form.city.trim() && form.state && /^\d{5}(-\d{4})?$/.test(form.zip.trim()))
+  const { quote, error, loading } = useQuote(streetReady ? { state: form.state, zip: form.zip, line1: form.line1, line2: form.line2, city: form.city } : { state: form.state, zip: form.zip }, rateChoice, rateRefresh)
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const errs = fieldErrors(status.error)
   useEffect(() => { if (user) setForm((f) => ({ ...f, email: f.email || user.email, fullName: f.fullName || user.fullName })) }, [user])
@@ -101,6 +105,8 @@ export function CheckoutPage() {
   // A reservation may have consumed the final item before its response was lost. Keep the form accessible;
   // the server only replays a matching existing intent in this mode. Never trust this quote to create an order.
   const needsAddress = recoveryOnly ? !recoveryPickup : quote.shops.some((s: any) => s.delivery === 'ship')
+  // Every shop showing live rates sends the rate it shows (the buyer's pick, or the cheapest the API selected).
+  const shippingChoice = Object.fromEntries(quote.shops.filter((g: any) => g.selectedQuoteId).map((g: any) => [g.shopId, { quoteId: g.selectedQuoteId }]))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (submitting.current || finished.current || loading || !sessionReady) return
@@ -112,13 +118,16 @@ export function CheckoutPage() {
         items: cart.payload, delivery: cart.delivery,
         contact: { email: form.email, fullName: form.fullName, phone: form.phone },
         address: needsAddress ? { line1: form.line1, line2: form.line2, city: form.city, state: form.state, zip: form.zip } : { state: form.state, zip: form.zip },
+        ...(!recoveryOnly && Object.keys(shippingChoice).length ? { shipping: shippingChoice } : {}),
       }, JSON.stringify([config.apiUrl, user?.id || 'guest', cart.checkoutIntentId]), recoveryOnly)
       finished.current = true
       rememberOrder(order.id, accessKey)
       // The URL preserves the existing order reference across refresh, even with sessionStorage blocked.
       // Keep the bag until that reference has loaded; a refresh during navigation can safely retry the original key.
       navigate(`/orders/${encodeURIComponent(order.id)}?placed=1&bag=${encodeURIComponent(cart.checkoutIntentId)}&key=${encodeURIComponent(accessKey)}${payment?.clientSecret ? '&pay=1' : ''}`)
-    } catch (err) {
+    } catch (err: any) {
+      // A chosen carrier rate expired or no longer fits the bag: ask for fresh rates and let the buyer review them.
+      if (err?.code === 'SHIPPING_RATE_EXPIRED' || err?.code === 'SHIPPING_RATE_CHANGED') { setRateChoice({}); setRateRefresh((n) => n + 1) }
       setStatus({ busy: false, error: explainError(err, CHECKOUT_ERRORS) })
       setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 50)
     } finally { submitting.current = false }
@@ -170,10 +179,17 @@ export function CheckoutPage() {
 
         <section className="vb-commerce-card">
           <h2>Delivery</h2>
-          {quote.shops.map((g: any) => { const n = g.items.reduce((a: number, l: any) => a + l.quantity, 0); return <div className="vb-commerce-shipping-option" key={g.shopId}>{g.delivery === 'pickup' ? <MapPin size={21} /> : <Truck size={21} />}
+          {quote.shops.map((g: any) => { const n = g.items.reduce((a: number, l: any) => a + l.quantity, 0); return <div className={'vb-commerce-shipping-option' + (g.shippingOptions?.length ? ' flex-wrap' : '')} key={g.shopId}>{g.delivery === 'pickup' ? <MapPin size={21} /> : <Truck size={21} />}
             <div><b>{g.shop.name} · {n} {n === 1 ? 'item' : 'items'}</b>
               <small>{g.delivery === 'pickup' ? `Local pickup in ${g.shop.city}, ${g.shop.state}. The maker will message you a pickup time.` : `Ships from ${g.shop.city}, ${g.shop.state} · ready in ${processingLabel(g.processingDays)} · ${g.shippingCents ? formatCents(g.shippingCents) : 'Free shipping'}`}</small></div>
-            <a href={href('/cart')}>Change</a></div> })}
+            <a href={href('/cart')}>Change</a>
+            {g.delivery === 'ship' && g.shippingOptions?.length > 0 && <fieldset className="mt-3 basis-full border-0 p-0" data-testid={'rates-' + g.shopId}>
+              <legend className="mb-2 text-sm font-semibold">Shipping service</legend>
+              <div className="grid gap-2">{g.shippingOptions.map((o: any) => { const on = o.quoteId === (g.shippingOptions.some((x: any) => x.quoteId === rateChoice[g.shopId]) ? rateChoice[g.shopId] : g.selectedQuoteId); return <label key={o.quoteId} className={'vb-commerce-method items-center !p-3 text-sm' + (on ? ' chosen' : '')}>
+                <input type="radio" name={'rate-' + g.shopId} checked={on} disabled={status.busy || loading} onChange={() => setRateChoice((c) => ({ ...c, [g.shopId]: o.quoteId }))} />
+                <span className="flex-1">{o.carrier} {o.service}{o.estimatedDays != null && <small className="block text-muted">Estimated {o.estimatedDays} {o.estimatedDays === 1 ? 'day' : 'days'} in transit</small>}</span>
+                <b>{formatCents(o.amountCents)}</b></label> })}</div>
+            </fieldset>}</div> })}
         </section>
 
         <section className="vb-commerce-card vb-commerce-form">
@@ -205,20 +221,53 @@ export function CheckoutPage() {
   </div>
 }
 
+const MAX_REVIEW_PHOTOS = 3
+
 function ReviewForm({ vo, item, accessKey, onDone }: { order: any; vo: any; item: any; accessKey: string | null; onDone: () => void }) {
   const [rating, setRating] = useState(0), [body, setBody] = useState(''), [error, setError] = useState<any>(null), [busy, setBusy] = useState(false)
+  // WP8: up to 3 photos, each uploaded when picked (POST /api/reviews/photos), sent as URLs with the review.
+  const [photos, setPhotos] = useState<string[]>([]), [uploading, setUploading] = useState(false)
+  const base = 'rv-' + vo.id + item.productId
+  const pick = async (files: FileList | null) => {
+    const room = MAX_REVIEW_PHOTOS - photos.length
+    const chosen = Array.from(files || []).slice(0, room)
+    if (!chosen.length) return
+    setUploading(true); setError(null)
+    try {
+      for (const file of chosen) {
+        const { url } = await api.reviews.uploadPhoto(file, { vendorOrderId: vo.id, key: accessKey })
+        setPhotos((list) => (list.length < MAX_REVIEW_PHOTOS ? [...list, url] : list))
+      }
+    } catch (err) { setError(err) } finally { setUploading(false) }
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null)
-    try { await api.reviews.create({ vendorOrderId: vo.id, productId: item.productId, rating, body, key: accessKey }); onDone() } catch (err) { setError(err) } finally { setBusy(false) }
+    try { await api.reviews.create({ vendorOrderId: vo.id, productId: item.productId, rating, body, key: accessKey, ...(photos.length ? { photos } : {}) }); onDone() } catch (err) { setError(err) } finally { setBusy(false) }
   }
+  const errs = fieldErrors(error)
   return <form className="vb-review-form" onSubmit={submit}>
     <b>Review {item.title}</b>
     <StarInput value={rating} onChange={setRating} />
-    <FieldError message={fieldErrors(error).rating} />
-    <label className="vb-sr-only" htmlFor={'rv-' + vo.id + item.productId}>Your review</label>
-    <textarea id={'rv-' + vo.id + item.productId} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What did you love? How was the quality, packaging, communication?" />
-    {error && !fieldErrors(error).rating && <FormAlert error={error} />}
-    <button className="vb-outline-button" type="submit" disabled={busy || !rating}>{busy ? 'Posting…' : 'Post review'}</button>
+    <FieldError message={errs.rating} />
+    <label className="vb-sr-only" htmlFor={base}>Your review</label>
+    <textarea id={base} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What did you love? How was the quality, packaging, communication?" />
+    <div className="flex flex-col gap-2" data-review-photo-picker>
+      <span id={base + '-photos'} className="text-sm font-semibold text-ink">Photos <small className="font-normal text-muted">(optional, up to {MAX_REVIEW_PHOTOS})</small></span>
+      {photos.length > 0 && <ul aria-labelledby={base + '-photos'} className="m-0 flex list-none flex-wrap gap-2 p-0">
+        {photos.map((src, i) => <li key={src} className="relative">
+          <img src={src} alt={`Your photo ${i + 1}`} className="size-20 rounded-lg border border-line object-cover" />
+          <button type="button" className="vbx-btn-outline mt-1 min-h-9 w-20 px-2 text-xs" onClick={() => setPhotos((list) => list.filter((x) => x !== src))}>Remove<span className="sr-only"> photo {i + 1}</span></button>
+        </li>)}
+      </ul>}
+      {photos.length < MAX_REVIEW_PHOTOS && <label className="vbx-btn-outline min-h-11 w-fit cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vb-blue">
+        <ImagePlus size={16} aria-hidden="true" /> {uploading ? 'Uploading…' : photos.length ? 'Add another photo' : 'Add photos'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={uploading || busy} aria-describedby={base + '-photos'}
+          onChange={(e) => { const input = e.currentTarget; pick(input.files).finally(() => { input.value = '' }) }} />
+      </label>}
+      <FieldError message={errs.photos || errs.file} />
+    </div>
+    {error && !errs.rating && !errs.photos && !errs.file && <FormAlert error={error} />}
+    <button className="vb-outline-button" type="submit" disabled={busy || uploading || !rating}>{busy ? 'Posting…' : 'Post review'}</button>
   </form>
 }
 

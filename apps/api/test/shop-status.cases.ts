@@ -53,6 +53,7 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
   }
   else if (text.startsWith('update threads set messages =')) result = [{ id: values[1], shop_id: 'shop-approved', buyer_email: 'buyer@example.test', buyer_name: 'Buyer', product_id: null, product_title: null, messages: [], updated_at: '2026-11-02T00:00:00Z' }]
   else if (text.startsWith('select 1 from products where slug =')) result = []
+  else if (text.startsWith("select value from settings where key = 'payoutHold'")) result = []   // new-seller payout hold: off
   else if (text.startsWith('insert into products')) result = [{ id: values[0], slug: values[1], shop_id: values[2], title: values[3], status: values.at(-1), images: [], tags: [] }]
   else throw new Error(`Unexpected fixture SQL: ${text}`)
   return Promise.resolve(structuredClone(result))
@@ -97,7 +98,8 @@ async function call(status: string, method: string, path: string, body?: unknown
   return { status: res.status, json: await res.json() as any }
 }
 const touched = (prefix: string) => queries.some(q => q.text.startsWith(prefix))
-const listing = { title: 'Hand-thrown mug', category: 'ceramics', priceCents: 2500, images: ['https://img.example.test/mug.jpg'], stock: 3, status: 'published' }
+// A draft: publishing needs 3 photos (lib/listing-rules.ts, tested on its own); these cases are about other rules.
+const listing = { title: 'Hand-thrown mug', category: 'ceramics', priceCents: 2500, images: ['https://img.example.test/mug.jpg'], stock: 3, status: 'draft' }
 
 describe('shop status enforcement (D5)', () => {
   test.each(STATUSES)('a %s seller keeps read-only access to their own shop data', async (status) => {

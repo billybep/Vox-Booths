@@ -1,6 +1,6 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
-import { Camera, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
+import { CalendarDays, CalendarOff, Camera, ChevronRight, Clock3, Globe2, MapPin, MessageCircle, Package, ShieldCheck, Store, Truck } from 'lucide-react'
 import { US_STATES, categoryLabel } from '@voxbazaar/shared'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -11,6 +11,10 @@ import { AskMaker, ReportLink } from './Product'
 import { Stars, ReviewList, VerifiedBadge } from '../components/Reviews'
 import { formatCents, processingLabel } from '../lib/format'
 import { href, navigate, withQuery } from '../lib/router'
+import { WordReveal } from '../motion/WordReveal'
+import { FollowButton, RemindMeButton, useFollow } from '../features/follows'
+import { DoorbellButton, LiveBadge, LiveViewer, useBoothLive } from '../features/live'
+import { dayWhen } from '../lib/bazaarDays'
 
 const STATES = US_STATES as Record<string, string>
 const safeLink = (v: unknown) => { try { const u = new URL(String(v || '')); return ['http:', 'https:'].includes(u.protocol) ? u.href : null } catch { return null } }
@@ -39,10 +43,36 @@ const SORTS: [string, string, (a: any, b: any) => number][] = [
   ['price-desc', 'Price: high to low', (a, b) => b.fromPriceCents - a.fromPriceCents],
 ]
 
-function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?: any[]; reviews?: any[] }) {
+type BoothDay = { id: string; slug: string; name: string; startsAt: string; endsAt: string; timeZone: string; phase: string; status?: string }
+
+/** The Bazaar Days where this maker has a booth (from GET /api/shops/:slug; published days that have not ended). */
+function BoothBazaarDays({ shopName, days, accentTitle }: { shopName: string; days: BoothDay[]; accentTitle: string }) {
+  const [note, setNote] = useState('')
+  return <section id="bazaar-days" className="vb-shell mt-8 scroll-mt-32 md:mt-10" aria-labelledby="booth-days-title">
+    <h2 id="booth-days-title" className={accentTitle}><WordReveal text="Find us at Bazaar Days" /></h2>
+    <p className="m-0 mt-1 text-sm text-muted">{shopName} has a booth at {days.length === 1 ? 'this live market day' : 'these live market days'}.</p>
+    <ul className="m-0 mt-4 grid list-none gap-3 p-0 md:grid-cols-2">
+      {days.map((d) => <li key={d.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center" data-booth-day={d.slug}>
+        <a href={href('/bazaar-days/' + d.slug)} className="flex min-w-0 flex-1 items-center gap-3 text-ink no-underline hover:text-vb-link">
+          <CalendarDays size={20} aria-hidden="true" className="shrink-0 text-[var(--booth-accent)]" />
+          <span className="min-w-0 flex-1"><b className="flex flex-wrap items-center gap-2 text-[15px]">{d.name}{d.phase === 'live' && <span className="rounded-full bg-live/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-[.08em] text-live-ink">Live now</span>}</b>
+            <span className="block text-[14px] text-muted">{dayWhen(d)}</span></span>
+          <ChevronRight size={17} aria-hidden="true" className="shrink-0 text-muted sm:hidden" />
+        </a>
+        {d.phase === 'upcoming' && <RemindMeButton day={d} onNote={setNote} className="vbx-btn-outline min-h-11 shrink-0" />}
+      </li>)}
+    </ul>
+    <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-muted">{note}</p>
+  </section>
+}
+
+function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop: any; products?: any[]; reviews?: any[]; bazaarDays?: BoothDay[] }) {
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('newest')
   const contactRef = useRef<HTMLElement>(null)
+  const follow = useFollow(shop.slug, shop.name)
+  const live = useBoothLive(shop.slug)
+  const [bellNote, setBellNote] = useState('')
   const accent = readableAccent(shop.brandColor)
   const site = safeLink(shop.website), insta = safeLink(shop.instagram)
   const s = shop.shipping || {}
@@ -65,7 +95,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
   }, [products, active, sort])
 
   const contact = () => { contactRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => contactRef.current?.querySelector<HTMLElement>('textarea, input')?.focus({ preventScroll: true }), 400) }
-  const sectionNav = [['shop', 'Shop'], ['about', 'About the Maker'], ['policies', 'Policies'], ['reviews', `Reviews${shop.ratingCount ? ` (${shop.ratingCount})` : ''}`]]
+  const sectionNav = [['shop', 'Shop'], ...(bazaarDays.length ? [['bazaar-days', 'Bazaar Days']] : []), ['about', 'About the Maker'], ['policies', 'Policies'], ['reviews', `Reviews${shop.ratingCount ? ` (${shop.ratingCount})` : ''}`]]
   const sectionTitle = 'm-0 font-display text-[24px] leading-tight md:text-[28px]'
   const kicker = 'm-0 mb-2 text-[11px] font-bold uppercase tracking-[.13em]'
 
@@ -84,25 +114,32 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
           <Media src={shop.logo} alt={`${shop.name} logo`} eager className="size-full" fallback={<span aria-hidden="true" className="grid size-full place-items-center bg-[var(--booth-accent)] font-display text-3xl font-semibold text-white">{shop.name[0]}</span>} />
         </div>
         <div className="min-w-0 md:pt-4">
-          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent)]'}><Store size={13} aria-hidden="true" /> {shop.founding ? 'Founding Maker' : 'Independent maker'}</p>
-          <h1 className="m-0 font-display text-[30px] font-semibold leading-[1.1] tracking-[-.02em] [text-wrap:balance] md:text-[40px]">{shop.name}</h1>
+          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent)]'}><Store size={13} aria-hidden="true" /> {shop.founding ? 'Founding Maker' : 'Independent maker'}{live.live && <a href="#live" className="ml-1 no-underline"><LiveBadge /></a>}</p>
+          <h1 className="m-0 font-display text-[30px] font-semibold leading-[1.1] tracking-[-.02em] [text-wrap:balance] md:text-[40px]"><WordReveal text={shop.name} /></h1>
           {shop.tagline && <p className="m-0 mt-2 max-w-[44rem] text-[16px] leading-relaxed text-ink-soft">{shop.tagline}</p>}
           <ul className="m-0 mt-3 flex list-none flex-wrap items-center gap-x-4 gap-y-2 p-0 text-[13px] text-muted [&_.vb-stars]:m-0">
             {shop.verified && <li><VerifiedBadge /></li>}
             {shop.ratingCount > 0 && <li><a href="#reviews" className="no-underline"><Stars value={shop.ratingAvg} count={shop.ratingCount} size={13} /></a></li>}
             <li className="flex items-center gap-1"><MapPin size={14} aria-hidden="true" /> {shop.city}, {shop.stateName || STATES[shop.state] || shop.state}</li>
-            {shop.hoursToday != null && <li className={'flex items-center gap-1 ' + (shop.openNow ? 'font-semibold text-live-ink' : '')}>
+            {shop.closedToday ? <li className="flex items-center gap-1" data-booth-hours>
+              <Clock3 size={14} aria-hidden="true" />Closed today{shop.closedToday.note ? ` (${shop.closedToday.note})` : ''} · back {shop.closedToday.backOn}</li>
+            : shop.hoursToday != null && <li className={'flex items-center gap-1 ' + (shop.openNow ? 'font-semibold text-live-ink' : '')} data-booth-hours>
               <Clock3 size={14} aria-hidden="true" />{shop.openNow ? <>Open now · {shop.hoursToday}</> : <>Closed now · {shop.opensNext ? `opens ${shop.opensNext}` : `today ${shop.hoursToday}`}</>}</li>}
+            {shop.nextClosure && !shop.closedToday && <li className="flex items-center gap-1" data-booth-closure><CalendarOff size={14} aria-hidden="true" />Closed {shop.nextClosure.label}{shop.nextClosure.note ? ` (${shop.nextClosure.note})` : ''}</li>}
             {shop.category && <li>{categoryLabel(shop.category)}</li>}
             <li>{products.length} {products.length === 1 ? 'item' : 'items'}</li>
+            {follow.followersLabel && <li>{follow.followersLabel}</li>}
             {since && <li>On VoxBooths since {since}</li>}
           </ul>
         </div>
         <div className="flex flex-wrap gap-2 md:col-span-2 lg:col-span-1 lg:justify-end lg:pb-1">
           <button type="button" onClick={contact} className="vbx-btn flex-1 border-[var(--booth-accent)] bg-[var(--booth-accent)] hover:border-[var(--booth-accent)] hover:bg-[var(--booth-accent)] hover:brightness-110 sm:flex-none"><MessageCircle size={17} aria-hidden="true" /> Message the maker</button>
+          <FollowButton follow={follow} className="flex-1 sm:flex-none" />
+          {live.enabled && !live.live && <DoorbellButton shopSlug={shop.slug} shopName={shop.name} onNote={setBellNote} className="flex-1 sm:flex-none" />}
           {site && <a className="vbx-btn-outline min-h-12" href={site} target="_blank" rel="noopener noreferrer"><Globe2 size={16} aria-hidden="true" /> Website</a>}
           {insta && <a className="vbx-btn-outline min-h-12" href={insta} target="_blank" rel="noopener noreferrer"><Camera size={16} aria-hidden="true" /> Instagram</a>}
         </div>
+        <p role="status" className="m-0 text-[14px] text-ink-soft empty:hidden md:col-span-2 lg:col-span-3 lg:text-right">{bellNote || follow.note}</p>
       </div>
 
       <nav aria-label="Booth sections" className="mt-6 border-b border-line md:mt-8">
@@ -112,8 +149,12 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
       </nav>
     </div>
 
+    {live.live && <div id="live" className="vb-shell mt-8 scroll-mt-24"><LiveViewer shopSlug={shop.slug} shopName={shop.name} session={live.live} /></div>}
+
+    {bazaarDays.length > 0 && <BoothBazaarDays shopName={shop.name} days={bazaarDays} accentTitle={sectionTitle} />}
+
     {featured.length > 0 && <section className="vb-shell mt-10" aria-labelledby="featured-title">
-      <h2 id="featured-title" className={sectionTitle}>Featured</h2>
+      <h2 id="featured-title" className={sectionTitle}><WordReveal text="Featured" /></h2>
       <ProductGrid className="mt-5 md:grid-cols-4">{featured.slice(0, 4).map((p) => <li key={p.id}><ProductCard product={p} showShop={false} /></li>)}</ProductGrid>
     </section>}
 
@@ -121,7 +162,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
     <section id="shop" className="vb-shell mt-8 scroll-mt-32 md:mt-10" aria-labelledby="shop-title">
       <div className="lg:grid lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-10">
         <div>
-          <h2 id="shop-title" className={sectionTitle}>Shop {shop.name}</h2>
+          <h2 id="shop-title" className={sectionTitle}><WordReveal text={`Shop ${shop.name}`} /></h2>
           <p className="m-0 mb-4 mt-1 text-sm text-muted lg:mb-5">Browse by what this maker lists.</p>
           <ul aria-label="Collections" className="scroll-row m-0 -mx-4 flex list-none gap-2 px-4 pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0">
             {filters.map((f) => { const n = products.filter(f.test).length, on = f.key === active.key
@@ -151,7 +192,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
       <div className="vb-shell grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-14">
         <div className="min-w-0">
           <p className={kicker + ' text-[var(--booth-accent)]'}>Behind the brand</p>
-          <h2 id="about-title" className={sectionTitle}>About the Maker</h2>
+          <h2 id="about-title" className={sectionTitle}><WordReveal text="About the Maker" /></h2>
           <p className="m-0 mt-4 max-w-[40rem] whitespace-pre-line text-[16px] leading-relaxed text-ink-soft">{shop.story || `${shop.name} is an independent maker in ${shop.city}, ${shop.stateName || shop.state}. Use “Message the maker” to ask about their work.`}</p>
           <dl className="m-0 mt-6 grid max-w-[40rem] grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
             <div><dt className="font-semibold text-ink">Based in</dt><dd className="m-0 text-muted">{shop.city}, {shop.stateName || shop.state}</dd></div>
@@ -171,7 +212,7 @@ function ShopView({ shop, products = [], reviews = [] }: { shop: any; products?:
     {/* Policies */}
     <section id="policies" className="vb-shell mt-12 scroll-mt-32" aria-labelledby="policies-title">
       <p className={kicker + ' text-[var(--booth-accent)]'}>Order with confidence</p>
-      <h2 id="policies-title" className={sectionTitle}>Shop policies</h2>
+      <h2 id="policies-title" className={sectionTitle}><WordReveal text="Shop policies" /></h2>
       <ul className="m-0 mt-6 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
         {[
           [Clock3, 'Processing time', `Ready to ship in ${processingLabel(s.processingDays)}. Made-to-order items may take longer; each listing shows its own time.`],

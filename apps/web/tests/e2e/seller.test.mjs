@@ -41,6 +41,25 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.ok(await successShown(page, 'Product saved') > 0)
   })
 
+  test('publishing needs 3 photos: the API error shows, and the listing can be saved as a draft', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const { page } = await open('/studio/products/new')
+    await hydrated(page, 'form button[type=submit]')
+    await page.getByLabel('Title (required)').fill('Photo rule listing')
+    await page.getByLabel('Category (required)').selectOption({ index: 1 })
+    await page.getByLabel('Price (required)').fill('25')
+    await page.locator('input[type=file][accept^="image"]').setInputFiles({ name: 'one.png', mimeType: 'image/png', buffer: PNG })
+    assert.ok(await until(async () => (await text(page.locator('[data-photo-count]'))) === '1 of 3 needed to publish'), 'upload counted')
+    await saveEditor(page)
+    assert.match(await text(page.locator('form')), /Add at least 3 photos to publish \(you have 1\)\. You can save it as a draft for now\./)
+    assert.equal(await successShown(page, 'Product saved'), 0)
+    await page.locator('input[name=product-status][value=draft]').check()
+    assert.equal(await text(page.locator('[data-photo-count]')), '1 of 8 photos')
+    await saveEditor(page)
+    await until(() => /^\/studio\/products\/prd_new_/.test(new URL(page.url()).pathname))
+    assert.equal(lastBody('POST', '/api/seller/products').status, 'draft')
+  })
+
   test('editing sends the loaded version, and variant stock goes with it', async () => {
     const { page } = await open('/studio/products/prd_001')
     const loaded = api.product('prd_001').updatedAt
@@ -130,6 +149,31 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(await card.locator('[role=alert]').count(), 0)
   })
 
+  test('money view: earnings by week and pending vs paid payouts, with a table of every week', async () => {
+    api.setPayout('active')
+    const { page, errors } = await open('/studio/payouts')
+    await hydrated(page, '[data-money=total]')
+    assert.equal(await text(page.locator('[data-money=total]')), '$1,360.90')   // 31 sample orders × $43.90, from the API
+    assert.match(await text(page.locator('main')), /from 31 orders/)
+    assert.match(await text(page.locator('[data-payout=paid]')), /Paid to your bank.*Last payout sent Dec 11, 2026.*\$878\.00/s)
+    assert.match(await text(page.locator('[data-payout=sending]')), /\$43\.90/)
+    assert.equal(await page.locator('[data-payout=needsReview]').count(), 0, 'no review row when nothing needs it')
+    await page.getByText('Show as a table').click()
+    const rows = page.locator('table[data-money=weeks] tbody tr')
+    assert.equal(await rows.count(), 12)
+    assert.match(await text(rows.first()), /3\s*\$138\.00\s*−\$6\.30\s*\$131\.70/)   // this week first
+    assert.deepEqual(errors, [])
+  })
+
+  test('money view: a new shop under the payout hold sees the date and the held amount', async () => {
+    api.reset('pending'); api.setRole('seller')
+    const { page, errors } = await open('/studio/payouts')
+    await hydrated(page, '[data-payout-hold]')
+    assert.match(await text(page.locator('[data-payout-hold]')), /Your first payouts are on hold until Jan 4, 2027\./)
+    assert.match(await text(page.locator('[data-payout=held]')), /On hold for new shops.*Sent after Jan 4, 2027.*\$43\.90/s)
+    assert.deepEqual(errors, [])
+  })
+
   test('payout setup when Stripe is unavailable explains it and changes nothing', async () => {
     api.setPayout('not_connected')
     const { page } = await open('/studio/payouts')
@@ -147,5 +191,26 @@ describe('seller dashboard (mock-backed)', { skip: suite.skip }, () => {
     await page.locator('form button[type=submit]:visible').first().click(); await page.waitForTimeout(600)
     assert.equal(await text(page.locator('#shipping-alert [role=alert]')), SHOP_SUSPENDED)
     assert.equal(await successShown(page, 'Shipping settings saved'), 0)
+  })
+
+  test('Overview: the API decides the launch checklist; Today and Your audience show its figures', async () => {
+    api.reset('pending'); api.setRole('seller')
+    let { page } = await open('/studio')
+    await hydrated(page, '[role=progressbar]')
+    assert.match(await text(page.locator('text=/\\d of 6 done/')), /0 of 6 done/)
+    for (const [label, to] of [['Set your store hours', '/studio/store-hours'], ['Claim a booth at a Bazaar Day', '/studio/bazaar-days']])
+      assert.equal(new URL(await page.locator(`ol a:has-text("${label}")`).getAttribute('href'), suite.url).pathname, to)
+    assert.match(await text(page.locator('ol a:has-text("Personalize your booth")')), /Still needed: tagline and About the Maker story\./)
+    assert.equal(await text(page.locator('[data-today=hours]')), 'Not set yet')
+    assert.match(await text(page.locator('[data-today=bazaar-day]')), /Claim a booth by/)
+
+    api.reset('busy'); api.setRole('seller')
+    ;({ page } = await open('/studio'))
+    await hydrated(page, '[data-audience]')
+    assert.equal(await page.locator('text=Get your booth ready').count(), 0, 'every step done: no checklist')
+    assert.match(await text(page.locator('[data-today=hours]')), /^Open now · 10:00 AM – 6:00 PM ET$/)
+    assert.match(await text(page.locator('[data-today=bazaar-day]')), /Your booth is booked/)
+    assert.match(await text(page.locator('[data-audience=Followers]')), /12.*\+3 in 30 days/)
+    assert.match(await text(page.locator('[data-audience=Returning]')), /Returning\s*1/)
   })
 })

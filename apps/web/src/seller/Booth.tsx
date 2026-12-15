@@ -104,7 +104,7 @@ function BoothForm({ shop }: { shop: any }) {
                 <input id={a.id} value={f.slug || ''} onChange={(e) => set('slug', e.target.value)} aria-describedby={a.describedBy} aria-invalid={a.invalid || undefined} autoCapitalize="none" spellCheck={false}
                   className="h-full min-w-0 flex-1 rounded-xl border-0 bg-transparent px-3.5 text-[16px] text-ink outline-none sm:pl-0.5 md:text-[15px]" />
               </div>}</Field>
-            {text('tagline', 'Tagline', { max: 110, placeholder: 'Wheel-thrown stoneware for everyday rituals.' })}
+            {text('tagline', 'Tagline', { max: 110, placeholder: 'Wheel-thrown stoneware for everyday rituals.', hint: `${(f.tagline || '').length}/110 · Needed to launch your booth. One line buyers see under your shop name.` })}
             {text('category', 'What you make', { max: 60, placeholder: 'Ceramics' })}
           </div>
         </Panel>
@@ -125,7 +125,7 @@ function BoothForm({ shop }: { shop: any }) {
         </Panel>
 
         <Panel title="About the Maker">
-          <Field label="Your story" hint={`${(f.story || '').length}/1400 · Your craft, materials and what inspires you.`}>{(a) =>
+          <Field label="Your story" hint={`${(f.story || '').length}/1400 · Needed to launch your booth. Your craft, materials and what inspires you.`}>{(a) =>
             <textarea id={a.id} rows={7} maxLength={1400} value={f.story || ''} onChange={(e) => set('story', e.target.value)} aria-describedby={a.describedBy} className={inputClass.replace('h-12', 'min-h-36') + ' resize-y py-3'} />}</Field>
         </Panel>
 

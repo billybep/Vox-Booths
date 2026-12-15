@@ -1,0 +1,25 @@
+{
+  "description": "Follow a maker and Bazaar Day reminders (apps/api/src/routes/follows.ts, schema 0018). The follow count and the calendar file are public; everything else needs a signed-in member and only ever touches their own follows and reminders.",
+  "routes": [
+    "GET /api/shops/:slug/follow",
+    "PUT /api/shops/:slug/follow",
+    "DELETE /api/shops/:slug/follow",
+    "GET /api/me/following",
+    "GET /api/bazaar-days/:idOrSlug/reminder",
+    "PUT /api/bazaar-days/:idOrSlug/reminder",
+    "DELETE /api/bazaar-days/:idOrSlug/reminder",
+    "GET /api/me/reminders",
+    "GET /api/bazaar-days/:idOrSlug/calendar.ics"
+  ],
+  "errorCodes": {
+    "FEATURE_UNAVAILABLE": [
+      503
+    ],
+    "BAZAAR_DAY_CANCELLED": [
+      409
+    ],
+    "BAZAAR_DAY_STARTED": [
+      409
+    ]
+  }
+}

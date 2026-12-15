@@ -1,0 +1,43 @@
+{
+  "description": "My Shop Dashboard Money view (WP9): `money` on GET /api/seller/payouts (apps/api/src/lib/seller-money.ts). Additive field on an existing route; no new route, no migration. Integer cents only; weeks are Monday to Sunday in America/New_York, 12 of them, oldest first. `hold` is `{ until }` while the new-seller payout hold runs (lib/payout-hold.ts), else null; `heldCents` is the transfers waiting for it.",
+  "responseFields": {
+    "payouts": [
+      "status",
+      "availableCents",
+      "pendingCents",
+      "feeRate",
+      "orders",
+      "money"
+    ],
+    "money": [
+      "timeZone",
+      "weeks",
+      "totals",
+      "payouts",
+      "hold"
+    ],
+    "moneyWeek": [
+      "weekStart",
+      "orders",
+      "salesCents",
+      "feeCents",
+      "earningsCents"
+    ],
+    "moneyTotals": [
+      "orders",
+      "salesCents",
+      "feeCents",
+      "earningsCents"
+    ],
+    "moneyPayouts": [
+      "paidCents",
+      "heldCents",
+      "sendingCents",
+      "needsReviewCents",
+      "readyCents",
+      "inProgressCents",
+      "lastPaidAt"
+    ]
+  },
+  "weeks": 12
+}

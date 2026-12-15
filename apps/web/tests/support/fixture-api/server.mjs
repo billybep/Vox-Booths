@@ -9,7 +9,10 @@
 import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
-import { handleBazaarDays, resetBazaarDays } from './bazaar-days.mjs'
+import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
+import { handleFollows, resetFollows } from './follows.mjs'
+import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
+import { handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -48,6 +51,19 @@ const ok = (data, meta = {}) => [200, { data, meta }]
 const stateName = (s) => US_STATES[s] || s
 const shopOf = (id) => SHOPS.find((s) => s.id === id)
 const productCount = (id) => PRODUCTS.filter((p) => p.shopId === id).length
+// Store hours days off, like apps/api/src/lib/store-hours.ts storeHoursStatus (closures part only; no weekly hours are evaluated).
+const fxToday = (tz = 'America/New_York') => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const fxDate = (plus) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + plus * 86400e3))
+const fxDay = (d, o) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o })
+const fxRange = (a, b) => a === b ? fxDay(a, { month: 'short', day: 'numeric' }) : `${fxDay(a, { month: 'short', day: 'numeric' })} – ${fxDay(b, a.slice(0, 7) === b.slice(0, 7) ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`
+function fxHoursStatus(h) {
+  const today = fxToday(h.timeZone), list = h.closures || []
+  const cur = list.find((c) => c.start <= today && c.end >= today), next = list.find((c) => c.start > today)
+  const nextClosure = next ? { ...next, label: fxRange(next.start, next.end) } : null
+  if (cur) return { openNow: false, hoursToday: null, opensNext: null, nextClosure,
+    closedToday: { note: cur.note, until: cur.end, backOn: fxDay(new Date(Date.parse(cur.end + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' }) } }
+  return { openNow: false, hoursToday: null, opensNext: null, closedToday: null, nextClosure }
+}
 const publicShop = (s) => { const { ownerId, verification, ...rest } = s; return { ...rest, stateName: stateName(s.state), verified: true, ratingAvg: null, ratingCount: 0, productCount: productCount(s.id), featured: !!s.featured } }
 const summary = (s) => ({ id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo, brandColor: s.brandColor, founding: s.founding, verified: true, pickup: !!s.shipping.pickup, ratingAvg: null, ratingCount: 0 })
 const fromPrice = (p) => { const base = p.salePriceCents ?? p.priceCents; const o = p.variants?.options || []; return o.some((x) => x.priceCents) ? Math.min(...o.map((x) => x.priceCents ?? base)) : base }
@@ -81,7 +97,8 @@ function quote(body) {
     g.items.push({ productId: p.id, slug: p.slug, title: p.title, image: p.images[0], variant: line.variant ?? null, variantName: p.variants?.name || null, personalization: line.personalization ?? null, quantity: line.quantity, unitCents: unit, lineCents: unit * line.quantity })
     g.subtotalCents += unit * line.quantity
   }
-  const shops = Object.values(groups).map((g) => { const shippingCents = g.delivery === 'pickup' || (g.freeOverCents != null && g.subtotalCents >= g.freeOverCents) ? 0 : g.flatRateCents; return { ...g, shippingCents, taxCents: 0, totalCents: g.subtotalCents + shippingCents } })
+  const shops = Object.values(groups).map((g) => { const flat = g.delivery === 'pickup' || (g.freeOverCents != null && g.subtotalCents >= g.freeOverCents) ? 0 : g.flatRateCents; const live = liveQuoteFor(g, body), shippingCents = live.shippingCents ?? flat
+    return { ...g, liveRates: live.shippingMethod === 'live', shippingMethod: live.shippingMethod, shippingOptions: live.shippingOptions, selectedQuoteId: live.selectedQuoteId, shippingCents, taxCents: 0, totalCents: g.subtotalCents + shippingCents } })
   const itemsCents = shops.reduce((a, g) => a + g.subtotalCents, 0), shippingCents = shops.reduce((a, g) => a + g.shippingCents, 0)
   const st = body.destination?.state
   return { currency: 'USD', shops, errors: [], itemsCents, shippingCents, taxCents: 0, taxEstimated: !st, taxRegion: st || null, totalCents: itemsCents + shippingCents, platformFeeRate: 0.05 }
@@ -119,11 +136,17 @@ const BUYER_ORDERS = [
   buyerOrder('VB-FXA001', 'usr_fx_buyer_a', 'buyer.a@example.com', 'fixture-key-a', ['prd_001', 'prd_007']),
   buyerOrder('VB-FXB001', 'usr_fx_buyer_b', 'buyer.b@example.com', 'fixture-key-b', ['prd_012']),
   buyerOrder('VB-FXG001', null, 'guest@example.com', 'fixture-guest-key', ['prd_020']),
+  // WP8: a delivered guest order, so the review form (stars, text, up to 3 photos) can be used.
+  (() => { const o = buyerOrder('VB-FXR001', null, 'reviewer@example.com', 'fixture-review-key', ['prd_002']); o.vendorOrders[0].status = 'delivered'; return o })(),
 ]
 const stripKey = ({ _accessKey, ...o }) => o
+// WP8: a published review with photos on the first product (product pages are cached by the web server, so it is fixed).
+const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, productTitle: p.title, shopId: p.shopId, authorName: 'Sample R.', rating: 5,
+  body: 'Sample review with photos.', reply: null, createdAt: '2026-11-20T15:00:00.000Z', photos: [PRODUCTS[3].images[0], PRODUCTS[4].images[0]], verifiedPurchase: true, ...extra })
 
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
+  let reviewsPosted = []
   let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
@@ -132,7 +155,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
     scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
-    payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays()
+    reviewsPosted = []
+    payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
   }
   // Synthetic stand-in for verification_digest(data): changes whenever the submission changes (changeVerification).
@@ -145,25 +169,53 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const withVersion = (p) => noVersion ? (({ updatedAt, ...rest }) => rest)(p) : { ...p, updatedAt: versionOf(p) }
   const bump = (id) => { versions[id] = new Date(Date.parse(versions[id] || '2026-11-03T10:00:00.000Z') + 60_000).toISOString() }
   const sellerList = () => sellerEdits || [...sellerProducts(), ...(scenario === 'busy' ? [{ ...PRODUCTS[4], id: 'prd_sample_draft', slug: 'sample-draft', title: 'Sample draft listing', status: 'draft', stock: 0 }] : [])]
-  const sellerOrders = () => scenario !== 'busy' ? [] : BUSY_SELLER_ORDERS.map((o) => ({ ...o, ...(orderEdits[o.id] || {}) }))
+  const sellerOrders = () => scenario !== 'busy' ? [] : BUSY_SELLER_ORDERS.map((o) => ({ ...o, ...(orderEdits[o.id] || {}), ...labelFields(o.id) }))
   const currentShop = () => ({ ...publicShop(blue), ownerId: 'usr_fx_seller_a', statusReason: '', createdAt: '2026-10-01T00:00:00.000Z', ...(scenario === 'pending' ? { status: 'pending', story: '' } : {}), ...(shopEdit || {}) })
   const currentShipping = () => shippingEdit || blue.shipping
   const payouts = () => {
     const status = payoutOverride || (scenario === 'pending' ? 'not_connected' : 'active'), vos = sellerOrders()
     const sum = (f) => vos.filter(f).reduce((a, v) => a + v.payoutCents, 0)
     return { status, feeRate: 0.05, availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
-      orders: vos.map((v) => ({ id: v.id, status: v.status, subtotalCents: v.subtotalCents, shippingCents: v.shippingCents, platformFeeCents: v.platformFeeCents, payoutCents: v.payoutCents })) }
+      orders: vos.map((v) => ({ id: v.id, status: v.status, subtotalCents: v.subtotalCents, shippingCents: v.shippingCents, platformFeeCents: v.platformFeeCents, payoutCents: v.payoutCents })),
+      money: money(status, sum((v) => ['delivered', 'picked_up'].includes(v.status)), sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status))) }
+  }
+  // Like lib/seller-money.ts: 12 ET weeks ending this week (sample amounts; the pending scenario has none), payout buckets.
+  const money = (status, readyCents, inProgressCents) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((x) => [x.type, x.value]))
+    const monday = new Date(Date.UTC(+p.year, +p.month - 1, +p.day)); monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
+    const sample = scenario === 'pending' ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] : [0, 2, 1, 3, 0, 2, 4, 3, 5, 2, 6, 3]
+    const weeks = sample.map((n, i) => { const d = new Date(monday); d.setUTCDate(d.getUTCDate() - (11 - i) * 7)
+      return { weekStart: d.toISOString().slice(0, 10), orders: n, salesCents: n * 4600, feeCents: n * 210, earningsCents: n * 4390 } })
+    const totals = weeks.reduce((a, w) => ({ orders: a.orders + w.orders, salesCents: a.salesCents + w.salesCents, feeCents: a.feeCents + w.feeCents, earningsCents: a.earningsCents + w.earningsCents }), { orders: 0, salesCents: 0, feeCents: 0, earningsCents: 0 })
+    const paid = scenario === 'pending' ? 0 : 87800
+    // The pending scenario is a new shop under the new-seller payout hold: its first sale waits until the hold ends.
+    const held = scenario === 'pending'
+    return { timeZone: 'America/New_York', weeks, totals, hold: held ? { until: '2027-01-04T15:00:00.000Z' } : null,
+      payouts: { paidCents: paid, heldCents: held ? 4390 : 0, sendingCents: paid ? 4390 : 0, needsReviewCents: 0, readyCents: status === 'active' ? 0 : readyCents, inProgressCents, lastPaidAt: paid ? '2026-12-11T17:00:00.000Z' : null } }
   }
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
       recentOrders: [], unreadThreads: 0, lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
-    if (scenario === 'busy') return { ...base, stats: { ...base.stats, salesCents: 19400, payoutCents: 18430, openOrders: 2, products: 7, ratingAvg: 4.8, ratingCount: 5 }, recentOrders: sellerOrders(), unreadThreads: 2 }
-    if (scenario === 'pending') return { ...base, verification: { status: 'not_started' }, payouts: { status: 'not_connected' }, stats: { ...base.stats, published: 0, products: 2 }, lowStock: [] }
-    return base
+    // Like lib/seller-onboarding.ts: the checklist, today and audience are decided by the API.
+    const steps = (done) => { const list = Object.entries(done).map(([key, d]) => (key === 'booth' ? { key, done: d, missing: d ? [] : ['tagline', 'story'] } : { key, done: d })); const n = list.filter((x) => x.done).length
+      return { steps: list, done: n, total: list.length, next: list.find((x) => !x.done)?.key ?? null } }
+    const nextBazaarDay = { slug: 'harvest-makers-market', name: 'Harvest Makers Market', startsAt: '2027-01-16T15:00:00.000Z', claimClosesAt: '2027-01-15T15:00:00.000Z', boothClaimed: false }
+    const today = { storeHours: { openNow: true, hoursToday: '10:00 AM – 6:00 PM ET', opensNext: null }, hasStoreHours: true, nextBazaarDay }
+    const extras = { onboarding: steps({ booth: true, verification: true, payouts: payoutOverride ? payoutOverride === 'active' : true, product: true, storeHours: true, bazaarDay: false }), today,
+      audience: { followers: 0, newFollowers30d: 0, buyers: 0, repeatBuyers: 0 } }
+    if (scenario === 'busy') return { ...base, ...extras, today: { ...today, nextBazaarDay: { ...nextBazaarDay, boothClaimed: true } },
+      onboarding: steps({ booth: true, verification: true, payouts: payoutOverride ? payoutOverride === 'active' : true, product: true, storeHours: true, bazaarDay: true }),
+      audience: { followers: 12, newFollowers30d: 3, buyers: 2, repeatBuyers: 1 },
+      stats: { ...base.stats, salesCents: 19400, payoutCents: 18430, openOrders: 2, products: 7, ratingAvg: 4.8, ratingCount: 5 }, recentOrders: sellerOrders(), unreadThreads: 2 }
+    if (scenario === 'pending') return { ...base, ...extras, verification: { status: 'not_started' }, payouts: { status: 'not_connected' }, stats: { ...base.stats, published: 0, products: 2 }, lowStock: [],
+      onboarding: steps({ booth: false, verification: false, payouts: false, product: false, storeHours: false, bazaarDay: false }),
+      today: { storeHours: { openNow: false, hoursToday: null, opensNext: null }, hasStoreHours: false, nextBazaarDay } }
+    return { ...base, ...extras }
   }
+  const noLocation = new Set()
   const BUSY_SHOPS = {
     shp_greenmtn: { status: 'pending', verification: { status: 'submitted', businessType: 'individual', legalName: 'Sample Legal Name', phone: '(555) 010-0100', city: 'Burlington', state: 'VT' }, payoutStatus: 'not_connected' },
-    shp_loom: { status: 'pending', verification: { status: 'not_started' }, payoutStatus: 'not_connected' },
+    shp_loom: { status: 'pending', verification: { status: 'not_started' }, payoutStatus: 'not_connected', boothProfileMissing: ['tagline', 'story'] },
     shp_indigooak: { status: 'suspended', statusReason: 'Sample: repeated late shipments' },
     shp_steelcity: { status: 'rejected', statusReason: 'Sample: items not handmade' },
   }
@@ -177,7 +229,9 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const detail = status === 'approved' && verification.status === 'submitted' ? { ...verification, status: 'verified' } : verification
     return { ...publicShop(sh), ownerId: sh.ownerId, status, statusReason: e.statusReason ?? o.statusReason ?? '', featured: e.featured ?? !!sh.featured, createdAt: '2026-10-01T00:00:00Z',
       owner: { fullName: sh.name + ' owner', email: sh.slug + '@example.com' },
-      verificationDetail: reviewer ? { ...detail, digest: detail.status === 'submitted' ? digestOf(sh.id) : null } : detail, payoutStatus: o.payoutStatus || 'active' }
+      verificationDetail: reviewer ? { ...detail, digest: detail.status === 'submitted' ? digestOf(sh.id) : null } : detail, payoutStatus: o.payoutStatus || 'active',
+      // Like lib/seller-onboarding.ts boothProfileMissing; a scenario can override it.
+      boothProfileMissing: [...(o.boothProfileMissing || ['logo', 'cover', 'tagline', 'story'].filter((k) => !String(publicShop(sh)[k] ?? '').trim())), ...(noLocation.has(sh.id) ? ['location'] : [])] }
   })
   const adminProducts = () => {
     const extra = scenario === 'busy' ? [{ ...PRODUCTS[4], id: 'prd_sample_draft', slug: 'sample-draft', title: 'Sample draft listing', status: 'draft' }] : []
@@ -233,6 +287,16 @@ export function startFixtureApi({ port = 4000 } = {}) {
       const { a: at, r } = issue(email)
       return send(ok({ user: userDto(email), accessToken: at }), { 'Set-Cookie': refreshCookie(r, 2592000) })
     }
+    if (key === 'POST /api/seller/applications') {   // like routes/seller.ts + lib/seller-signup.ts: category, city, state optional
+      const email = String(body.email || '').trim().toLowerCase(), details = []
+      if (String(body.shopName || '').trim().length < 3) details.push({ field: 'shopName', message: 'Shop name must be at least 3 characters' })
+      if (!user) {
+        if (!String(body.fullName || '').trim()) details.push({ field: 'fullName', message: 'Enter your name' })
+        if (ACCOUNTS[email]) details.push({ field: 'email', message: 'An account with this email exists. Sign in first.' })
+      }
+      if (details.length) return send(invalid(details))
+      return send(err(503, 'SERVICE_UNAVAILABLE', 'Fixture does not create shops.'))
+    }
     if (key === 'POST /api/auth/refresh') {
       stats.refresh++
       if (role) return send(ok({ accessToken: 'fixture-role-token', user: userDto(ROLE_USERS[role]) }))
@@ -260,8 +324,19 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (om && req.method === 'GET') {
       const o = BUYER_ORDERS.find((x) => x.id === decodeURIComponent(om[1])); if (!o) return send(err(404, 'NOT_FOUND', 'Order not found'))
       const staff = ['super_admin', 'support'].includes(user?.staffRole)
-      if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(o)))
+      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
+      if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(withReviews)))
       return send(err(403, 'FORBIDDEN', 'You do not have access to this order.'))
+    }
+    if (key === 'POST /api/reviews') {
+      const vo = BUYER_ORDERS.flatMap((o) => o.vendorOrders.map((v) => ({ o, v }))).find((x) => x.v.id === body.vendorOrderId)
+      if (!vo) return send(err(404, 'NOT_FOUND', 'Order not found'))
+      if (!((vo.o.buyerId && user?.id === vo.o.buyerId) || body.key === vo.o._accessKey)) return send(err(403, 'FORBIDDEN', 'Only the buyer can review this order.'))
+      if (body.photos !== undefined && (!Array.isArray(body.photos) || body.photos.length > 3)) return send(invalid([{ field: 'photos', message: 'Add at most 3 photos' }]))
+      if (reviewsPosted.some((r) => r.vendorOrderId === vo.v.id && r.productId === body.productId)) return send(err(409, 'ALREADY_REVIEWED', 'You already reviewed this item.'))
+      reviewsPosted.push({ vendorOrderId: vo.v.id, productId: body.productId })
+      const p = PRODUCTS.find((x) => x.id === body.productId)
+      return send(ok(fxReview(p, { id: 'rvw_fx_' + reviewsPosted.length, rating: body.rating, body: body.body || '', photos: body.photos || [], authorName: 'Reviewer' })))
     }
     if (key === 'POST /api/orders') {
       // Same validation order as the API; payments are switched off in the fixture, so a valid order gets the API's 503.
@@ -272,8 +347,33 @@ export function startFixtureApi({ port = 4000 } = {}) {
       if (!a.state) details.push({ field: 'state', message: 'Select a state' })
       if (!/^\d{5}(-\d{4})?$/.test(String(a.zip || ''))) details.push({ field: 'zip', message: 'Enter a valid ZIP code' })
       if (details.length) return send(invalid(details))
+      { const rate = orderRateCheck(body); if (rate) return send(rate) }
       return send(err(503, 'PAYMENTS_NOT_CONFIGURED', 'Payments are not configured.'))
     }
+
+    // ---- Follows and Bazaar Day reminders (apps/api/src/routes/follows.ts); before Bazaar Days, which owns /api/bazaar-days/* ----
+    // Media upload (multipart, so before the handlers below that read the body as JSON; the file itself is not kept).
+    if (req.method === 'POST' && url.pathname === '/api/media') return send(ok({ url: `/uploads/fx-upload-${++seq}.jpg` }))
+    // WP8 review photos: multipart too. Like the API: the buyer (or the order key) of a delivered order; a stored image URL back.
+    if (key === 'POST /api/reviews/photos') {
+      const field = (k) => (raw.match(new RegExp(`name="${k}"\\r\\n\\r\\n([^\\r]*)`)) || [])[1] || ''
+      const vo = BUYER_ORDERS.flatMap((o) => o.vendorOrders.map((v) => ({ o, v }))).find((x) => x.v.id === field('vendorOrderId'))
+      if (!vo) return send(err(404, 'NOT_FOUND', 'Order not found'))
+      if (!((vo.o.buyerId && user?.id === vo.o.buyerId) || field('key') === vo.o._accessKey)) return send(err(403, 'FORBIDDEN', 'Only the buyer can review this order.'))
+      if (!['delivered', 'picked_up'].includes(vo.v.status)) return send(err(409, 'NOT_DELIVERED', 'You can review this item once it has been delivered or picked up.'))
+      return send(ok({ url: `${PRODUCTS[(++seq) % PRODUCTS.length].images[0]}#fx-review-${seq}`, type: 'image/jpeg', bytes: 1234 }))
+    }
+    // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
+    { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.
+    { const lb = handleLabels(req.method, url, body, user, (id) => (user?.role === 'seller' ? sellerOrders().find((o) => o.id === id) || null : null))
+      if (lb?.pdf) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }); return res.end('%PDF-1.4 fixture label\n%%EOF') }
+      if (lb) return send(lb) }
+    // Live booths, doorbell and push (apps/api/src/routes/live.ts); off unless a test calls api.setLive().
+    { const approved = (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null
+      const lv = handleLive(req.method, url, user, approved, () => (user?.shopId ? SHOPS.find((s) => s.id === user.shopId) : null) || null)
+      if (lv) return send([lv[0], lv[1]], lv[2] || {}) }
+    const fl = handleFollows(req.method, url, user, (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null); if (fl) return send(fl)
 
     // ---- Bazaar Days (apps/api/src/routes/bazaar-days.ts) ----
     const bz = handleBazaarDays(req.method, url, raw, user, () => currentShop().status === 'approved'); if (bz) return send(bz)
@@ -381,9 +481,20 @@ export function startFixtureApi({ port = 4000 } = {}) {
         if (!TIME.test(String(w.closes))) return details.push({ field: `weekly.${i}.closes`, message: 'Use a time on the hour or half hour' })
         if (w.closes <= w.opens) details.push({ field: `weekly.${i}.closes`, message: 'Closing time must be after opening time' })
       })
+      // Days off: kept when the body has none, like the API; ended ones dropped.
+      const DATE = /^\d{4}-\d{2}-\d{2}$/, today = fxToday(tz), current = storeHoursEdit?.closures || []
+      const closures = body.closures === undefined ? current : Array.isArray(body.closures) ? body.closures : (details.push({ field: 'closures', message: 'Send your days off as a list' }), [])
+      closures.forEach((c, i) => {
+        if (!c || !DATE.test(String(c.start))) return details.push({ field: `closures.${i}.start`, message: 'Choose the first day you’re closed' })
+        if (!DATE.test(String(c.end))) return details.push({ field: `closures.${i}.end`, message: 'Choose the last day you’re closed' })
+        if (c.end < c.start) return details.push({ field: `closures.${i}.end`, message: 'The last day must be on or after the first day' })
+        if ((Date.parse(c.end) - Date.parse(c.start)) / 86400e3 + 1 > 60) return details.push({ field: `closures.${i}.end`, message: 'Days off can last up to 60 days' })
+        if (String(c.note ?? '').trim().length > 80) return details.push({ field: `closures.${i}.note`, message: 'Keep the note under 80 characters' })
+      })
       if (details.length) return send(invalid(details))
-      storeHoursEdit = { timeZone: tz, weekly: weekly.map((w) => ({ day: w.day, opens: w.opens, closes: w.closes })).sort((a, b) => a.day - b.day || (a.opens < b.opens ? -1 : 1)) }
-      return send(ok({ ...storeHoursEdit, openNow: false, hoursToday: null, opensNext: null }))
+      storeHoursEdit = { timeZone: tz, weekly: weekly.map((w) => ({ day: w.day, opens: w.opens, closes: w.closes })).sort((a, b) => a.day - b.day || (a.opens < b.opens ? -1 : 1)),
+        closures: closures.filter((c) => c.end >= today).map((c) => ({ start: c.start, end: c.end, note: String(c.note ?? '').trim() })).sort((a, b) => (a.start < b.start ? -1 : 1)) }
+      return send(ok({ ...storeHoursEdit, ...fxHoursStatus(storeHoursEdit) }))
     }
     if (key === 'PUT /api/seller/shop') {
       const details = [], slug = String(body.slug || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -407,6 +518,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
         const details = [!String(body.title || '').trim() && { field: 'title', message: 'Title is required (max 140 characters)' }, !body.category && { field: 'category', message: 'Choose a category' },
           !(Number.isInteger(body.priceCents) && body.priceCents >= 100) && { field: 'priceCents', message: 'Price must be between $1.00 and $100,000' }].filter(Boolean)
         // Like the API at 95cfbf4: updates must carry the version they were based on (ISO 8601 with milliseconds).
+        // Like apps/api/src/lib/listing-rules.ts: publishing needs 3 photos; a listing already published with fewer keeps them.
+        const photoCount = Array.isArray(body.images) ? body.images.length : 0, had = prev?.status === 'published' ? (prev.images || []).length : 0
+        if (body.status === 'published' && photoCount > 0 && photoCount < (had ? Math.min(3, had) : 3))
+          details.push({ field: 'images', message: `Add at least 3 photos to publish (you have ${photoCount}). You can save it as a draft for now.` })
         if (pm[2] && !(typeof body.updatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(body.updatedAt))) details.push({ field: 'updatedAt', message: 'Reload the listing, then save again. Updates must include the listing’s updatedAt.' })
         if (details.length) return send(invalid(details))
         if (pm[2] && body.updatedAt !== versionOf(prev)) return send(err(409, 'PRODUCT_CHANGED', 'This listing changed since you opened it, for example an item sold. Reload it to see the current stock, then save again.'))
@@ -434,11 +549,15 @@ export function startFixtureApi({ port = 4000 } = {}) {
       if (m[1] === 'products') {
         const p = PRODUCTS.find((x) => x.slug === decodeURIComponent(m[2])); if (!p) return send(err(404, 'NOT_FOUND', 'Product not found'))
         const s = shopOf(p.shopId)
-        return send(ok({ product: listing(p), shop: publicShop(s), more: PRODUCTS.filter((x) => x.shopId === s.id && x.id !== p.id).slice(0, 4).map(listing), similar: PRODUCTS.filter((x) => x.category === p.category && x.shopId !== s.id).slice(0, 4).map(listing), reviews: [] }))
+        return send(ok({ product: listing(p), shop: publicShop(s), more: PRODUCTS.filter((x) => x.shopId === s.id && x.id !== p.id).slice(0, 4).map(listing), similar: PRODUCTS.filter((x) => x.category === p.category && x.shopId !== s.id).slice(0, 4).map(listing), reviews: p.id === PRODUCTS[0].id ? [fxReview(p)] : [] }))
       }
       if (m[1] === 'shops') {
         const s = SHOPS.find((x) => x.slug === decodeURIComponent(m[2])); if (!s) return send(err(404, 'NOT_FOUND', 'Shop not found'))
-        return send(ok({ shop: publicShop(s), products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [] }))
+        // Days off: Seller A's booth shows the ones saved in this run. Booth pages are cached by the web server for 60 s,
+        // so the browser tests read two fixed samples instead: Lone Star Leather is off today, Potomac Glassworks in 10 days.
+        const sample = { 'lone-star-leather': [{ start: fxToday(), end: fxToday(), note: 'Craft fair trip' }], 'potomac-glassworks': [{ start: fxDate(10), end: fxDate(12), note: '' }] }[s.slug]
+        const hours = sample ? fxHoursStatus({ timeZone: 'America/New_York', closures: sample }) : s.id === blue.id && storeHoursEdit ? fxHoursStatus(storeHoursEdit) : {}
+        return send(ok({ shop: { ...publicShop(s), ...hours }, products: PRODUCTS.filter((x) => x.shopId === s.id).map(listing), reviews: [], bazaarDays: shopBazaarDays(s.id, s.slug) }))
       }
       const p = sellerList().find((x) => x.id === m[2])
       return send(p ? ok(withVersion(p)) : err(404, 'NOT_FOUND', 'Product not found'))
@@ -456,7 +575,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
-      'GET /api/seller/store-hours': () => ({ ...(storeHoursEdit || { timeZone: 'America/New_York', weekly: [] }), openNow: false, hoursToday: null, opensNext: null }),
+      'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
       'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },
         openNow: i < 2, hoursToday: ['9 AM – 1 PM ET', '10 AM – 3 PM ET', '2 PM – 6 PM ET', '5 PM – 8 PM ET'][i], opensNext: i < 2 ? null : ['2 PM ET', '5 PM ET'][i - 2] })),
@@ -488,7 +607,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     ready: listening,
     get url() { return port === 0 ? `http://127.0.0.1:${listeningPort}` : `http://localhost:${port}` },
     close: () => Promise.all(servers.map((s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r) }))),
-    reset: (s) => { reset(s); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
+    reset: (s) => { reset(s); noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
     setRole: (r) => { role = r || null },
     /** The next request matching method + path prefix fails with this error; apply=true lets it take effect first. */
     failNext: (method, pathPrefix, status, code, message, apply = false) => failNext.push({ method, path: pathPrefix, status, code, message, apply }),
@@ -496,6 +615,14 @@ export function startFixtureApi({ port = 4000 } = {}) {
     product: (id) => { const p = sellerList().find((x) => x.id === id); return p && withVersion(p) },
     setNoVersion: (on) => { noVersion = !!on },
     /** H3: the seller resubmits, so the digest a reviewer already loaded becomes stale. */
+    /** Test hook: a shop from the quick signup with no city/state yet (boothProfileMissing gains 'location'). */
+    /** Test hook: live booths and push (see live.mjs setLive). */
+    setLive: (opts) => setLive(opts),
+    /** Test hook: seller shipping setup (see shipping.mjs setShipping). */
+    setShipping: (opts) => setShipping(opts),
+    shippingState: () => shippingState(),
+    liveRings: () => liveRings(),
+    clearLocation: (shopId) => { noLocation.add(shopId) },
     changeVerification: (shopId) => { digestVersions[shopId] = (digestVersions[shopId] || 0) + 1 },
     digestOf: (shopId) => digestOf(shopId),
     /** H3: the next staff promotion fails with 409 ACCOUNT_CONFLICT and details[].reason. */

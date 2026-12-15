@@ -11,7 +11,8 @@ import { bazaarInput, monthRange } from '../src/lib/bazaar-days'
 const NOW = new Date('2026-12-09T15:00:00Z')
 const dbError = (errno: string, message: string) => Object.assign(new Error(message), { errno })
 
-function fakeStore() {
+function fakeStore(opts: { details?: boolean } = {}) {
+  const details = opts.details ?? true
   const days: BazaarRow[] = []
   const booths: BoothRow[] = []
   const shops: Record<string, PublicShop & { owner: string; status: string }> = {
@@ -33,23 +34,27 @@ function fakeStore() {
         },
         async nextDay(now) { return days.filter((d) => d.status === 'published' && new Date(d.ends_at) > now).map(counted)[0] ?? null },
         async day(key) { const d = find(key); return d ? counted(d) : null },
-        async insertDay(id, i) {
+        async hasDetails() { return details },
+        async insertDay(id, i, withDetails) {
+          if (withDetails !== details) throw new Error('insertDay: details flag does not match the schema')
           if (!staff) throw dbError('42501', 'VBX_STAFF_REQUIRED: x')
           if (days.some((d) => d.slug === i.slug)) throw Object.assign(dbError('23505', 'duplicate key value violates unique constraint "bazaar_events_slug_key"'), { constraint: 'bazaar_events_slug_key' })
-          const d: BazaarRow = { id, ...i, status: 'draft', created_by: (actor as any).id, created_at: NOW, updated_at: NOW, claimed_count: 0 }
+          const d: BazaarRow = { id, ...i, description: withDetails ? i.description : '', cancel_reason: null, status: 'draft', created_by: (actor as any).id, created_at: NOW, updated_at: NOW, claimed_count: 0 }
           days.push(d); return counted(d)
         },
-        async updateDay(id, i) {
+        async updateDay(id, i, withDetails) {
+          if (withDetails !== details) throw new Error('updateDay: details flag does not match the schema')
           const d = days.find((x) => x.id === id)!
           if (d.status === 'cancelled') throw dbError('23514', 'VBX_EVENT_NOT_EDITABLE: x')
           if (i.slug !== d.slug && d.status !== 'draft') throw dbError('23514', 'VBX_SLUG_LOCKED: x')
           if (i.capacity < counted(d).claimed_count) throw dbError('23514', 'VBX_CAPACITY_BELOW_CLAIMED: x')
-          Object.assign(d, i); return counted(d)
+          Object.assign(d, i, withDetails ? {} : { description: d.description ?? '' }); return counted(d)
         },
-        async setStatus(id, status) {
+        async setStatus(id, status, reason = null) {
+          if (reason && (!details || status !== 'cancelled')) throw new Error('setStatus: cancel_reason needs 0020 and a cancel')
           const d = days.find((x) => x.id === id)!
           if (!(d.status === 'draft' || (d.status === 'published' && status === 'cancelled'))) throw dbError('23514', 'VBX_INVALID_TRANSITION: x')
-          d.status = status; return counted(d)
+          d.status = status; if (reason) d.cancel_reason = reason; return counted(d)
         },
         async claimedBooths(eventId) { return booths.filter((b) => b.event_id === eventId && b.status === 'claimed').map((b) => shops[b.shop_id]) },
         async boothsWithShops(eventId) { return booths.filter((b) => b.event_id === eventId).map((b) => ({ ...shops[b.shop_id], ...b })) },
@@ -80,8 +85,8 @@ function fakeStore() {
   return { store, days, booths, shops, actors, audit }
 }
 
-function setup() {
-  const f = fakeStore()
+function setup(opts: { details?: boolean } = {}) {
+  const f = fakeStore(opts)
   let n = 0
   const deps: BazaarDeps = {
     store: f.store,
@@ -119,7 +124,7 @@ function setup() {
 }
 
 const dayBody = (over: Record<string, unknown> = {}) => ({
-  name: 'December Makers Day', slug: 'december-makers-day', theme: 'Holiday gifts', description: 'ignored',
+  name: 'December Makers Day', slug: 'december-makers-day', theme: 'Holiday gifts', description: 'Gifts made in the Blue Ridge.\r\nFree hot cider.',
   startsAt: '2026-12-19T15:00:00.000Z', endsAt: '2026-12-19T21:00:00.000Z', timeZone: 'America/New_York', capacity: 2,
   claimClosesAt: '2026-12-17T04:59:00.000Z', ...over,
 })
@@ -137,7 +142,7 @@ describe('Marketplace Admin', () => {
     const t = setup()
     const res = await t.call('POST', '/api/admin/bazaar-days', { user: 'usr_staff', body: dayBody() })
     expect(res.status).toBe(200)
-    expect(res.body.data).toMatchObject({ id: 'bzd_test1', status: 'draft', phase: 'upcoming', claimedCount: 0, description: '', cancelReason: null, createdBy: 'usr_staff', theme: 'Holiday gifts' })
+    expect(res.body.data).toMatchObject({ id: 'bzd_test1', status: 'draft', phase: 'upcoming', claimedCount: 0, description: 'Gifts made in the Blue Ridge.\nFree hot cider.', cancelReason: null, createdBy: 'usr_staff', theme: 'Holiday gifts' })
     expect(t.actors.at(-1)).toEqual({ kind: 'staff', id: 'usr_staff' })
     expect(t.audit[0]).toContain('Bazaar Day created (draft): December Makers Day')
   })
@@ -172,6 +177,7 @@ describe('Marketplace Admin', () => {
     expect(cancelled.body.data.status).toBe('cancelled')
     expect(t.audit.at(-1)).toContain('Bazaar Day cancelled: December Makers Day')
     expect(t.audit.at(-1)).toContain('(Venue closed)')
+    expect(cancelled.body.data.cancelReason).toBe('Venue closed')
     const twice = await t.call('PATCH', `/api/admin/bazaar-days/${id}`, { user: 'usr_staff', body: { status: 'cancelled', reason: 'again' } })
     expect([twice.status, twice.body.error.code]).toEqual([409, 'CONFLICT'])
     expect(t.audit.filter((a) => a.includes('cancelled'))).toHaveLength(1)
@@ -293,5 +299,35 @@ describe('pure rules', () => {
   test('a missing claim deadline means until the start; a deadline after the start is refused', () => {
     expect(bazaarInput(dayBody({ claimClosesAt: null })).claim_closes_at).toBe('2026-12-19T15:00:00.000Z')
     expect(() => bazaarInput(dayBody({ claimClosesAt: '2026-12-20T00:00:00.000Z' }))).toThrow()
+  })
+})
+
+describe('Bazaar Day description and cancel reason (0020)', () => {
+  test('the description is public; the cancel reason is for Marketplace Admin only', async () => {
+    const t = setup()
+    const id = await publishedDay(t)
+    await t.call('PATCH', `/api/admin/bazaar-days/${id}`, { user: 'usr_staff', body: { status: 'cancelled', reason: 'Venue closed' } })
+    const pub = await t.call('GET', '/api/bazaar-days/december-makers-day')
+    expect(pub.body.data.description).toBe('Gifts made in the Blue Ridge.\nFree hot cider.')
+    expect('cancelReason' in pub.body.data).toBe(false)
+    const list = await t.call('GET', '/api/bazaar-days?month=2026-12')
+    expect(list.body.data.every((d: any) => !('cancelReason' in d) && typeof d.description === 'string')).toBe(true)
+  })
+  test('a description over 1000 characters is a field error', async () => {
+    const t = setup()
+    const res = await t.call('POST', '/api/admin/bazaar-days', { user: 'usr_staff', body: dayBody({ description: 'x'.repeat(1001) }) })
+    expect([res.status, res.body.error.details]).toEqual([422, [{ field: 'description', message: 'Use at most 1000 characters' }]])
+    expect((await t.call('POST', '/api/admin/bazaar-days', { user: 'usr_staff', body: dayBody({ description: 'x'.repeat(1000) }) })).status).toBe(200)
+  })
+  test('before 0020: no description saves as before, a description gets 503, and a cancel reason stays in the audit log', async () => {
+    const t = setup({ details: false })
+    const refused = await t.call('POST', '/api/admin/bazaar-days', { user: 'usr_staff', body: dayBody() })
+    expect([refused.status, refused.body.error.code]).toEqual([503, 'BAZAAR_DETAILS_UNAVAILABLE'])
+    const id = await publishedDay(t, { description: '' })
+    expect((await t.call('PUT', `/api/admin/bazaar-days/${id}`, { user: 'usr_staff', body: dayBody({ description: 'New' }) })).status).toBe(503)
+    expect((await t.call('PUT', `/api/admin/bazaar-days/${id}`, { user: 'usr_staff', body: dayBody({ description: ' ', capacity: 3 }) })).body.data.capacity).toBe(3)
+    const cancelled = await t.call('PATCH', `/api/admin/bazaar-days/${id}`, { user: 'usr_staff', body: { status: 'cancelled', reason: 'Venue closed' } })
+    expect([cancelled.body.data.status, cancelled.body.data.cancelReason, cancelled.body.data.description]).toEqual(['cancelled', null, ''])
+    expect(t.audit.at(-1)).toContain('(Venue closed)')
   })
 })

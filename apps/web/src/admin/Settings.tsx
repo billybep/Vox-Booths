@@ -1,7 +1,7 @@
 'use client'
 // Marketplace Admin › Settings (settings:manage). GET /api/admin/settings and PUT /api/admin/settings with only the keys
 // that changed: platformFeeRate (0–30%, validated by the API), foundingQuota, homeBanner and featuredProductIds.
-// Featured shops are set per shop in Sellers & verification; fallback tax rates aren't edited here.
+// featuredSchedule holds timed home-page slots (lib/featured-schedule.ts in the API). Featured shops are set per shop in Sellers & verification; fallback tax rates aren't edited here.
 import { useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Plus, X } from 'lucide-react'
 import { can } from '@voxbazaar/shared'
@@ -35,7 +35,9 @@ function SettingsPage() {
 
 function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) => void }) {
   const { user } = useSession()
-  const start = useMemo(() => ({ fee: pct(initial.platformFeeRate), quota: String(initial.foundingQuota), banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '', ...initial.homeBanner }, featured: [...(initial.featuredProductIds || [])] as string[] }), [initial])
+  const start = useMemo(() => ({ fee: pct(initial.platformFeeRate), quota: String(initial.foundingQuota), banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '', ...initial.homeBanner }, featured: [...(initial.featuredProductIds || [])] as string[],
+    schedule: [...(initial.featuredSchedule || [])] as Slot[],
+    hold: { enabled: initial.payoutHold?.enabled === true, days: String(initial.payoutHold?.days ?? 14) } }), [initial])
   const [f, setF] = useState(start)
   const [busy, setBusy] = useState(false), [error, setError] = useState<any>(null)
   const errs = fieldErrors(error)
@@ -45,6 +47,8 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
   const changed = {
     platformFeeRate: f.fee.trim() !== start.fee, foundingQuota: f.quota.trim() !== start.quota,
     homeBanner: JSON.stringify(f.banner) !== JSON.stringify(start.banner), featuredProductIds: f.featured.join() !== start.featured.join(),
+    featuredSchedule: JSON.stringify(f.schedule) !== JSON.stringify(start.schedule),
+    payoutHold: f.hold.enabled !== start.hold.enabled || f.hold.days.trim() !== start.hold.days,
   }
   const dirty = Object.values(changed).some(Boolean)
 
@@ -54,6 +58,7 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
     const local = [
       changed.platformFeeRate && !/^\d+(\.\d{1,2})?$/.test(f.fee.trim()) && { field: 'platformFeeRate', message: 'Enter a percentage, like 5 or 4.5' },
       changed.foundingQuota && !/^\d+$/.test(f.quota.trim()) && { field: 'foundingQuota', message: 'Enter a whole number' },
+      changed.payoutHold && !(/^\d+$/.test(f.hold.days.trim()) && +f.hold.days >= 1 && +f.hold.days <= 60) && { field: 'payoutHold.days', message: 'Enter a whole number of days from 1 to 60' },
       changed.homeBanner && f.banner.linkUrl && !/^\/(?!\/)/.test(f.banner.linkUrl.trim()) && { field: 'linkUrl', message: 'Use a VoxBooths path that starts with /, like /products' },
       changed.homeBanner && f.banner.enabled && !f.banner.title.trim() && { field: 'title', message: 'Add a title, or turn the banner off' },
     ].filter(Boolean)
@@ -63,6 +68,8 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
     if (changed.foundingQuota) body.foundingQuota = Number.parseInt(f.quota, 10)
     if (changed.homeBanner) body.homeBanner = { ...f.banner, title: f.banner.title.trim(), body: f.banner.body.trim(), linkText: f.banner.linkText.trim(), linkUrl: f.banner.linkUrl.trim() }
     if (changed.featuredProductIds) body.featuredProductIds = f.featured
+    if (changed.featuredSchedule) body.featuredSchedule = f.schedule
+    if (changed.payoutHold) body.payoutHold = { enabled: f.hold.enabled, days: Number.parseInt(f.hold.days, 10) }
     setBusy(true); setError(null)
     try { const next = await api.admin.saveSettings(body); onSaved(next) }
     catch (err) { setError(err); setBusy(false) }
@@ -82,6 +89,15 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
       </div>
     </Panel>
 
+    <Panel title="New-seller payouts">
+      <CheckRow checked={f.hold.enabled} onChange={(v) => set({ hold: { ...f.hold, enabled: v } })} label="Hold payouts for new sellers"
+        hint="A new shop’s Stripe transfers wait until this many days after its first paid sale. Buyers are charged as usual; nothing is cancelled." />
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <Field label="Hold length (days)" hint="1–60 days. Transfers whose hold has ended, or all held ones once the hold is off, are sent the next time transfer recovery runs." error={errs['payoutHold.days']}>{({ id, describedBy, invalid }) =>
+          <input id={id} inputMode="numeric" value={f.hold.days} onChange={(e) => set({ hold: { ...f.hold, days: e.target.value } })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass} />}</Field>
+      </div>
+    </Panel>
+
     <Panel title="Home page banner">
       <CheckRow checked={!!f.banner.enabled} onChange={(v) => setB('enabled', v)} label="Show a banner at the top of the home page" hint="Use it for seasonal markets or announcements." />
       <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -97,6 +113,7 @@ function SettingsForm({ initial, onSaved }: { initial: any; onSaved: (s: any) =>
     </Panel>
 
     <FeaturedProducts value={f.featured} onChange={(featured) => set({ featured })} canList={can(user, 'products:moderate')} />
+    <FeaturedSchedule value={f.schedule} onChange={(schedule) => set({ schedule })} canShops={can(user, 'sellers:read')} canProducts={can(user, 'products:moderate')} errors={errs} />
     <FeaturedShops ids={initial.featuredShopIds || []} canList={can(user, 'sellers:read')} />
 
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-2xl md:border md:px-5">
@@ -151,5 +168,63 @@ function FeaturedShops({ ids, canList }: { ids: string[]; canList: boolean }) {
     {canList && (res.data ? featured.length > 0 && <ul className="m-0 mt-3 flex list-none flex-wrap gap-2 p-0">
       {featured.map((s) => <li key={s.id} className="flex items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 text-sm"><Media className="size-7 overflow-hidden rounded-full bg-photo" src={s.logo} alt="" /><span className="text-ink">{s.name}</span></li>)}
     </ul> : <Skeleton variant="list" count={3} plain className="mt-3" />)}
+  </Panel>
+}
+
+type Slot = { kind: 'shop' | 'product'; targetId: string; startsAt: string; endsAt: string }
+const MAX_SLOTS = 24, MAX_DAYS = 90
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+const slotState = (s: Slot, now: number) => (now < Date.parse(s.startsAt) ? 'Upcoming' : now < Date.parse(s.endsAt) ? 'Running' : 'Ended')
+
+/** Timed home-page slots. A running slot shows ahead of the standing picks; times are entered in the browser's time zone. */
+function FeaturedSchedule({ value, onChange, canShops, canProducts, errors }: { value: Slot[]; onChange: (v: Slot[]) => void; canShops: boolean; canProducts: boolean; errors: Record<string, string> }) {
+  const shops = useResource<any[] | null>(() => (canShops ? api.admin.sellers({}) : skip()), [canShops])
+  const products = useResource<any[] | null>(() => (canProducts ? api.admin.products({}) : skip()), [canProducts])
+  const [kind, setKind] = useState<'shop' | 'product'>(canShops ? 'shop' : 'product')
+  const [target, setTarget] = useState(''), [startsAt, setStartsAt] = useState(''), [endsAt, setEndsAt] = useState('')
+  const [err, setErr] = useState<Record<string, string>>({})
+  const options = kind === 'shop'
+    ? (shops.data || []).filter((x) => x.status === 'approved').map((x) => ({ id: x.id, label: x.name }))
+    : (products.data || []).filter((x) => x.status === 'published').map((x) => ({ id: x.id, label: `${x.title} · ${x.shop?.name ?? ''}` }))
+  const name = (s: Slot) => (s.kind === 'shop' ? (shops.data || []).find((x) => x.id === s.targetId)?.name : (products.data || []).find((x) => x.id === s.targetId)?.title) || s.targetId
+  const now = Date.now()
+  const apiError = Object.entries(errors).find(([k]) => k.startsWith('featuredSchedule'))?.[1]
+
+  const add = () => {
+    const e: Record<string, string> = {}
+    const a = Date.parse(startsAt), b = Date.parse(endsAt)
+    if (!target) e.target = kind === 'shop' ? 'Choose a shop' : 'Choose a listing'
+    if (!startsAt || !Number.isFinite(a)) e.startsAt = 'Enter a start date and time'
+    if (!endsAt || !Number.isFinite(b)) e.endsAt = 'Enter an end date and time'
+    else if (Number.isFinite(a) && b <= a) e.endsAt = 'The end must be after the start'
+    else if (Number.isFinite(a) && b - a > MAX_DAYS * 86_400_000) e.endsAt = `A slot can run at most ${MAX_DAYS} days`
+    if (value.length >= MAX_SLOTS) e.target = `Schedule at most ${MAX_SLOTS} featured slots`
+    setErr(e)
+    if (Object.keys(e).length) return
+    onChange([...value, { kind, targetId: target, startsAt: new Date(a).toISOString(), endsAt: new Date(b).toISOString() }])
+    setTarget(''); setStartsAt(''); setEndsAt('')
+  }
+
+  return <Panel title="Scheduled features">
+    <p className="m-0 text-sm text-muted">Feature a shop or a listing on the home page for a set time, up to {MAX_DAYS} days. While a slot is running it appears first. Times use your computer’s time zone.</p>
+    {apiError && <p role="alert" className="m-0 mt-3 text-sm font-semibold text-danger">{apiError}</p>}
+    {value.length > 0 ? <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0" data-featured-schedule>
+      {value.map((s, i) => { const st = slotState(s, now); return <li key={i} data-slot-state={st.toLowerCase()} className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-2.5">
+        <span className="min-w-0 flex-1 text-sm"><b className="block truncate text-ink">{name(s)}</b>
+          <small className="block text-xs text-muted">{s.kind === 'shop' ? 'Shop' : 'Listing'} · {when(s.startsAt)} – {when(s.endsAt)}</small></span>
+        <StatusPill status={st === 'Running' ? 'published' : st === 'Upcoming' ? 'pending' : 'draft'} label={st} />
+        <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="btn-reset grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-danger"><X size={17} aria-hidden="true" /><span className="sr-only">Remove {name(s)} from the schedule</span></button>
+      </li> })}
+    </ul> : <p className="m-0 mt-3 rounded-xl bg-canvas px-4 py-4 text-sm text-muted">Nothing scheduled.</p>}
+    {(canShops || canProducts) && <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <Field label="Feature a">{({ id }) => <select id={id} value={kind} onChange={(e) => { setKind(e.target.value as any); setTarget(''); setErr({}) }} className={inputClass}>
+        {canShops && <option value="shop">Shop</option>}{canProducts && <option value="product">Listing</option>}</select>}</Field>
+      <Field label={kind === 'shop' ? 'Shop' : 'Listing'} error={err.target}>{({ id, describedBy, invalid }) => <select id={id} value={target} onChange={(e) => setTarget(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass}>
+        <option value="">{(kind === 'shop' ? shops : products).loading ? 'Loading…' : kind === 'shop' ? 'Choose an approved shop' : 'Choose a published listing'}</option>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>}</Field>
+      <Field label="Starts" error={err.startsAt}>{({ id, describedBy, invalid }) => <input id={id} type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass} />}</Field>
+      <Field label="Ends" error={err.endsAt}>{({ id, describedBy, invalid }) => <input id={id} type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputClass} />}</Field>
+      <div className="md:col-span-2"><button type="button" className="vbx-btn-outline" onClick={add}><Plus size={16} aria-hidden="true" /> Add to schedule</button></div>
+    </div>}
   </Panel>
 }

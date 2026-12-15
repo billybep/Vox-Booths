@@ -74,7 +74,7 @@ describe('staged apply --to', () => {
     for (const cli of [migrateMain, migratePg17Main]) {
       const lines = await capture(() => cli(['--dry-run', '--to', '0009'], {} as any))
       expect(lines.filter(l => /^\d{4} /.test(l))).toHaveLength(9)
-      expect(lines.at(-1)).toBe('STOP after 0009 (--to); later migrations stay pending: 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017')
+      expect(lines.at(-1)).toBe('STOP after 0009 (--to); later migrations stay pending: 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022')
       await expect(cli(['--dry-run', '--to', '0099'], {} as any)).rejects.toThrow()
       await expect(cli(['--dry-run', '--skip', '0010'], {} as any)).rejects.toThrow()
     }

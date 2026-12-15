@@ -8,6 +8,8 @@ import { Async, EmptyState } from '../components/ui'
 import { href } from '../lib/router'
 import { LiveBadge } from '../home/LiveBadge'
 import { StatusPill } from '../seller/ui'
+import { WordReveal } from '../motion/WordReveal'
+import { RemindMeButton, calendarHref } from '../features/follows'
 import {
   addMonths, boothsLabel, claimDeadline, dayWhen, getBazaarDay, getBazaarDays, monthKey, monthTitle, phaseAt, type BazaarDay,
 } from '../lib/bazaarDays'
@@ -33,7 +35,7 @@ export function BazaarDaysPage() {
   return <div className="vb-shell pb-12 pt-4 md:pt-8">
     <header className="mb-6 max-w-[720px]">
       <p className="m-0 mb-2 text-[13px] font-semibold uppercase tracking-wide text-vb-blue">Bazaar Days</p>
-      <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]">Market days with the makers</h1>
+      <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]"><WordReveal text="Market days with the makers" /></h1>
       <p className="m-0 text-[16px] leading-relaxed text-muted">A few times a month, independent makers open their booths together. Walk the booths, talk to the makers and shop pieces straight from their studios.</p>
     </header>
     <div className="mb-5 flex items-center gap-3">
@@ -78,6 +80,7 @@ export function BazaarDayPage({ slug, initial }: { slug: string; initial?: DayWi
 }
 
 function DayDetail({ day }: { day: DayWithBooths }) {
+  const [note, setNote] = useState('')
   const cancelled = day.status === 'cancelled'
   const phase = phaseAt(day)
   const deadline = claimDeadline(day)
@@ -85,16 +88,24 @@ function DayDetail({ day }: { day: DayWithBooths }) {
   return <>
     <header className="mb-6 max-w-[760px]">
       <div className="mb-3"><PhaseBadge day={day} /></div>
-      <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]">{day.name}</h1>
+      <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]"><WordReveal text={day.name} /></h1>
       {day.theme && <p className="m-0 mb-4 text-[16px] leading-relaxed text-muted">{day.theme}</p>}
+      {day.description?.trim() && <p data-bazaar-description className="m-0 mb-4 max-w-[46rem] whitespace-pre-line break-words text-[15px] leading-relaxed text-ink">{day.description.trim()}</p>}
       <p className="m-0 flex items-center gap-2 text-[15px] text-ink"><CalendarDays size={18} aria-hidden="true" className="shrink-0 text-vb-blue" />{dayWhen(day)}</p>
       {cancelled
         ? <p className="m-0 mt-3 rounded-xl bg-warn-wash p-3.5 text-[14px] text-warn">This Bazaar Day was cancelled. The makers’ shops are still open: you can shop them any time.</p>
         : <p className="m-0 mt-2 flex items-center gap-2 text-[15px] text-muted"><Tent size={18} aria-hidden="true" className="shrink-0" />{boothsLabel(day)}</p>}
       {!cancelled && phase === 'upcoming' && deadline && <p className="m-0 mt-2 flex items-center gap-2 text-[14px] text-muted"><Clock size={16} aria-hidden="true" className="shrink-0" />Makers can claim a booth until {deadline}. <a className="font-semibold text-vb-blue" href={href('/sell')}>Open Your Shop</a></p>}
+      {!cancelled && phase === 'upcoming' && <>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <RemindMeButton day={day} onNote={setNote} className="vbx-btn min-h-12 flex-1 sm:flex-none" />
+          <a className="vbx-btn-outline min-h-12 flex-1 sm:flex-none" href={calendarHref(day.slug)}><CalendarDays size={17} aria-hidden="true" /> Add to calendar</a>
+        </div>
+        <p role="status" className="m-0 mt-2 min-h-5 text-[14px] text-muted">{note}</p>
+      </>}
     </header>
     <section aria-labelledby="booths-title">
-      <h2 id="booths-title" className="m-0 mb-4 font-display text-[24px] font-normal text-ink">Meet the Makers at this Bazaar Day</h2>
+      <h2 id="booths-title" className="m-0 mb-4 font-display text-[24px] font-normal text-ink"><WordReveal text="Meet the Makers at this Bazaar Day" /></h2>
       {booths.length
         ? <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">{booths.map((b) => <li key={b.shopSlug}>
           <a href={href('/shop/' + encodeURIComponent(b.shopSlug))} className="flex min-h-16 items-center gap-3 rounded-[14px] border border-line bg-surface p-3 text-ink no-underline hover:border-vb-blue">

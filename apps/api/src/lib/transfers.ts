@@ -3,8 +3,17 @@ import { stripe } from './services'
 import { requirePaymentSafety, expectedStripeLivemode } from './payment-policy'
 import { paymentStore, type PaymentStore, type PaymentTransaction, type TransferOperation, type TransferState } from './payment-store'
 import { assertShopAccess, shopAllows } from './shop-policy'
+import { PAYOUT_HOLD_CODE, payoutHeld } from './payout-hold'
 
 const LEASE_MS = 120_000
+/**
+ * What the seller is sent for a vendor order: their earnings (payout_cents) less the shipping labels bought for it
+ * (label_cost_cents, migration 0022; absent before 0022, so 0). docs/SHIPPO_INTEGRATION_PLAN.md §2.
+ */
+export function sellerTransferCents(vo: { payout_cents: number; label_cost_cents?: number | null }) {
+  const label = vo.label_cost_cents ?? 0
+  return Number.isSafeInteger(vo.payout_cents) && Number.isSafeInteger(label) && label >= 0 ? vo.payout_cents - label : NaN
+}
 const complete = (status: string) => status === 'delivered' || status === 'picked_up'
 const idOf = (value: any) => typeof value === 'string' ? value : value?.id
 const errorCode = (e: any) => /^[A-Z0-9_]{1,64}$/.test(e?.safeCode || '') ? e.safeCode : 'PROVIDER_OUTCOME_UNCERTAIN'
@@ -22,10 +31,12 @@ export function createSellerTransferService(store: PaymentStore = paymentStore, 
     if (!account?.stripe_account_id || !String(account.stripe_account_id).startsWith('acct_') || !String(payment.chargeId || '').startsWith('ch_'))
       fail(409, 'PAYOUT_NOT_READY', 'Connect payouts and confirm the charge before completing this order.')
     assertShopAccess(account.shop_status, 'transfers')
-    if (!Number.isSafeInteger(vo.payout_cents) || vo.payout_cents <= 0) fail(409, 'PAYOUT_NOT_READY', 'The payout amount requires review.')
+    const amount = sellerTransferCents(vo)
+    if (amount === 0 && vo.label_cost_cents > 0) { await tx.audit('system', `No transfer for ${vo.id}: shipping labels used the whole payout`); return }
+    if (!Number.isSafeInteger(amount) || amount <= 0) fail(409, 'PAYOUT_NOT_READY', 'The payout amount requires review.')
     const at = new Date(now()).toISOString()
     await tx.insertOperation({ vendor_order_id: vo.id, idempotency_key: `vb-transfer-${expectedStripeLivemode() ? 'live' : 'test'}-${crypto.randomUUID()}`,
-      amount_cents: vo.payout_cents, currency: 'USD', destination_account_id: account.stripe_account_id, source_charge_id: payment.chargeId,
+      amount_cents: amount, currency: 'USD', destination_account_id: account.stripe_account_id, source_charge_id: payment.chargeId,
       stripe_transfer_id: null, state: 'pending', attempt_count: 0, lease_expires_at: null, last_error_code: null,
       created_at: at, updated_at: at, completed_at: null })
     await tx.audit('system', `Transfer queued for ${vo.id}`)
@@ -53,10 +64,13 @@ export function createSellerTransferService(store: PaymentStore = paymentStore, 
         if (!shopAllows(account.shop_status, 'transfers')) {
           op.last_error_code = 'SHOP_NOT_ACTIVE'; await tx.saveOperation(op); return null
         } // Held, not failed: it resumes if the shop is reinstated, or Marketplace Admin resolves the order.
+        if (tx.payoutHoldUntil && payoutHeld(await tx.payoutHoldUntil(vo.shop_id), now())) {
+          op.last_error_code = PAYOUT_HOLD_CODE; await tx.saveOperation(op); return null
+        } // New-seller hold: stays pending with its frozen amount; transfer recovery sends it on its first run after the hold ends.
         const refunds = await tx.refundTotal(id)
         const valid = complete(vo.status) && order.payment?.status === 'paid' && order.payment.provider === 'stripe' &&
           !order.payment.reconciliationRequired && !order.payment.refundReconciliationRequired && !order.payment.pendingRefund && refunds === 0 &&
-          vo.payout_cents === op.amount_cents && order.payment.chargeId === op.source_charge_id && account.stripe_account_id === op.destination_account_id
+          sellerTransferCents(vo) === op.amount_cents && order.payment.chargeId === op.source_charge_id && account.stripe_account_id === op.destination_account_id
         if (!valid) {
           op.state = 'needs_reconciliation'; op.last_error_code = 'ELIGIBILITY_CHANGED'; op.lease_expires_at = null
           await tx.saveOperation(op); await tx.audit('system', `Transfer blocked for ${id}: eligibility changed`); return null
