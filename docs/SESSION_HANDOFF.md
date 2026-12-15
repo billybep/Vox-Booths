@@ -77,6 +77,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
+| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | PR #167 to `dev`. Next: migration 0022 (shipping tables, for the database team), then ship-from and parcel presets, live rates, labels, tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
