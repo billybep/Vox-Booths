@@ -159,6 +159,7 @@ export const httpApi = {
     addCategory: (body) => http.post('/api/admin/categories', body),
     updateCategory: (slug, body) => http.patch('/api/admin/categories/' + slug, body),
     finance: (query) => http.get('/api/admin/finance', { query }),
+    stripeStatus: () => http.get('/api/admin/stripe/status'),
     shipments: (query) => http.get('/api/admin/shipments', { query }),
     settings: () => http.get('/api/admin/settings'),
     saveSettings: (body) => http.put('/api/admin/settings', body),

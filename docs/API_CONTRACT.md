@@ -603,3 +603,9 @@ fails or times out, the whole quote uses the per-state rates as before (`taxSour
 Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts them and the Payment Element shows them
 (`wallets: auto`) on supported browsers once the storefront domain is registered with Stripe:
 `bun run stripe:wallet-domain <domain>` in `apps/api` (test mode only; prints the Apple Pay and Google Pay status).
+
+## Marketplace Admin › Stripe check
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |

@@ -582,6 +582,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
+        checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
       'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
