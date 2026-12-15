@@ -7,11 +7,11 @@ import { AlertTriangle, Banknote, CheckCircle2, Clock, Hourglass, Lock, Send } f
 import { formatCents } from '../lib/format'
 import { Panel } from './ui'
 
-export interface MoneyWeek { weekStart: string; orders: number; salesCents: number; feeCents: number; earningsCents: number }
+export interface MoneyWeek { weekStart: string; orders: number; salesCents: number; feeCents: number; labelCents?: number; earningsCents: number }
 export interface SellerMoney {
   timeZone: string
   weeks: MoneyWeek[]
-  totals: { orders: number; salesCents: number; feeCents: number; earningsCents: number }
+  totals: { orders: number; salesCents: number; feeCents: number; labelCents?: number; earningsCents: number }
   payouts: { paidCents: number; heldCents?: number; sendingCents: number; needsReviewCents: number; readyCents: number; inProgressCents: number; lastPaidAt: string | null }
   /** New-seller payout hold, while it runs (API from the payout-hold release on; older APIs leave it out). */
   hold?: { until: string } | null
@@ -67,7 +67,7 @@ function EarningsByWeek({ money }: { money: SellerMoney }) {
             <span className="block text-muted">{plural(shown.orders, 'order')}</span>
           </div>}
         </div>
-        <figcaption className="mt-2 text-xs text-muted">Your earnings for orders placed each week (Monday to Sunday, Eastern Time), after the platform fee. Cancelled and refunded orders aren’t counted.</figcaption>
+        <figcaption className="mt-2 text-xs text-muted">Your earnings for orders placed each week (Monday to Sunday, Eastern Time), after the platform fee{totals.labelCents ? ' and shipping labels' : ''}. Cancelled and refunded orders aren’t counted.</figcaption>
       </figure>}
     <details className="mt-3 text-sm">
       <summary className="cursor-pointer font-semibold text-vb-link">Show as a table</summary>
@@ -76,13 +76,14 @@ function EarningsByWeek({ money }: { money: SellerMoney }) {
           <caption className="sr-only">Earnings by week</caption>
           <thead><tr className="border-b border-line text-xs uppercase tracking-[.06em] text-muted">
             <th scope="col" className="py-2 pr-3 font-semibold">Week</th><th scope="col" className="py-2 pr-3 text-right font-semibold">Orders</th>
-            <th scope="col" className="py-2 pr-3 text-right font-semibold">Sales</th><th scope="col" className="py-2 pr-3 text-right font-semibold">Fee</th>
+            <th scope="col" className="py-2 pr-3 text-right font-semibold">Sales</th><th scope="col" className="py-2 pr-3 text-right font-semibold">Fee</th>{totals.labelCents ? <th scope="col" className="py-2 pr-3 text-right font-semibold">Labels</th> : null}
             <th scope="col" className="whitespace-nowrap py-2 text-right font-semibold">You earn</th>
           </tr></thead>
           <tbody>{[...weeks].reverse().map((w) => <tr key={w.weekStart} className="border-b border-line last:border-0">
             <th scope="row" className="whitespace-nowrap py-2 pr-3 font-normal text-ink">{weekRange(w.weekStart)}</th>
             <td className="py-2 pr-3 text-right tabular-nums">{w.orders}</td><td className="py-2 pr-3 text-right tabular-nums">{formatCents(w.salesCents)}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{w.feeCents ? '−' + formatCents(w.feeCents) : formatCents(0)}</td>
+            {totals.labelCents ? <td className="py-2 pr-3 text-right tabular-nums">{w.labelCents ? '−' + formatCents(w.labelCents) : formatCents(0)}</td> : null}
             <td className="py-2 text-right font-semibold tabular-nums">{formatCents(w.earningsCents)}</td>
           </tr>)}</tbody>
         </table>

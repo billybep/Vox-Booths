@@ -12,7 +12,7 @@ import { ShippoError, type ShippoClient } from '../lib/shippo'
 export interface ShippingDeps {
   store: ShippingStore
   /** The signed-in seller and their shop, checked for `access` (lib/shop-policy.ts). */
-  requireSellerShop(ctx: Ctx, access: 'read' | 'shop'): Promise<{ shop: { id: string; shipping: Record<string, any> }; user: { id: string; email: string } }>
+  requireSellerShop(ctx: Ctx, access: 'read' | 'shop' | 'fulfillment'): Promise<{ shop: { id: string; shipping: Record<string, any> }; user: { id: string; email: string } }>
   shippo: ShippoClient | null
   audit(actor: string, action: string): Promise<void>
   log(entry: Record<string, unknown>): void
@@ -35,11 +35,11 @@ const realDeps = (): Promise<ShippingDeps> => (cached ??= (async () => {
 })())
 
 /** SQLSTATE 42P01 (undefined_table): migration 0022 is not applied yet. */
-const missingTable = (e: unknown) => !!e && typeof e === 'object' && ['errno', 'code'].some((k) => (e as any)[k] === '42P01')
-async function read<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+export const missingTable = (e: unknown) => !!e && typeof e === 'object' && ['errno', 'code'].some((k) => (e as any)[k] === '42P01')
+export async function read<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try { return await fn() } catch (e) { if (missingTable(e)) return fallback; throw e }
 }
-async function write<T>(fn: () => Promise<T>): Promise<T> {
+export async function write<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn() } catch (e) {
     if (missingTable(e)) fail(503, 'FEATURE_UNAVAILABLE', 'Shipping labels and live rates are not available yet. Please try again later.')
     throw e
@@ -51,7 +51,7 @@ const addressDto = (a: AddressRow | undefined) => a ? {
   name: a.name, line1: a.line1, line2: a.line2, city: a.city, state: a.state, zip: a.zip, phone: a.phone,
   isHomeAddress: a.is_home_address, homeAddressAcknowledged: !!a.home_ack_at, validated: !!a.validated_at,
 } : null
-const presetDto = (p: PresetRow) => ({ id: p.id, name: p.name, lengthTenthsIn: p.length_tenths_in, widthTenthsIn: p.width_tenths_in, heightTenthsIn: p.height_tenths_in, weightOz: p.weight_oz })
+export const presetDto = (p: PresetRow) => ({ id: p.id, name: p.name, lengthTenthsIn: p.length_tenths_in, widthTenthsIn: p.width_tenths_in, heightTenthsIn: p.height_tenths_in, weightOz: p.weight_oz })
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 export function addressErrors(b: any): { details: ErrorDetail[]; value: Omit<AddressInput, 'home_ack_at' | 'shippo_address_id' | 'validated_at'> } {

@@ -91,6 +91,23 @@ export async function request(method, path, { body, query, auth = true, retry = 
   return json ? { data: json.data, meta: json.meta } : { data: null }
 }
 
+/** GET a file (e.g. a shipping label PDF) with the session; errors use the JSON envelope like request(). */
+export async function requestBlob(path, { retry = true } = {}) {
+  const url = new URL(config.apiUrl + path, typeof window === "undefined" ? "http://localhost" : window.location.origin)
+  const headers = { Accept: 'application/pdf, application/json' }
+  if (accessToken) headers.Authorization = 'Bearer ' + accessToken
+  let res
+  try { res = await fetch(url, { headers, credentials: 'include', cache: 'no-store' }) }
+  catch { throw new ApiError(0, 'NETWORK_ERROR', 'We could not reach VoxBooths. Check your connection and try again.') }
+  if (res.status === 401 && retry && await refreshSession()) return requestBlob(path, { retry: false })
+  if (!res.ok) {
+    const json = safeJson(await res.text())
+    const err = json?.error || {}
+    throw new ApiError(res.status, err.code || 'HTTP_' + res.status, err.message || 'Something went wrong. Please try again.', err.details)
+  }
+  return res.blob()
+}
+
 const safeJson = (t) => { try { return JSON.parse(t) } catch { return null } }
 
 export const http = {

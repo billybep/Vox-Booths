@@ -66,7 +66,8 @@ export type RefundStatus = 'queued' | 'pending' | 'success' | 'error'
 
 export interface ShippoClient {
   validateAddress(a: ShippoAddress): Promise<{ valid: boolean; residential: boolean | null; addressId: string | null }>
-  rates(input: { from: ShippoAddress; to: ShippoAddress; parcel: Parcel; metadata?: string }): Promise<ShippoRate[]>
+  /** returnTo: printed as the label's return address when it differs from the ship-from address (§6a). */
+  rates(input: { from: ShippoAddress; to: ShippoAddress; parcel: Parcel; metadata?: string; returnTo?: ShippoAddress }): Promise<ShippoRate[]>
   buyLabel(input: { rateId: string; metadata: string }): Promise<ShippoLabel>
   label(transactionId: string): Promise<ShippoLabel>
   voidLabel(transactionId: string): Promise<{ refundId: string; status: RefundStatus }>
@@ -118,9 +119,9 @@ export function createShippoClient(config: ShippoConfig, opts: { fetch?: Fetch; 
       const r = await call('POST', '/addresses/', { ...addressBody(a), validate: true })
       return { valid: r?.validation_results?.is_valid === true, residential: typeof r?.is_residential === 'boolean' ? r.is_residential : null, addressId: typeof r?.object_id === 'string' ? r.object_id : null }
     },
-    async rates({ from, to, parcel, metadata }) {
+    async rates({ from, to, parcel, metadata, returnTo }) {
       const body = {
-        address_from: addressBody(from), address_to: addressBody(to), async: false,
+        address_from: addressBody(from), address_to: addressBody(to), ...(returnTo ? { address_return: addressBody(returnTo) } : {}), async: false,
         parcels: [{ length: decimal(parcel.lengthTenthsIn), width: decimal(parcel.widthTenthsIn), height: decimal(parcel.heightTenthsIn), distance_unit: 'in', weight: ounces(parcel.weightOz), mass_unit: 'oz' }],
         ...(metadata ? { metadata: metadata.slice(0, 100) } : {}),
       }

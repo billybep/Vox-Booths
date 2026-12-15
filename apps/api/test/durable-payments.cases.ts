@@ -274,6 +274,18 @@ describe('persistent seller transfer operations',()=>{
     expect(providerTransfers[0].amount).toBe(op.amount_cents);expect(providerTransfers[0].metadata.operation_key).toBe(op.idempotency_key)
     await queue();await transfers.process('vo-fixture');expect(postCount()).toBe(1);expect(store.data.operations.size).toBe(1)
   })
+  test('shipping labels (0022) come off the transfer amount; a payout fully used by labels queues no transfer',async()=>{
+    fixtures('paid');store.data.vendors.get('vo-fixture').label_cost_cents=545
+    await queue();expect(store.data.operations.get('vo-fixture')!.amount_cents).toBe(1050-545)
+    expect(await transfers.process('vo-fixture')).toMatchObject({action:'succeeded'});expect(providerTransfers[0].amount).toBe(505)
+    store.reset();fixtures('paid');store.data.vendors.get('vo-fixture').label_cost_cents=1050
+    await queue();expect(store.data.operations.size).toBe(0);expect(postCount()).toBe(1)
+  })
+  test('a label cost that changed after queueing blocks the send for review',async()=>{
+    fixtures('paid');await queue();store.data.vendors.get('vo-fixture').label_cost_cents=100
+    expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'})
+    expect(store.data.operations.get('vo-fixture')!).toMatchObject({state:'needs_reconciliation',last_error_code:'ELIGIBILITY_CHANGED'});expect(postCount()).toBe(0)
+  })
   test('concurrent completions and recovery workers cannot create duplicate transfers',async()=>{
     fixtures('paid');await Promise.all(Array.from({length:8},()=>queue()))
     await Promise.all(Array.from({length:10},()=>transfers.process('vo-fixture')))

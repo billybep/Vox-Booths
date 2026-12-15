@@ -12,7 +12,7 @@ import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
-import { handleShipping, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
+import { handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
 
@@ -169,7 +169,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const withVersion = (p) => noVersion ? (({ updatedAt, ...rest }) => rest)(p) : { ...p, updatedAt: versionOf(p) }
   const bump = (id) => { versions[id] = new Date(Date.parse(versions[id] || '2026-11-03T10:00:00.000Z') + 60_000).toISOString() }
   const sellerList = () => sellerEdits || [...sellerProducts(), ...(scenario === 'busy' ? [{ ...PRODUCTS[4], id: 'prd_sample_draft', slug: 'sample-draft', title: 'Sample draft listing', status: 'draft', stock: 0 }] : [])]
-  const sellerOrders = () => scenario !== 'busy' ? [] : BUSY_SELLER_ORDERS.map((o) => ({ ...o, ...(orderEdits[o.id] || {}) }))
+  const sellerOrders = () => scenario !== 'busy' ? [] : BUSY_SELLER_ORDERS.map((o) => ({ ...o, ...(orderEdits[o.id] || {}), ...labelFields(o.id) }))
   const currentShop = () => ({ ...publicShop(blue), ownerId: 'usr_fx_seller_a', statusReason: '', createdAt: '2026-10-01T00:00:00.000Z', ...(scenario === 'pending' ? { status: 'pending', story: '' } : {}), ...(shopEdit || {}) })
   const currentShipping = () => shippingEdit || blue.shipping
   const payouts = () => {
@@ -365,6 +365,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
     // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
     { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.
+    { const lb = handleLabels(req.method, url, body, user, (id) => (user?.role === 'seller' ? sellerOrders().find((o) => o.id === id) || null : null))
+      if (lb?.pdf) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }); return res.end('%PDF-1.4 fixture label\n%%EOF') }
+      if (lb) return send(lb) }
     // Live booths, doorbell and push (apps/api/src/routes/live.ts); off unless a test calls api.setLive().
     { const approved = (slug) => SHOPS.find((s) => s.slug === slug && (adminShopEdits[s.id]?.status ?? s.status ?? 'approved') === 'approved') || null
       const lv = handleLive(req.method, url, user, approved, () => (user?.shopId ? SHOPS.find((s) => s.id === user.shopId) : null) || null)

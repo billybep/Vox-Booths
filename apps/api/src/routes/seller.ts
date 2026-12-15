@@ -1,4 +1,6 @@
 import { sellerMoney, transfersFor } from '../lib/seller-money'
+import { createShippingStore, type ShipmentRow } from '../lib/shipping-store'
+import { shipmentDto } from './labels'
 import { startConnectOnboarding } from '../lib/connect-onboarding'
 import { US_STATES, slugify, isEmail, isStrongPassword, isZip, RESERVED_SLUGS, VENDOR_ORDER_FLOW, OPEN_VENDOR_STATUSES, formatCents, cityLooksLikeState, CITY_NOT_STATE_MESSAGE } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound } from '../lib/http'
@@ -239,7 +241,12 @@ export function sellerRoutes(r: Router) {
     const { shop } = await requireSeller(ctx)
     const rows = await sql`select vo.*, o.contact, o.email, o.address, o.created_at as order_created from vendor_orders vo join orders o on o.id = vo.order_id
       where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
-    return rows.map((v: any) => ({ ...toVendorOrder(v), buyer: { name: v.contact.fullName, email: v.email, phone: v.contact.phone },
+    // Shipping labels (migration 0022): the label that is not voided, and its cost (deducted from the transfer).
+    const shipments = await createShippingStore(sql as any).activeShipments(shop.id, rows.map((v: any) => v.id))
+      .catch((e: any) => { if (e?.errno === '42P01' || e?.code === '42P01') return []; throw e })
+    const byOrder = new Map<string, ShipmentRow>(shipments.map((s: ShipmentRow) => [s.vendor_order_id, s] as const))
+    return rows.map((v: any) => ({ ...toVendorOrder(v), labelCostCents: v.label_cost_cents ?? 0, shipment: shipmentDto(byOrder.get(v.id)),
+      buyer: { name: v.contact.fullName, email: v.email, phone: v.contact.phone },
       shipTo: v.delivery === 'ship' && v.address?.line1 ? { name: v.contact.fullName, ...v.address } : null }))
   })
 
@@ -320,13 +327,14 @@ export function sellerRoutes(r: Router) {
     const [p] = await sql`select * from payout_accounts where shop_id = ${shop.id}`
     const settings = await getSettings()
     const vos = await sql`select vo.* from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
-    const sum = (f: (v: any) => boolean) => vos.filter(f).reduce((a: number, v: any) => a + v.payout_cents, 0)
+    // After shipping labels (migration 0022): the amount the seller transfer sends.
+    const sum = (f: (v: any) => boolean) => vos.filter(f).reduce((a: number, v: any) => a + v.payout_cents - (v.label_cost_cents ?? 0), 0)
     // WP9 Money view: weekly earnings and payout states from the same orders plus their transfer operations.
     const transfers = await transfersFor(sql, vos.map((v: any) => v.id))
     const hold = await new SqlPaymentTransaction(sql).payoutHoldUntil(shop.id)
     const money = sellerMoney(vos as any, transfers, new Date(), undefined, hold)
     return { money, status: p?.status || 'not_connected', availableCents: sum((v) => ['delivered', 'picked_up'].includes(v.status)), pendingCents: sum((v) => ['awaiting_shipment', 'shipped', 'preparing_pickup', 'ready_for_pickup'].includes(v.status)),
-      feeRate: settings.platformFeeRate, orders: vos.map((v: any) => ({ id: v.id, status: v.status, subtotalCents: v.subtotal_cents, shippingCents: v.shipping_cents, platformFeeCents: v.platform_fee_cents, payoutCents: v.payout_cents })) }
+      feeRate: settings.platformFeeRate, orders: vos.map((v: any) => ({ id: v.id, status: v.status, subtotalCents: v.subtotal_cents, shippingCents: v.shipping_cents, platformFeeCents: v.platform_fee_cents, payoutCents: v.payout_cents, labelCostCents: v.label_cost_cents ?? 0 })) }
   })
 
   r.post('/api/seller/payouts/onboarding', async (ctx) => {

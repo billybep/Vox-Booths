@@ -17,6 +17,22 @@ export interface RateQuoteRow {
 }
 export type RateQuoteInput = Omit<RateQuoteRow, 'consumed_by_vendor_order_id'>
 
+export interface ShipmentRow {
+  id: string; vendor_order_id: string; shop_id: string; status: 'label_purchased' | 'in_transit' | 'delivered' | 'returned' | 'failure' | 'void_requested' | 'voided'
+  carrier_status: string; carrier: string; service_token: string; service_name: string; tracking_number: string; tracking_url: string
+  shippo_transaction_id: string; shippo_rate_id: string; label_cost_cents: number; parcel: Record<string, number>; purchased_by: string
+  voided_at: Date | null; last_tracking_check_at: Date | null; created_at: Date; updated_at: Date
+}
+/** A vendor order as the label routes need it, read only for the caller's shop. */
+export interface LabelOrderRow {
+  id: string; order_id: string; shop_id: string; status: string; delivery: string; payout_cents: number; label_cost_cents: number; shipping_cents: number
+  payment_status: string | null; address: Record<string, string> | null; contact: Record<string, string> | null; has_transfer: boolean
+}
+export interface LabelPurchase {
+  vendorOrderId: string; shopId: string; actor: string; shipmentId: string; carrier: string; serviceToken: string; serviceName: string
+  trackingNumber: string; trackingUrl: string; transactionId: string; rateId: string; labelCostCents: number; parcel: Record<string, number>
+}
+
 export const MAX_PARCEL_PRESETS = 10
 
 export const toShippoAddress = (a: Pick<AddressRow, 'name' | 'line1' | 'line2' | 'city' | 'state' | 'zip' | 'phone'>): ShippoAddress =>
@@ -38,6 +54,18 @@ export interface ShippingStore {
   quotesByIds(ids: string[]): Promise<RateQuoteRow[]>
   /** What live rates need for one shop: ship-from address, default parcel preset, product weights (ounces). */
   rateContext(shopId: string, productIds: string[]): Promise<{ shipFrom: AddressRow | null; preset: PresetRow | null; weights: Record<string, number | null> }>
+  labelOrder(shopId: string, vendorOrderId: string): Promise<LabelOrderRow | null>
+  /** The label of a vendor order that is not voided (at most one, by index). */
+  activeShipment(vendorOrderId: string): Promise<ShipmentRow | null>
+  shipment(shopId: string, id: string): Promise<ShipmentRow | null>
+  /** Labels that are not voided, for these vendor orders of this shop. */
+  activeShipments(shopId: string, vendorOrderIds: string[]): Promise<ShipmentRow[]>
+  /** Runs fn with a store on one transaction that holds a per-vendor-order lock, so one label is bought at a time. */
+  withLabelLock<T>(vendorOrderId: string, fn: (store: ShippingStore) => Promise<T>): Promise<T>
+  /** record_label_purchase (0022): idempotent on the Shippo transaction id; returns the shipment id. */
+  recordLabel(p: LabelPurchase): Promise<string>
+  requestVoid(shipmentId: string, shopId: string, actor: string): Promise<string>
+  settleVoid(shipmentId: string, refunded: boolean, source: 'seller' | 'webhook' | 'reconcile' | 'admin'): Promise<string>
 }
 
 export function createShippingStore(sql: any): ShippingStore {
@@ -89,5 +117,30 @@ export function createShippingStore(sql: any): ShippingStore {
       ])
       return { shipFrom: shipFrom ?? null, preset: preset ?? null, weights: Object.fromEntries(products.map((p: any) => [p.id, p.weight_oz == null ? null : Number(p.weight_oz)])) }
     },
+    async labelOrder(shopId, vendorOrderId) {
+      const [row] = await sql`select vo.id, vo.order_id, vo.shop_id, vo.status, vo.delivery, vo.payout_cents, vo.label_cost_cents, vo.shipping_cents,
+          o.payment->>'status' as payment_status, o.address, o.contact,
+          exists (select 1 from seller_transfer_operations t where t.vendor_order_id = vo.id) as has_transfer
+        from vendor_orders vo join orders o on o.id = vo.order_id where vo.id = ${vendorOrderId} and vo.shop_id = ${shopId}`
+      return row ?? null
+    },
+    async activeShipment(vendorOrderId) { const [row] = await sql`select * from shipments where vendor_order_id = ${vendorOrderId} and status <> 'voided'`; return row ?? null },
+    async shipment(shopId, id) { const [row] = await sql`select * from shipments where id = ${id} and shop_id = ${shopId}`; return row ?? null },
+    async activeShipments(shopId, ids) {
+      return ids.length ? await sql`select * from shipments where shop_id = ${shopId} and vendor_order_id in ${sql(ids)} and status <> 'voided'` : []
+    },
+    async withLabelLock(vendorOrderId, fn) {
+      return await sql.begin(async (tx: any) => {
+        await tx`select pg_advisory_xact_lock(hashtextextended(${'vbx-label:' + vendorOrderId}, 0))`
+        return await fn(createShippingStore(tx))
+      })
+    },
+    async recordLabel(p) {
+      const [row] = await sql`select record_label_purchase(${p.vendorOrderId}, ${p.shopId}, ${p.actor}, ${p.shipmentId}, ${p.carrier}, ${p.serviceToken}, ${p.serviceName},
+        ${p.trackingNumber}, ${p.trackingUrl}, ${p.transactionId}, ${p.rateId}, ${p.labelCostCents}, ${JSON.stringify(p.parcel)}::text::jsonb) as id`
+      return row.id
+    },
+    async requestVoid(shipmentId, shopId, actor) { const [row] = await sql`select request_label_void(${shipmentId}, ${shopId}, ${actor}) as status`; return row.status },
+    async settleVoid(shipmentId, refunded, source) { const [row] = await sql`select settle_label_void(${shipmentId}, ${refunded}, ${source}) as status`; return row.status },
   }
 }

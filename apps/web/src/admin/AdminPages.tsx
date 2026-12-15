@@ -152,7 +152,7 @@ export function AdminFinance() {
       <div className="vb-dash-stats">
         <DashStat label="Gross merchandise value" value={formatCents(f.gmvCents)} detail={`${f.orders} ${f.orders === 1 ? 'order' : 'orders'} · items only`} icon={DollarSign} />
         <DashStat label="Platform fees" value={formatCents(f.feesCents)} detail="VoxBooths revenue" icon={ClipboardList} />
-        <DashStat label="Payable to sellers" value={formatCents(f.payableCents)} detail={`${formatCents(f.pendingPayoutCents)} pending delivery`} icon={Store} />
+        <DashStat label="Payable to sellers" value={formatCents(f.payableCents)} detail={`${formatCents(f.pendingPayoutCents)} pending delivery${f.labelCostsCents ? ` · after ${formatCents(f.labelCostsCents)} shipping labels` : ''}`} icon={Store} />
         <DashStat label="Refunds" value={formatCents(f.refundsCents)} detail={`Sales tax collected ${formatCents(f.taxCents)}`} icon={Flag} />
       </div>
       <div className="vb-dash-columns">
