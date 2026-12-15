@@ -44,6 +44,7 @@ export const adminNavigation: NavItem[] = [
   { label: 'Site images', url: '/admin/site-images', icon: ImageIcon, perm: 'settings:manage' },
   { label: 'Bazaar Days', url: '/admin/bazaar-days', icon: CalendarDays, perm: 'settings:manage' },
   { label: 'Finance', url: '/admin/finance', icon: DollarSign, perm: 'finance:read' },
+  { label: 'Stripe', url: '/admin/stripe', icon: CreditCard, perm: 'settings:manage' },
   { label: 'Settings', url: '/admin/settings', icon: SlidersHorizontal, perm: 'settings:manage' },
   { label: 'Audit log', url: '/admin/audit', icon: ScrollText, perm: 'audit:read' },
 ]

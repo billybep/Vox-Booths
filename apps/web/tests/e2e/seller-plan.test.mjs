@@ -28,3 +28,16 @@ describe('seller plan (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(api.requests((r) => r.method === 'POST' && r.path === '/api/seller/subscription/checkout').length, 1)
   })
 })
+
+describe('admin Stripe check (mock-backed)', { skip: suite.skip }, () => {
+  test('shows the connected account and each check', async () => {
+    api.reset('busy'); api.setRole('admin')
+    const { page } = await open('/admin/stripe')
+    await hydrated(page, 'h1')
+    await page.locator('text=Voxlumedia (test)').first().waitFor()
+    const body = await text(page.locator('main'))
+    assert.match(body, /acct_fixture · Test mode/)
+    assert.match(body, /Ready for test payments/)
+    assert.match(body, /Stripe Tax/)
+  })
+})

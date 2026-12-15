@@ -1,0 +1,60 @@
+# Stripe setup (test mode)
+
+Who: the person who manages the Stripe account and the Railway backend. VoxBooths runs **Stripe test mode only**; live
+keys are refused by the API. Never paste keys into chat, screenshots, the repo or Netlify (except the `pk_test_` key).
+
+## 1. Use the right account
+
+1. Sign in at dashboard.stripe.com with the **company (Voxlumedia) account**, not a personal one.
+2. Turn on **Test mode** (top right).
+3. Settings → Account details: note the account id (`acct_…`).
+4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers).
+
+## 2. Keys (Developers → API keys, test mode)
+
+| Railway variable | Value |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | `sk_test_…` (secret) |
+| `STRIPE_TEST_PUBLISHABLE_KEY` | `pk_test_…` |
+| `STRIPE_TEST_ACCOUNT_ID` | `acct_…` from step 1 |
+| `STRIPE_TEST_CREDENTIAL_DIGEST` | SHA-256 pin of the four values above plus the webhook secret (step 3); compute it as below |
+| `PAYMENT_SAFETY_ENABLED` | `true` once the above are set |
+
+Compute the digest after steps 2 and 3, with the four variables set in the shell (for example the Railway shell), in `apps/api`:
+
+```bash
+bun -e "import('./src/lib/stripe-test-config').then(m => console.log(m.stripeTestCredentialDigest({ stripeTestAccountId: process.env.STRIPE_TEST_ACCOUNT_ID, stripeSecretKey: process.env.STRIPE_SECRET_KEY, stripeTestPublishableKey: process.env.STRIPE_TEST_PUBLISHABLE_KEY, stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET })))"
+```
+
+It prints 64 hex characters (not a secret by itself). Recompute it whenever any of those keys changes.
+
+Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (public by design).
+
+## 3. Webhook (Developers → Webhooks, test mode)
+
+- Endpoint: `https://<railway backend>/api/webhooks/stripe`
+- Events: `payment_intent.*`, `account.updated`, `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `checkout.session.completed`.
+- Copy the signing secret (`whsec_…`) into Railway `STRIPE_WEBHOOK_SECRET`.
+
+## 4. Premium Booth plan ($19.99/month)
+
+Product catalog → Add product "Premium Booth", recurring price **USD 19.99 monthly**. Put its id (`price_…`) in Railway
+`STRIPE_PREMIUM_PRICE_ID`. Settings → Billing → Customer portal: enable it (cancel and update payment method).
+Needs migration 0023 applied by the database team.
+
+## 5. Stripe Tax (optional)
+
+Tax → Settings: add the origin address and registrations. Then Railway `STRIPE_TAX_ENABLED=1`. Without it, or if Stripe
+Tax fails, the per-state rates are used.
+
+## 6. Apple Pay / Google Pay
+
+Settings → Payment methods: Apple Pay and Google Pay on. Register the storefront domain:
+`bun run stripe:wallet-domain vox-booths-web.netlify.app` in `apps/api` (or Settings → Payment method domains).
+
+## 7. Check
+
+Marketplace Admin › **Stripe** (`/admin/stripe`, super admin) shows the connected account name and id, test mode, and
+each check. "Ready for test payments" means the keys are test keys, belong to the expected account, and Connect works.
+Test card: `4242 4242 4242 4242`, any future date, any CVC.
