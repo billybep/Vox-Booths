@@ -8,7 +8,7 @@ Without these settings, everything stays off: sellers see flat-rate shipping onl
 
 ## 1. Before you start
 
-- Migration **0022** applied by the DB team (`docs/DB_TASKS_MAXWEL_0022.md`). Before 0022, the shipping routes answer
+- Migration **0022** applied by the DB team (done) (`docs/database/DB_TASKS_MAXWEL_0022.md`). Before 0022, the shipping routes answer
   503 or empty lists, and nothing breaks.
 - A Shippo account owned by VoxBooths, with a payment method for labels. VoxBooths pays for labels; the cost is taken
   out of the seller's transfer.

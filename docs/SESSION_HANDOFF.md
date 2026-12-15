@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-14 (after #153, listing photo rule).
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-15 (repo moved to `billybep/Vox-Booths`; Shippo tracking).
 
 ## 1. Identity (binding)
 
@@ -16,8 +16,12 @@ Read this at the start of any new Claude Code session, then follow it. Last upda
 
 ## 2. Branch workflow (binding)
 
+**Since 2026-12-15 the main repo is `billybep/Vox-Booths`** (a copy of `flienschyF/Vox-Booths`, connected to Netlify and
+Railway). It has no `dev` branch; the owner decided that feature PRs target **`main`** directly. The rules below about
+`dev` apply to the old repo. Merge with a merge commit only (no squash), and keep the branch.
+
 ```
-feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  auto deploy
+feature/<name>  ──PR──▶  main  ──▶  auto deploy      (billybep/Vox-Booths)
 ```
 
 - `main` auto-deploys: web to Netlify, API to Railway. Every merge to `main` costs Netlify credits.
@@ -28,7 +32,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 3. Repo and tooling notes
 
-- Repo: `flienschyF/Vox-Booths`. Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
+- Repo: `billybep/Vox-Booths` (old: `flienschyF/Vox-Booths`, remote `lama`). Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
 - Cloud sessions use a shallow clone. Fetch branches by name:
   ```
   git fetch origin +dev:refs/remotes/origin/dev
@@ -36,7 +40,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
   "Unpushed commits / no remote branch" hook warnings are false positives here; check with `git ls-remote origin <branch>`.
 - GitHub GraphQL is blocked in cloud sessions, so `gh pr create` fails. Use REST:
   ```
-  gh api repos/flienschyF/Vox-Booths/pulls -f title='…' -f head=feature/x -f base=dev -F body=@body.md
+  gh api repos/billybep/Vox-Booths/pulls -f title='…' -f head=feature/x -f base=main -F body=@body.md
   ```
 - Tests:
   - API: `cd apps/api && bun test`.
@@ -45,8 +49,8 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
-- Applied migrations: **0001–0021**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14; 0019 (review photos) on 2026-12-14; 0020 (Bazaar Day details) and 0021 (live booths and push) on 2026-12-15 (UTC), by the database team, with all verification checks passing (sha256, columns, tables, `vb_app` grants via `has_column_privilege`, no grants to anon/authenticated/PUBLIC, no SET or INHERIT membership of `postgres` in `vb_owner`).
-- Pending: **0022** (`0022_shipping_shippo`, PR #168): shipping tables for Shippo (addresses, parcel presets, rate quotes, shipments, tracking history, webhook inbox), three `vendor_orders` columns and four label/tracking functions. No API route uses it yet, so it can be applied any time. Rehearsed with `docs/database/audit/tools/verify-shipping.sh` (54/54 plus 7/7 reverse). Instructions: `docs/database/DB_TASKS_MAXWEL_0022.md`.
+- Applied migrations: **0001–0022**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14; 0019 (review photos) on 2026-12-14; 0020 (Bazaar Day details) and 0021 (live booths and push) on 2026-12-15 (UTC), by the database team, with all verification checks passing (sha256, columns, tables, `vb_app` grants via `has_column_privilege`, no grants to anon/authenticated/PUBLIC, no SET or INHERIT membership of `postgres` in `vb_owner`).
+- **0022** (`0022_shipping_shippo`, PR #168) is applied: shipping tables for Shippo (addresses, parcel presets, rate quotes, shipments, tracking history, webhook inbox), three `vendor_orders` columns and four label/tracking functions. Rehearsed with `docs/database/audit/tools/verify-shipping.sh` (54/54 plus 7/7 reverse). Instructions: `docs/database/DB_TASKS_MAXWEL_0022.md`.
 - Instructions for the database team (Maxwel, who has his own access) for 0019, 0020 and 0021: `docs/database/DB_TASKS_MAXWEL_0019_0020.md`.
 - 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
@@ -77,7 +81,8 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
-| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): merged (#170). Labels (rates, buy, PDF through the API, void; transfer = payout − label cost; My Orders, Money and finance show it): PR #171. Next: tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): merged (#170). Labels (rates, buy, PDF through the API, void; transfer = payout − label cost; My Orders, Money and finance show it): merged (#171) |
+| Shippo tracking: webhook `POST /api/webhooks/shippo?token=`, event processor, reconcile job, buyer "Track package", Marketplace Admin › Shipments (`GET /api/admin/shipments`); runbook `docs/SHIPPO_RUNBOOK.md`; no migration | PR #TBD_TRACKING (billybep/Vox-Booths, to `main`). Off without `SHIPPO_API_TOKEN` and `SHIPPO_WEBHOOK_TOKEN` |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
@@ -123,4 +128,4 @@ Operations (owner):
 
 Tell Claude:
 
-> Clone flienschyF/Vox-Booths, fetch the `dev` branch, read `docs/SESSION_HANDOFF.md` on `dev` and follow it.
+> Clone billybep/Vox-Booths, read `docs/SESSION_HANDOFF.md` on `main` and follow it.
