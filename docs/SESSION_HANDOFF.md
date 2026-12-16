@@ -90,7 +90,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduler (`bun run scheduler`, a separate Railway service: expire checkouts, recover transfers and refunds, payment monitor) and operator alerts (`ALERT_WEBHOOK_URL`, Slack/Discord); runbook `docs/OPERATIONS_RUNBOOK.md`; no migration | Merged (#184) |
 | Smarter search: typo tolerance (`meta.didYouMean`), best-match order for searches, header type-ahead (`GET /api/search/suggest`); no migration | Merged (#186) |
 | Sales insights on My Shop Dashboard and Marketplace Admin (weekly sales, last 30 vs previous 30 days, average order, top products, top makers); `insights` field; no migration | #187 |
-| Order CSV download on My Shop Dashboard › Orders (orders shown) and Marketplace Admin › Orders (one row per shop order); built in the browser from data the API already returns, amounts formatted from cents, formula cells neutralised; no API change, no migration | PR #TBD |
+| Order CSV download on My Shop Dashboard › Orders (orders shown) and Marketplace Admin › Orders (one row per shop order); built in the browser from data the API already returns, amounts formatted from cents, formula cells neutralised; no API change, no migration | #189 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
