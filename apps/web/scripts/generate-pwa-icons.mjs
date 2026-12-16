@@ -4,9 +4,11 @@
 // No external service: the PNG is drawn and re-encoded by a local Chrome through playwright-core. Re-run after
 // replacing the master (and adjust MARK if the new artwork moves the "V"):
 //   node scripts/generate-pwa-icons.mjs          (Chrome from VB_CHROME_PATH, the Windows default path, or the "chrome" channel)
+//   node scripts/generate-pwa-icons.mjs --only=splash   (only the iPhone/iPad launch screens in public/splash/)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SPLASH_DEVICES, splashFile } from '../src/lib/splashScreens.mjs'
 
 const WEB = fileURLToPath(new URL('..', import.meta.url))
 const MASTER = join(WEB, 'public', 'images', 'voxbooths-logo.png')
@@ -36,6 +38,10 @@ const JOBS = [
   ['app/opengraph-image.png', 1200, 630, 'image/png', { src: 'logo', fit: 0.78, bg: '#FFFFFF', tagline: true }],
   ['app/twitter-image.png', 1200, 630, 'image/png', { src: 'logo', fit: 0.78, bg: '#FFFFFF', tagline: true }],
 ]
+// Launch screens: the full logo, 56% of the screen width (at most 40% of the height on iPad), on white like the header.
+const SPLASH = SPLASH_DEVICES.map(([w, h, r]) => ['public' + splashFile(w, h, r), w * r, h * r, 'image/png', { src: 'logo', fit: w >= 700 ? 0.4 : 0.56, bg: '#FFFFFF' }])
+const ONLY_SPLASH = process.argv.includes('--only=splash')
+const JOBS_TO_RUN = ONLY_SPLASH ? SPLASH : [...JOBS, ...SPLASH]
 
 const pw = await import('playwright-core')
 const executablePath = process.env.VB_CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => existsSync(p))
@@ -45,7 +51,7 @@ try {
   const page = await browser.newPage()
   await page.setContent(`<!doctype html><img id="m" src="data:image/png;base64,${master.toString('base64')}">`)
   await page.locator('#m').evaluate((img) => img.decode())
-  for (const [file, w, h, type, spec] of JOBS) {
+  for (const [file, w, h, type, spec] of JOBS_TO_RUN) {
     const dataUrl = await page.evaluate(({ w, h, type, spec, MARK }) => {
       const img = document.getElementById('m'), c = document.createElement('canvas'); c.width = w; c.height = h
       const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'
@@ -71,6 +77,8 @@ try {
     console.log(`${file} ${w}x${h}`)
   }
 } finally { await browser.close() }
+
+if (ONLY_SPLASH) process.exit(0)
 
 // app/favicon.ico for browsers and crawlers that ask for /favicon.ico: PNG-in-ICO with the 32 and 48 px renders.
 const images = [[32, rendered[32]], [48, rendered[48]]]

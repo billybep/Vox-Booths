@@ -24,3 +24,15 @@ describe('installable web app (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(result.sw, 0, 'no service worker is registered')
   })
 })
+
+describe('launch screens (mock-backed)', { skip: suite.skip }, () => {
+  test('iPhone/iPad launch screens are linked per device and served as PNG', async () => {
+    const { page } = await suite.open('/')
+    const links = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((ls) => ls.map((l) => [l.getAttribute('href'), l.getAttribute('media')]))
+    assert.ok(links.length >= 12, `found ${links.length}`)
+    assert.ok(links.every(([href, media]) => /^\/splash\/launch-\d+x\d+\.png$/.test(href || '') && /device-pixel-ratio/.test(media || '')))
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), 'VoxBooths')
+    const statuses = await page.evaluate(async (hrefs) => Promise.all(hrefs.map(async (h) => { const r = await fetch(h); return [h, r.status, r.headers.get('content-type')] })), links.map(([h]) => h))
+    for (const [h, status, type] of statuses) { assert.equal(status, 200, h); assert.match(type || '', /image\/png/, h) }
+  })
+})

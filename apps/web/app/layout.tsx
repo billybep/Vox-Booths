@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import './globals.css'
 import { Providers } from '../src/components/Providers'
 import { themeInitScript } from '../src/lib/themeScript'
+import { SPLASH_DEVICES, splashFile, splashMedia } from '../src/lib/splashScreens.mjs'
 
 const site = process.env.NEXT_PUBLIC_SITE_URL || 'https://voxbazaar.com'
 
@@ -11,6 +12,9 @@ export const metadata: Metadata = {
   title: { default: 'VoxBooths · Discover something made different', template: '%s · VoxBooths' },
   description: 'Shop handmade, personalized and vintage goods from independent US makers, or open your own branded booth. Your Business. Your Booth. Your Marketplace.',
   openGraph: { siteName: 'VoxBooths', type: 'website' },
+  // Installed web app on iPhone/iPad: full screen, VoxBooths name, and a launch screen per device (Android uses the manifest).
+  appleWebApp: { capable: true, title: 'VoxBooths', statusBarStyle: 'default',
+    startupImage: SPLASH_DEVICES.map(([w, h, r]) => ({ url: splashFile(w, h, r), media: splashMedia(w, h, r) })) },
 }
 export const viewport: Viewport = { themeColor: [{ media: '(prefers-color-scheme: light)', color: '#FFFFFF' }, { media: '(prefers-color-scheme: dark)', color: '#131417' }], width: 'device-width', initialScale: 1 }
 
