@@ -46,5 +46,8 @@ export function unhandledErrorRecord(method: string, path: string, error: unknow
 }
 
 export function logUnhandledError(method: string, path: string, error: unknown) {
-  console.error(JSON.stringify(unhandledErrorRecord(method, path, error)))
+  const record = unhandledErrorRecord(method, path, error)
+  console.error(JSON.stringify(record))
+  // Optional chat alert (lib/alerts.ts, ALERT_WEBHOOK_URL); fire and forget, never affects the response.
+  void import('./alerts').then(({ alerter, errorAlertText }) => alerter().alert(`${record.event}:${method} ${path}`, errorAlertText(record))).catch(() => {})
 }
