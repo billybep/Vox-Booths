@@ -25,10 +25,13 @@ import { listenPlan, startApi } from './lib/listen'
 export const router = new Router()
 for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, shippoWebhookRoutes, adminShipmentRoutes, subscriptionRoutes, adminStripeRoutes, miscRoutes]) register(router)
 
+// Sent on every API response: JSON is never sniffed as HTML, never framed, and never leaks the URL as a referrer.
+export const SECURITY_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }
+
 export async function handle(req: Request, server?: { requestIP(r: Request): { address: string } | null }): Promise<Response> {
   const url = new URL(req.url)
   // Staff MFA enrollment carries credentials: no response on these paths may be cached, errors included.
-  const cors = { ...corsHeaders(req.headers.get('origin')), ...(url.pathname.startsWith('/api/admin/mfa/') ? { 'Cache-Control': 'no-store' } : {}) }
+  const cors = { ...corsHeaders(req.headers.get('origin')), ...SECURITY_HEADERS, ...(url.pathname.startsWith('/api/admin/mfa/') || url.pathname.startsWith('/api/auth/') ? { 'Cache-Control': 'no-store' } : {}) }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
   try {
     const hit = router.match(req.method, url.pathname)
