@@ -38,6 +38,7 @@ import { buyerCounts, dashboardExtras } from '../lib/seller-onboarding'
 import { publishPhotoProblem } from '../lib/listing-rules'
 import { applicationDetails } from '../lib/seller-signup'
 import { subscriptionServiceForWebhooks } from './subscriptions'
+import { salesInsights } from '../lib/analytics'
 import { read } from './shipping'
 
 // The updatedAt format this API returns (Date.toISOString), required on product updates.
@@ -114,6 +115,8 @@ export function sellerRoutes(r: Router) {
       stats: { products: products.length, published: products.filter((p: any) => p.status === 'published').length, openOrders: vos.filter((v: any) => OPEN_VENDOR_STATUSES.includes(v.status)).length,
         salesCents: live.reduce((a: number, v: any) => a + v.subtotal_cents, 0), payoutCents: live.reduce((a: number, v: any) => a + v.payout_cents, 0),
         ratingAvg: rating.avg != null ? Number(rating.avg) : null, ratingCount: rating.n },
+      // Sales insights (lib/analytics.ts): last 8 weeks, last 30 days vs the 30 before, top products. Additive.
+      insights: salesInsights(live, new Date()),
       lowStock, recentOrders: vos.slice(0, 5).map((v: any) => toVendorOrder(v)), unreadThreads: unread,
     }
   })
