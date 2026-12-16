@@ -41,7 +41,7 @@ Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (pu
 
 Product catalog → Add product "Premium Booth", recurring price **USD 19.99 monthly**. Put its id (`price_…`) in Railway
 `STRIPE_PREMIUM_PRICE_ID`. Settings → Billing → Customer portal: enable it (cancel and update payment method).
-Needs migration 0023 applied by the database team.
+Migration 0023 is applied (2026-12-16).
 
 ## 5. Stripe Tax (optional)
 
