@@ -3,7 +3,8 @@
 // Status changes use PATCH /api/seller/orders/:id with { status, carrier, tracking }, as before;
 // the API validates every transition and requires carrier + tracking before "shipped".
 import { useEffect, useRef, useState } from 'react'
-import { MapPin, PenLine, Settings2, Truck } from 'lucide-react'
+import { Download, MapPin, PenLine, Settings2, Truck } from 'lucide-react'
+import { SELLER_ORDER_COLUMNS, csvFileName, downloadCsv, toCsv } from '../lib/csv'
 import { api } from '../api'
 import { useResource, fieldErrors } from '../lib/useResource'
 import { Async, EMPTY_CTA, EmptyState, FormAlert, statusLabel } from '../components/ui'
@@ -45,6 +46,7 @@ export function SellerOrders() {
         <div role="group" aria-label="Filter orders" className="scroll-row -mx-4 flex gap-2 px-4 md:mx-0 md:px-0">
           {FILTERS.map(([k, label]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => { setFilter(k); setNotice('') }} className="vbx-chip shrink-0">{label}<span className="text-xs font-medium opacity-75">{counts[k]}</span></button>)}
         </div>
+        {shown.length > 0 && <div className="flex justify-end"><button type="button" className="vbx-btn-outline min-h-12" onClick={() => downloadCsv(csvFileName('orders'), toCsv(shown, SELLER_ORDER_COLUMNS))}><Download size={16} aria-hidden="true" /> Download CSV</button></div>}
         <p role="status" className={'m-0 rounded-xl bg-success-wash px-4 py-3 text-sm font-semibold text-success ' + (notice ? '' : 'sr-only')}>{notice}</p>
         {shown.length
           ? <div className="flex flex-col gap-4">{shown.map((o) => <OrderCard key={o.id + ':' + (o.shipment?.id || '')} order={o} labelSetup={setupRes.data ?? null} onSettled={(label) => { res.reload(); setNotice(label) }} onChange={(u, label) => { res.setData((l) => (l || []).map((x) => (x.id === u.id ? { ...x, ...u } : x))); setNotice(label) }} />)}</div>
