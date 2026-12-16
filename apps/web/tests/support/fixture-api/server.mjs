@@ -73,7 +73,13 @@ const cats = () => CATEGORIES.map((c) => ({ ...c, active: true, productCount: PR
 
 function products(q) {
   let list = PRODUCTS.map(listing)
-  if (q.get('q')) { const t = q.get('q').toLowerCase(); list = list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t)) }
+  // Typo tolerance like lib/search.ts, reduced to one fixture word: "ceramc" → "ceramic".
+  let didYouMean = null
+  if (q.get('q')) {
+    const match = (t) => list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t))
+    const t = q.get('q').toLowerCase(), hits = match(t)
+    if (!hits.length && t === 'ceramc') { didYouMean = 'ceramic'; list = match('ceramic') } else list = hits
+  }
   if (q.get('category')) list = list.filter((p) => p.category === q.get('category'))
   if (q.get('state')) list = list.filter((p) => p.shop.state === q.get('state'))
   for (const t of (q.get('tags') || '').split(',').filter(Boolean)) list = list.filter((p) => t === 'pickup' ? p.shop.pickup : t === 'free-shipping' ? p.freeShipping : t === 'in-stock' ? p.stock !== 0 : t === 'on-sale' ? p.salePriceCents != null : t === 'personalized' ? !!p.personalization : p.tags.includes(t))
@@ -83,7 +89,7 @@ function products(q) {
   const sort = q.get('sort') || 'newest'
   list.sort((a, b) => sort === 'price-asc' ? a.fromPriceCents - b.fromPriceCents : sort === 'price-desc' ? b.fromPriceCents - a.fromPriceCents : b.createdAt.localeCompare(a.createdAt))
   const limit = Math.min(60, Math.max(1, Number(q.get('limit')) || 24)), page = Math.max(1, Number(q.get('page')) || 1)
-  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit } }]
+  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit, ...(q.get('q') ? { didYouMean } : {}) } }]
 }
 
 function quote(body) {
@@ -582,6 +588,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/search/suggest': () => { const t = (q.get('q') || '').toLowerCase(); return { query: q.get('q') || '', products: t.length < 2 ? [] : PRODUCTS.filter((p) => p.title.toLowerCase().includes(t)).slice(0, 5).map((p) => ({ slug: p.slug, title: p.title, image: p.images?.[0] || '', fromPriceCents: p.priceCents, shopName: '' })),
+        shops: t.length < 2 ? [] : SHOPS.filter((s) => s.name.toLowerCase().includes(t)).slice(0, 3).map((s) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: '' })), categories: [] } },
       'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
         checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
       'GET /api/seller/subscription': () => fxPlan(),

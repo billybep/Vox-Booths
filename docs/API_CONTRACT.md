@@ -609,3 +609,14 @@ Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts t
 | Route | Notes |
 | --- | --- |
 | `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
+
+## Smarter search
+
+`GET /api/products?q=` keeps its fields. With `q`:
+- no `sort` means `relevance` (title matches first, then tags, shop name, description); `sort=relevance` asks for it explicitly;
+- when the words match nothing, the API retries once with the closest words from live listings (typo tolerance) and
+  returns those results with `meta.didYouMean: "corrected words"`; otherwise `meta.didYouMean` is `null`.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/search/suggest?q=` | Public. Under 2 characters: empty lists. `{ query, products: [{ slug, title, image, fromPriceCents, shopName }] (≤5), shops: [{ slug, name, city, state, logo }] (≤3), categories: [{ slug, name }] (≤3) }` |
