@@ -9,6 +9,7 @@ import { useSaved } from '../state/saved'
 import { useSession, type SessionUser } from '../state/session'
 import { href, navigate } from '../lib/router'
 import { ThemeToggle } from './ThemeToggle'
+import { formatCents } from '../lib/format'
 
 interface Category { slug: string; name: string }
 
@@ -51,14 +52,48 @@ function CountBadge({ value }: { value: number }) {
   return <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-vb-blue px-1 text-[10px] font-bold leading-none text-white">{value > 99 ? '99+' : value}</span>
 }
 
+type Suggestions = { query: string; products: { slug: string; title: string; image: string; fromPriceCents: number; shopName: string }[]; shops: { slug: string; name: string; city: string; state: string }[]; categories: { slug: string; name: string }[] }
+
+/** Type-ahead for the header search: after 2 letters, a few products, makers and categories (GET /api/search/suggest). */
+function useSuggestions(value: string) {
+  const [data, setData] = useState<Suggestions | null>(null)
+  useEffect(() => {
+    const q = value.trim()
+    if (q.length < 2) { setData(null); return }
+    let alive = true
+    const t = setTimeout(() => { api.catalog.suggest(q).then((d: Suggestions) => { if (alive) setData(d) }).catch(() => { if (alive) setData(null) }) }, 200)
+    return () => { alive = false; clearTimeout(t) }
+  }, [value])
+  return data
+}
+
 function SearchForm({ id, value, onChange, onSubmit, className = '' }: { id: string; value: string; onChange: (v: string) => void; onSubmit: (e: FormEvent) => void; className?: string }) {
-  return <form role="search" onSubmit={onSubmit} className={'flex h-11 items-center gap-2 rounded-full border border-outline bg-surface pl-4 pr-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vb-blue ' + className}>
-    <label className="vb-sr-only" htmlFor={id}>Search handmade products, gifts and makers</label>
-    <Search size={18} aria-hidden="true" className="shrink-0 text-muted" />
-    <input id={id} value={value} onChange={(e) => onChange(e.target.value)} type="search" enterKeyHint="search" autoComplete="off"
-      placeholder="Search makers…" className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-[light-dark(#5B6B80,#8790A0)] md:text-sm" />
-    <button type="submit" aria-label="Search" className="btn-reset grid size-9 shrink-0 place-items-center rounded-full text-ink hover:bg-cream"><ArrowRight size={18} /></button>
-  </form>
+  const [open, setOpen] = useState(false)
+  const data = useSuggestions(open ? value : '')
+  const links = data ? [
+    ...data.products.map((p) => ({ key: 'p' + p.slug, path: '/product/' + p.slug, label: p.title, hint: `${p.shopName} · ${formatCents(p.fromPriceCents)}`, image: p.image })),
+    ...data.shops.map((sh) => ({ key: 's' + sh.slug, path: '/shop/' + sh.slug, label: sh.name, hint: `Maker${sh.city ? ` · ${sh.city}, ${sh.state}` : ''}`, image: '' })),
+    ...data.categories.map((c) => ({ key: 'c' + c.slug, path: '/products?category=' + encodeURIComponent(c.slug), label: c.name, hint: 'Category', image: '' })),
+  ] : []
+  const shown = open && links.length > 0
+  return <div className={'relative ' + className} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false) }}
+    onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
+    <form role="search" onSubmit={(e) => { setOpen(false); onSubmit(e) }} className="flex h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-full border border-outline bg-surface pl-4 pr-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vb-blue">
+      <label className="vb-sr-only" htmlFor={id}>Search handmade products, gifts and makers</label>
+      <Search size={18} aria-hidden="true" className="shrink-0 text-muted" />
+      <input id={id} value={value} onChange={(e) => { onChange(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} type="search" enterKeyHint="search" autoComplete="off"
+        aria-autocomplete="list" aria-controls={id + '-suggest'} aria-expanded={shown}
+        placeholder="Search makers…" className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-[light-dark(#5B6B80,#8790A0)] md:text-sm" />
+      <button type="submit" aria-label="Search" className="btn-reset grid size-9 shrink-0 place-items-center rounded-full text-ink hover:bg-cream"><ArrowRight size={18} /></button>
+    </form>
+    {shown && <ul id={id + '-suggest'} aria-label="Suggestions" className="absolute inset-x-0 top-[calc(100%+6px)] z-40 m-0 max-h-[70vh] list-none overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-[0_12px_32px_rgba(11,26,48,.16)] md:min-w-[320px]">
+      {links.map((l) => <li key={l.key}><a href={href(l.path)} onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-1.5 text-ink no-underline hover:bg-cream focus:bg-cream">
+        {l.image ? <img src={l.image} alt="" className="size-9 shrink-0 rounded-lg object-cover" /> : <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-cream"><Search size={15} /></span>}
+        <span className="min-w-0"><span className="block truncate text-sm font-semibold">{l.label}</span><span className="block truncate text-xs text-muted">{l.hint}</span></span>
+      </a></li>)}
+      <li><button type="button" onMouseDown={(e) => e.preventDefault()} onClick={(e) => { setOpen(false); onSubmit(e as unknown as FormEvent) }} className="btn-reset flex min-h-11 w-full items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-vb-link hover:bg-cream">See all results for “{value.trim()}” <ArrowRight size={15} aria-hidden="true" /></button></li>
+    </ul>}
+  </div>
 }
 
 function AccountMenu() {

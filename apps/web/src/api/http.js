@@ -21,7 +21,9 @@ export const httpApi = {
   },
   catalog: {
     categories: () => http.get('/api/categories'),
-    products: (query) => http.list('/api/products', { query }).then((r) => ({ items: r.data, total: r.meta?.total ?? r.data.length })),
+    products: (query) => http.list('/api/products', { query }).then((r) => ({ items: r.data, total: r.meta?.total ?? r.data.length, didYouMean: r.meta?.didYouMean ?? null })),
+    // Type-ahead for the header search (routes/catalog.ts): a few products, shops and categories.
+    suggest: (q) => http.get('/api/search/suggest', { query: { q } }),
     product: (slug) => http.get('/api/products/' + encodeURIComponent(slug)),
     shops: (query) => http.get('/api/shops', { query }),
     shop: (slug) => http.get('/api/shops/' + encodeURIComponent(slug)),

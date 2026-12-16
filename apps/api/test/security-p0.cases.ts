@@ -67,6 +67,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
       o.buyer_id === u.id || (text.includes('or o.email = u.email') && o.email === u.email)).length }))
   } else if (text.startsWith('select count(*)::int as orders')) {
     result = [{ orders: orders.size, gmv: 10000 }]
+  } else if (text.startsWith('select vo.items, vo.subtotal_cents')) {
+    result = [] // sales insights rows (lib/analytics.ts); aggregate only
   } else if (text.includes('as fees from vendor_orders')) {
     result = [{ fees: 500 }]
   } else if (text.includes('as sellers, count(*)')) {

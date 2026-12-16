@@ -1,4 +1,5 @@
 import type { ContractErrors } from '../lib/database-errors'
+import { salesInsights } from '../lib/analytics'
 import { callContract, STAFF_SESSION_ERRORS } from '../lib/database-contract'
 import { currentSessionId } from '../lib/auth'
 import { requireCookieOrigin, ApiError } from '../lib/http'
@@ -72,8 +73,10 @@ export function adminRoutes(r: Router) {
     const [p] = await sql`select count(*)::int as n from products p join shops s on s.id = p.shop_id where p.status = 'published' and s.status = 'approved'`
     const [rep] = await sql`select count(*)::int as n from reports where status = 'open'`
     const [u] = await sql`select count(*)::int as n from users where role = 'buyer'`
+    const sales = await sql`select vo.items, vo.subtotal_cents, vo.created_at, vo.shop_id, s.name as shop_name from vendor_orders vo join orders o on o.id = vo.order_id join shops s on s.id = vo.shop_id
+      where o.payment->>'status' = 'paid' and vo.status not in ('cancelled','refunded') and vo.created_at > now() - interval '60 days'`
     const recent = can(me, 'orders:read') ? await sql`select id from orders order by created_at desc limit 5` : []
-    return { sellers: s.sellers, pendingSellers: s.pending, products: p.n, orders: o.orders, gmvCents: o.gmv, feesCents: f.fees, openReports: rep.n, buyers: u.n,
+    return { sellers: s.sellers, pendingSellers: s.pending, products: p.n, orders: o.orders, gmvCents: o.gmv, feesCents: f.fees, openReports: rep.n, buyers: u.n, insights: salesInsights(sales as any, new Date(), { shops: true }),
       recentOrders: await Promise.all(recent.map(async (x: any) => { const { _accessKey, ...rest } = (await loadOrder(x.id))!; return rest })) }
   })
 

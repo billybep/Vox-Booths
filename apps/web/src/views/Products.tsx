@@ -22,7 +22,7 @@ const GROUPS: { title: string; options: [string, string][] }[] = [
   { title: 'Availability', options: [['in-stock', 'In stock'], ['on-sale', 'On sale']] },
 ]
 const TAG_LABEL = Object.fromEntries(GROUPS.flatMap((g) => g.options))
-const SORTS: [string, string][] = [['newest', 'Newest'], ['rating', 'Top rated'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low']]
+const SORTS: [string, string][] = [['relevance', 'Best match'], ['newest', 'Newest'], ['rating', 'Top rated'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low']]
 
 interface Filters { q: string; category: string; state: string; tags: string[]; sort: string; page: number; minPriceCents?: number; maxPriceCents?: number }
 type SetFilters = (patch: Partial<Filters>) => void
@@ -125,7 +125,7 @@ function Pagination({ page, pages, linkFor }: { page: number; pages: number; lin
 export function Products({ params }: { params: URLSearchParams }) {
   const filters: Filters = {
     q: params.get('q') || '', category: params.get('category') || '', state: params.get('state') || '',
-    tags: (params.get('tags') || '').split(',').filter(Boolean), sort: params.get('sort') || 'newest', page: Math.max(1, Number(params.get('page')) || 1),
+    tags: (params.get('tags') || '').split(',').filter(Boolean), sort: params.get('sort') || '', page: Math.max(1, Number(params.get('page')) || 1),
     minPriceCents: readCents(params.get('minPriceCents')), maxPriceCents: readCents(params.get('maxPriceCents')),
   }
   const [sheet, setSheet] = useState(false)
@@ -133,7 +133,7 @@ export function Products({ params }: { params: URLSearchParams }) {
   const set: SetFilters = (patch) => navigate(withQuery('/products', { ...filters, page: undefined, ...patch, ...(patch.page && patch.page > 1 ? { page: patch.page } : {}) }), { replace: true })
   const linkFor = (page: number) => withQuery('/products', { ...filters, page: page > 1 ? page : undefined })
   const categories = useResource<any[]>(() => api.catalog.categories(), [])
-  const result = useResource<{ items: any[]; total: number }>(() => api.catalog.products({ ...filters, tags: filters.tags.join(','), limit: PAGE_SIZE }), [params.toString()])
+  const result = useResource<{ items: any[]; total: number; didYouMean?: string | null }>(() => api.catalog.products({ ...filters, tags: filters.tags.join(','), limit: PAGE_SIZE }), [params.toString()])
   const cats = categories.data || []
   const catName = filters.category ? categoryLabel(filters.category, cats) : ''
   const title = filters.q ? `Results for “${filters.q}”` : filters.state && !catName ? `Made in ${STATES[filters.state]}` : catName || (filters.tags.length === 1 && filters.tags[0] === 'personalized' ? 'Personalized Gifts' : 'Shop All')
@@ -170,8 +170,8 @@ export function Products({ params }: { params: URLSearchParams }) {
             </>}</span>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted"><span className="max-sm:sr-only">Sort by</span>
-            <select value={filters.sort} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort by" className="min-h-11 rounded-lg border border-outline bg-surface px-2.5 text-sm font-medium text-ink">
-              {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            <select value={filters.sort || (filters.q ? 'relevance' : 'newest')} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort by" className="min-h-11 rounded-lg border border-outline bg-surface px-2.5 text-sm font-medium text-ink">
+              {SORTS.filter(([v]) => v !== 'relevance' || filters.q).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </label>
         </div>
@@ -181,6 +181,10 @@ export function Products({ params }: { params: URLSearchParams }) {
           <li><button type="button" onClick={() => navigate('/products', { replace: true })} className="btn-reset min-h-10 px-2 text-sm font-semibold text-vb-link underline">Clear all</button></li>
         </ul>}
 
+        {filters.q && result.data?.didYouMean && <p role="status" className="m-0 mt-3 text-sm text-muted">
+          Showing results for <b className="text-ink">“{result.data.didYouMean}”</b>. No exact matches for “{filters.q}”.{' '}
+          <button type="button" onClick={() => set({ q: result.data!.didYouMean! })} className="btn-reset font-semibold text-vb-link underline">Search “{result.data.didYouMean}”</button>
+        </p>}
         <div className="mt-5">
           {result.loading && !result.data
             ? <Skeleton variant="grid" count={8} className="lg:grid-cols-3 xl:grid-cols-4" label="Loading products…" />

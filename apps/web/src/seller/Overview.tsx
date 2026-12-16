@@ -1,6 +1,7 @@
 'use client'
 // My Shop Dashboard › Overview. Every figure comes from GET /api/seller/dashboard; nothing is estimated here.
 import { useState, type ComponentType, type ReactNode } from 'react'
+import { SalesInsights } from '../components/SalesInsights'
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Circle, ClipboardList, Clock, CreditCard, DollarSign, ExternalLink, Heart, Link2, MessageCircle, Package, Plus, Repeat, Store, Truck, Users } from 'lucide-react'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -170,6 +171,7 @@ function OverviewView({ d, welcome }: { d: any; welcome: boolean }) {
 
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-6">
       <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+        {d.insights && <Panel title="Sales insights"><SalesInsights data={d.insights} productLink={(p) => '/studio/products/' + p.productId} /></Panel>}
         <Panel title="Recent orders" action={<PanelLink to="/studio/orders">Manage orders</PanelLink>}>
           {d.recentOrders.length ? <>
             {/* Tablet and desktop: table */}

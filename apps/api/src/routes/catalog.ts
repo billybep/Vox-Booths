@@ -5,6 +5,7 @@ import { readStoreHours, storeHoursStatus, todayOrder } from '../lib/store-hours
 import { shopSummary } from '../lib/catalog'
 import { LISTING_SELECT, SHOP_COLUMNS, SHOP_PRODUCT_COUNT, toListing, publicShop, toProduct, totalStock, isFreeShipping, fromPrice } from '../lib/catalog'
 import { ok } from '../lib/http'
+import { buildVocabulary, didYouMean, relevance, words } from '../lib/search'
 import { getSiteImages } from './site-images'
 import { shopBazaarDays } from '../lib/shop-bazaar-days'
 import { reviewPhotos } from '../lib/review-photos'
@@ -38,12 +39,19 @@ export function catalogRoutes(r: Router) {
       .map(([field]) => ({ field: field as string, message: 'Enter a whole number of cents from 0 to 10000000' }))
     if (!priceErrors.length && minPrice != null && maxPrice != null && minPrice > maxPrice) priceErrors.push({ field: 'maxPriceCents', message: 'The maximum price must be at least the minimum price' })
     if (priceErrors.length) invalid(priceErrors)
-    const rows = await sql`${LISTING_SELECT()} where ${LIVE}
+    const fetchRows = (search: string) => sql`${LISTING_SELECT()} where ${LIVE}
       ${search ? sql`and (to_tsvector('english', p.title || ' ' || p.description || ' ' || p.materials) @@ plainto_tsquery('english', ${search}) or p.title ilike ${'%' + search + '%'} or s.name ilike ${'%' + search + '%'})` : sql``}
       ${category ? sql`and p.category = ${category}` : sql``}
       ${state ? sql`and s.state = ${state}` : sql``}
       ${shop ? sql`and s.slug = ${shop}` : sql``}
       ${ids.length ? sql`and p.slug in ${sql(ids)}` : sql``}`
+    let rows = await fetchRows(search), searchedFor = search, didYouMeanText: string | null = null
+    // Typo tolerance: no match for the words typed, so retry once with the closest words from live listings.
+    if (search && !rows.length && words(search).length) {
+      const live = (await sql`${LISTING_SELECT()} where ${LIVE}`).map(toListing)
+      const corrected = didYouMean(search, buildVocabulary(live.flatMap((p: any) => [p.title, ...(p.tags || []), p.shop?.name || '', p.category || ''])))
+      if (corrected) { const retry = await fetchRows(corrected); if (retry.length) { rows = retry; didYouMeanText = corrected; searchedFor = corrected } }
+    }
     let items = rows.map(toListing)
     const tests: Record<string, (p: any) => boolean> = {
       personalized: (p) => !!p.personalization, 'made-to-order': (p) => p.stock == null && !p.variants?.options?.some((o: any) => o.stock != null),
@@ -53,12 +61,31 @@ export function catalogRoutes(r: Router) {
     for (const t of tags) if (tests[t]) items = items.filter(tests[t])
     if (minPrice != null) items = items.filter((p) => p.fromPriceCents >= minPrice)
     if (maxPrice != null) items = items.filter((p) => p.fromPriceCents <= maxPrice)
-    const sort = q.get('sort') || 'newest'
-    if (sort === 'price-asc') items.sort((a, b) => a.fromPriceCents - b.fromPriceCents)
+    // A search with no chosen order lists the best matches first; 'relevance' asks for that explicitly.
+    const sort = q.get('sort') || (search ? 'relevance' : 'newest')
+    if (sort === 'relevance' && searchedFor) items = items.map((p, i) => [p, relevance(p, searchedFor), i] as const).sort((a, b) => b[1] - a[1] || String(b[0].createdAt).localeCompare(String(a[0].createdAt)) || a[2] - b[2]).map(([p]) => p)
+    else if (sort === 'price-asc') items.sort((a, b) => a.fromPriceCents - b.fromPriceCents)
     else if (sort === 'price-desc') items.sort((a, b) => b.fromPriceCents - a.fromPriceCents)
     else if (sort === 'rating') items.sort((a, b) => (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0) || b.ratingCount - a.ratingCount)
     else items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-    return ok(items.slice((page - 1) * limit, page * limit), { total: items.length, page, limit })
+    return ok(items.slice((page - 1) * limit, page * limit), { total: items.length, page, limit, ...(search ? { didYouMean: didYouMeanText } : {}) })
+  })
+
+  // Type-ahead suggestions for the header search: a few products, shops and categories whose names contain the words.
+  r.get('/api/search/suggest', async (ctx) => {
+    const raw = (ctx.query.get('q') || '').trim().slice(0, 60)
+    const empty = { query: raw, products: [], shops: [], categories: [] }
+    if (raw.length < 2) return empty
+    const like = '%' + raw.replace(/[\\%_]/g, (c) => '\\' + c) + '%'
+    const [products, shops, categories] = await Promise.all([
+      sql`${LISTING_SELECT()} where ${LIVE} and (p.title ilike ${like} or exists (select 1 from unnest(p.tags) t where t ilike ${like})) order by p.created_at desc limit 20`,
+      sql`select s.slug, s.name, s.city, s.state, s.logo from shops s where s.status = 'approved' and s.name ilike ${like} order by s.name limit 3`,
+      sql`select slug, name from categories where active and name ilike ${like} order by position, name limit 3`,
+    ])
+    const top = products.map(toListing).map((p: any) => [p, relevance(p, raw)] as const).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    return { query: raw, products: top.map(([p]) => ({ slug: p.slug, title: p.title, image: p.images?.[0] || '', fromPriceCents: p.fromPriceCents, shopName: p.shop?.name || '' })),
+      shops: shops.map((s: any) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || '' })),
+      categories: categories.map((c: any) => ({ slug: c.slug, name: c.name })) }
   })
 
   r.get('/api/products/:slug', async (ctx) => {

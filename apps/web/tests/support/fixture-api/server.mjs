@@ -71,9 +71,21 @@ const listing = (p) => { const s = shopOf(p.shopId); return { ...p, processingDa
   freeShipping: s.shipping.flatRateCents === 0 || (s.shipping.freeOverCents != null && fromPrice(p) >= s.shipping.freeOverCents), shop: summary(s) } }
 const cats = () => CATEGORIES.map((c) => ({ ...c, active: true, productCount: PRODUCTS.filter((p) => p.category === c.slug).length }))
 
+const fxInsights = (shops) => { const mon = new Date(); mon.setUTCHours(0, 0, 0, 0); mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7))
+  const weekly = Array.from({ length: 8 }, (_, i) => ({ weekStart: new Date(mon.getTime() - (7 - i) * 7 * 86400e3).toISOString().slice(0, 10), orders: i % 3, salesCents: (i % 3) * 2450 }))
+  return { weekly, last30: { orders: 4, salesCents: 9800 }, prev30: { orders: 2, salesCents: 4900 }, averageOrderCents: 2450,
+    topProducts: [{ productId: 'prd_fx_mug', slug: 'speckled-stoneware-mug', title: 'Speckled Stoneware Mug, 14 oz', units: 3, salesCents: 7350 }],
+    ...(shops ? { topShops: [{ shopId: 'shp_fx', name: 'Blue Ridge Clayworks', orders: 4, salesCents: 9800 }] } : {}) } }
+
 function products(q) {
   let list = PRODUCTS.map(listing)
-  if (q.get('q')) { const t = q.get('q').toLowerCase(); list = list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t)) }
+  // Typo tolerance like lib/search.ts, reduced to one fixture word: "ceramc" → "ceramic".
+  let didYouMean = null
+  if (q.get('q')) {
+    const match = (t) => list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t))
+    const t = q.get('q').toLowerCase(), hits = match(t)
+    if (!hits.length && t === 'ceramc') { didYouMean = 'ceramic'; list = match('ceramic') } else list = hits
+  }
   if (q.get('category')) list = list.filter((p) => p.category === q.get('category'))
   if (q.get('state')) list = list.filter((p) => p.shop.state === q.get('state'))
   for (const t of (q.get('tags') || '').split(',').filter(Boolean)) list = list.filter((p) => t === 'pickup' ? p.shop.pickup : t === 'free-shipping' ? p.freeShipping : t === 'in-stock' ? p.stock !== 0 : t === 'on-sale' ? p.salePriceCents != null : t === 'personalized' ? !!p.personalization : p.tags.includes(t))
@@ -83,7 +95,7 @@ function products(q) {
   const sort = q.get('sort') || 'newest'
   list.sort((a, b) => sort === 'price-asc' ? a.fromPriceCents - b.fromPriceCents : sort === 'price-desc' ? b.fromPriceCents - a.fromPriceCents : b.createdAt.localeCompare(a.createdAt))
   const limit = Math.min(60, Math.max(1, Number(q.get('limit')) || 24)), page = Math.max(1, Number(q.get('page')) || 1)
-  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit } }]
+  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit, ...(q.get('q') ? { didYouMean } : {}) } }]
 }
 
 function quote(body) {
@@ -196,7 +208,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   }
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
-      recentOrders: [], unreadThreads: 0, lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
+      recentOrders: [], unreadThreads: 0, insights: fxInsights(false), lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
     // Like lib/seller-onboarding.ts: the checklist, today and audience are decided by the API.
     const steps = (done) => { const list = Object.entries(done).map(([key, d]) => (key === 'booth' ? { key, done: d, missing: d ? [] : ['tagline', 'story'] } : { key, done: d })); const n = list.filter((x) => x.done).length
       return { steps: list, done: n, total: list.length, next: list.find((x) => !x.done)?.key ?? null } }
@@ -241,7 +253,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const adminStats = (user) => {
     const sel = adminSellers(), busy = scenario === 'busy', canOrders = ['super_admin', 'support'].includes(user?.staffRole)
     return { sellers: sel.filter((x) => x.status === 'approved').length, pendingSellers: sel.filter((x) => x.status === 'pending').length, products: adminProducts().filter((p) => p.status === 'published').length,
-      orders: busy ? 2 : 0, gmvCents: busy ? 14900 : 0, feesCents: busy ? 745 : 0, openReports: openReports3b(), buyers: busy ? 2 : 1, recentOrders: busy && canOrders ? BUYER_ORDERS.slice(0, 2).map(stripKey) : [] }
+      orders: busy ? 2 : 0, gmvCents: busy ? 14900 : 0, feesCents: busy ? 745 : 0, openReports: openReports3b(), buyers: busy ? 2 : 1, insights: fxInsights(true), recentOrders: busy && canOrders ? BUYER_ORDERS.slice(0, 2).map(stripKey) : [] }
   }
 
   // ---- Sessions: access tokens in memory, single-use refresh tokens in an httpOnly cookie (like the API) ----
@@ -582,6 +594,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/search/suggest': () => { const t = (q.get('q') || '').toLowerCase(); return { query: q.get('q') || '', products: t.length < 2 ? [] : PRODUCTS.filter((p) => p.title.toLowerCase().includes(t)).slice(0, 5).map((p) => ({ slug: p.slug, title: p.title, image: p.images?.[0] || '', fromPriceCents: p.priceCents, shopName: '' })),
+        shops: t.length < 2 ? [] : SHOPS.filter((s) => s.name.toLowerCase().includes(t)).slice(0, 3).map((s) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: '' })), categories: [] } },
       'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
         checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
       'GET /api/seller/subscription': () => fxPlan(),
