@@ -3,6 +3,7 @@ import {isEmail,isStrongPassword} from '@voxbazaar/shared'
 import {Router,ApiError,fail,invalid,cookie,requireCookieOrigin,type Ctx} from '../lib/http'
 import {sql,uid} from '../lib/db'
 import {env} from '../lib/env'
+import {createRateLimiter} from '../lib/rate-limit'
 import {signAccess,rotateRefresh,revokeRefresh,hashPassword,checkPassword,publicUser,requireUser,sessionIdentity} from '../lib/auth'
 import {sendMail,mailLayout} from '../lib/services'
 import {mail} from '../lib/mail-templates'
@@ -14,8 +15,10 @@ export async function sessionResponse(ctx:Ctx,user:any,token:string,staffToken?:
  if(!mobile){ctx.setCookie.push(cookie(REFRESH,token,env.refreshTtlSec));if(staffToken)ctx.setCookie.push(cookie('vb_staff',staffToken,8*3600,'/api/admin'))}
  return{user:publicUser(user),accessToken:await signAccess(user.id,identity.session_id),...(mobile?{refreshToken:token,...(staffToken?{staffToken}:{})}:{})}
 }
-const hits=new Map<string,{n:number;reset:number}>()
-function limit(ctx:Ctx,k:string,max=10){const key=ctx.ip+':'+k,now=Date.now(),h=hits.get(key);if(!h||h.reset<now){hits.set(key,{n:1,reset:now+600000});return}if(++h.n>max)fail(429,'RATE_LIMITED','Too many attempts. Please wait a few minutes and try again.')}
+// Per-IP limits on the auth endpoints (10-minute windows). Memory stays bounded even when a botnet rotates
+// through many addresses. Per-account lockout after repeated failures is enforced in the database (login_allowed).
+export const authLimiter=createRateLimiter({windowMs:600000,maxKeys:100000})
+function limit(ctx:Ctx,k:string,max=10){const key=ctx.ip+':'+k;if(!authLimiter.hit(key,max))throw new ApiError(429,'RATE_LIMITED','Too many attempts. Please wait a few minutes and try again.',undefined,{'Retry-After':String(authLimiter.retryAfterSeconds(key))})}
 function secretSafe(handler:(ctx:Ctx)=>unknown){return async(ctx:Ctx)=>{try{return await handler(ctx)}catch(error){
  if(error instanceof ApiError)throw error
  const state=databaseSqlState(error)
