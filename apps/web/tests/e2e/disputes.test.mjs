@@ -20,8 +20,9 @@ describe('chargebacks (mock-backed)', { skip: suite.skip }, () => {
     await card.getByText('Say why this amount is written off').waitFor()
     await card.getByLabel('Note').fill('Reversed in the Stripe Dashboard')
     await card.getByRole('button', { name: 'Mark recovered' }).click()
-    await page.getByTestId('dispute-card').filter({ hasText: 'Recovered' }).waitFor()
-    assert.match(await text(page.locator('main')), /Reversed in the Stripe Dashboard/)
+    // Wait for the saved note (the hint text also contains "recovered", so match the note itself).
+    await page.getByText('Note: Reversed in the Stripe Dashboard').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Mark recovered' }).count(), 0)
   })
   test('the seller sees held payouts and the chargebacks on their orders', async () => {
     api.reset('busy'); api.setRole('seller')
