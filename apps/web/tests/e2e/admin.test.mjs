@@ -15,9 +15,9 @@ const lastBody = (method, path) => api.requests((r) => r.method === method && r.
 
 // From the shared permission matrix (packages/shared PERMISSIONS) and the sidebar's per-item permissions.
 const SECTIONS = {
-  admin: ['Overview', 'Sellers & verification', 'Listings', 'Reports & reviews', 'Categories', 'Site images', 'Orders & refunds', 'Shipments', 'Finance', 'Users & staff', 'Settings', 'Audit log', 'Bazaar Days'],
+  admin: ['Overview', 'Sellers & verification', 'Listings', 'Reports & reviews', 'Categories', 'Site images', 'Orders & refunds', 'Shipments', 'Chargebacks', 'Finance', 'Users & staff', 'Settings', 'Audit log', 'Bazaar Days'],
   moderator: ['Overview', 'Sellers & verification', 'Listings', 'Reports & reviews'],
-  support: ['Overview', 'Sellers & verification', 'Orders & refunds', 'Shipments', 'Users & staff'],
+  support: ['Overview', 'Sellers & verification', 'Orders & refunds', 'Shipments', 'Chargebacks', 'Users & staff'],
 }
 
 describe('marketplace admin (mock-backed)', { skip: suite.skip }, () => {

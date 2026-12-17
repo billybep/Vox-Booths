@@ -414,6 +414,16 @@ describe('persistent seller transfer operations',()=>{
     await transfers.recover(10)
     expect(store.data.operations.get('vo-fixture')!.last_error_code).not.toBe('PAYOUT_HOLD')
   })
+  test('an open or lost chargeback holds the shop\'s transfer with its frozen amount until staff resolve it',async()=>{
+    fixtures('paid');await queue()
+    const frozen=structuredClone(store.data.operations.get('vo-fixture')!)
+    store.disputed.add('shop-fixture')
+    expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'});expect(postCount()).toBe(0)
+    expect(store.data.operations.get('vo-fixture')).toMatchObject({state:'pending',attempt_count:0,last_error_code:'DISPUTE_HOLD',amount_cents:frozen.amount_cents,idempotency_key:frozen.idempotency_key})
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'none'}]);expect(postCount()).toBe(0)
+    store.disputed.delete('shop-fixture')
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'succeeded'}]);expect(postCount()).toBe(1)
+  })
   test('legacy completed orders without an operation are never automatically paid',async()=>{
     fixtures('paid');expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'})
     expect(store.data.operations.size).toBe(0);expect(postCount()).toBe(0)

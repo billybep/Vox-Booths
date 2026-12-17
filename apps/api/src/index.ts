@@ -17,13 +17,14 @@ import { shippoWebhookRoutes } from './routes/shippo-webhook'
 import { adminShipmentRoutes } from './routes/admin-shipments'
 import { adminStripeRoutes } from './routes/admin-stripe'
 import { subscriptionRoutes } from './routes/subscriptions'
+import { disputeRoutes } from './routes/disputes'
 import { logUnhandledError } from './lib/error-log'
 import { clientIp } from './lib/client-ip'
 import { sharedDatabaseError } from './lib/database-errors'
 import { listenPlan, startApi } from './lib/listen'
 
 export const router = new Router()
-for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, shippoWebhookRoutes, adminShipmentRoutes, subscriptionRoutes, adminStripeRoutes, miscRoutes]) register(router)
+for (const register of [authRoutes, catalogRoutes, orderRoutes, sellerRoutes, adminRoutes, siteImageRoutes, bazaarDayRoutes, followRoutes, liveRoutes, shippingRoutes, labelRoutes, shippoWebhookRoutes, adminShipmentRoutes, subscriptionRoutes, adminStripeRoutes, (r: any) => disputeRoutes(r), miscRoutes]) register(router)
 
 // Sent on every API response: JSON is never sniffed as HTML, never framed, and never leaks the URL as a referrer.
 export const SECURITY_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }

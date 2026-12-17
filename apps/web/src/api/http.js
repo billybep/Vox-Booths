@@ -133,6 +133,7 @@ export const httpApi = {
     storeHours: () => http.get('/api/seller/store-hours'),
     updateStoreHours: (body) => http.put('/api/seller/store-hours', body),
     payouts: () => http.get('/api/seller/payouts'),
+    disputes: () => http.get('/api/seller/disputes'),
     startPayoutOnboarding: () => http.post('/api/seller/payouts/onboarding'),
     verification: () => http.get('/api/seller/verification'),
     submitVerification: (body) => http.put('/api/seller/verification', body),
@@ -163,6 +164,8 @@ export const httpApi = {
     finance: (query) => http.get('/api/admin/finance', { query }),
     stripeStatus: () => http.get('/api/admin/stripe/status'),
     shipments: (query) => http.get('/api/admin/shipments', { query }),
+    disputes: (query) => http.get('/api/admin/disputes', { query }),
+    resolveDispute: (id, body) => http.patch(`/api/admin/disputes/${encodeURIComponent(id)}`, body),
     settings: () => http.get('/api/admin/settings'),
     saveSettings: (body) => http.put('/api/admin/settings', body),
     // Marketplace Admin › Site images, plus image edits on listings and shops (see apps/api/src/routes/site-images.ts).

@@ -628,3 +628,13 @@ vendor orders that were not cancelled or refunded; integer cents:
 `{ weekly: [{ weekStart (Monday, UTC), orders, salesCents }] (8 weeks), last30: { orders, salesCents }, prev30: { … },
 averageOrderCents | null, topProducts: [{ productId, slug, title, units, salesCents }] (≤5, last 30 days) }`.
 The admin version adds `topShops: [{ shopId, name, orders, salesCents }]` (≤5, last 30 days).
+
+## Chargebacks (seller disputes, migration 0024)
+
+Stripe Connect with separate charges and transfers: a buyer's chargeback is taken from the platform balance. The API records each shop order's share (`apps/api/src/lib/disputes.ts`, `routes/disputes.ts`) and holds that shop's transfers while a dispute is `open` or `lost` (transfer `last_error_code` `DISPUTE_HOLD`, amount frozen, sent by transfer recovery once resolved). Nothing here moves money; staff reverse the seller's transfer in the Stripe Dashboard and record it.
+
+- Stripe webhook: `charge.dispute.created|updated|closed|funds_withdrawn|funds_reinstated` (platform events only). Before 0024 the webhook answers 503 `DISPUTES_UNAVAILABLE` so Stripe retries.
+- `GET /api/admin/disputes?status=open|won|lost|recovered|written_off` (orders:read) → `{ available, disputes: [{ id, stripeDisputeId, orderId, vendorOrderId, shop {id, name}, amountCents, transferredCents, recoveryCents, reason, status, note, resolvedBy, resolvedAt, createdAt, updatedAt }], totals { toRecoverCents, open, lost } }`. Newest 200.
+- `PATCH /api/admin/disputes/:id` (orders:refund) `{ status: 'recovered' | 'written_off', note }` → the dispute. Only from `lost` (409 `INVALID_TRANSITION`); `written_off` needs a note (422); 503 before 0024.
+- `GET /api/seller/disputes` (seller) → `{ available, payoutsHeld, disputes: [{ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt }] }`. The shop's own rows only; no Stripe ids or staff notes.
+- `recoveryCents` = least(share, amount already transferred to the seller). All amounts are integer cents.
