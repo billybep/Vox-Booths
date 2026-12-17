@@ -159,7 +159,7 @@ const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, pro
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
-  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
+  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext, disputeEdits
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
   let seq = 0
@@ -167,7 +167,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
-    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
+    scenario = s; disputeEdits = {}; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
     reviewsPosted = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
@@ -378,6 +378,33 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
     // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
     { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Chargebacks (apps/api/src/routes/disputes.ts, schema 0024). The busy scenario has one lost and one open dispute on the sample shop.
+    { const all = () => scenario !== 'busy' ? [] : [
+        { id: 'sdp_fx_lost', stripeDisputeId: 'dp_fx1', orderId: 'ord_fx_1001', vendorOrderId: BUSY_SELLER_ORDERS[0].id, shop: { id: blue.id, name: blue.name }, amountCents: 4200, transferredCents: 3990, recoveryCents: 3990, reason: 'fraudulent', status: 'lost', note: '', resolvedBy: null, resolvedAt: null, createdAt: '2026-12-10T10:00:00.000Z', updatedAt: '2026-12-12T10:00:00.000Z' },
+        { id: 'sdp_fx_open', stripeDisputeId: 'dp_fx2', orderId: 'ord_fx_1002', vendorOrderId: BUSY_SELLER_ORDERS[1].id, shop: { id: blue.id, name: blue.name }, amountCents: 2800, transferredCents: 0, recoveryCents: 0, reason: 'product_not_received', status: 'open', note: '', resolvedBy: null, resolvedAt: null, createdAt: '2026-12-14T10:00:00.000Z', updatedAt: '2026-12-14T10:00:00.000Z' },
+      ].map((d) => ({ ...d, ...(disputeEdits[d.id] || {}) }))
+      if (req.method === 'GET' && url.pathname === '/api/admin/disputes') {
+        if (!user || user.role !== 'admin') return send(err(403, 'FORBIDDEN', 'Staff only.'))
+        const st = url.searchParams.get('status'), list = all()
+        const lost = list.filter((d) => d.status === 'lost')
+        return send(ok({ available: true, disputes: st ? list.filter((d) => d.status === st) : list, totals: { toRecoverCents: lost.reduce((a, d) => a + d.recoveryCents, 0), open: list.filter((d) => d.status === 'open').length, lost: lost.length } }))
+      }
+      const m = url.pathname.match(/^\/api\/admin\/disputes\/([^/]+)$/)
+      if (req.method === 'PATCH' && m) {
+        if (!user || user.role !== 'admin') return send(err(403, 'FORBIDDEN', 'Staff only.'))
+        const d = all().find((x) => x.id === m[1]); if (!d) return send(err(404, 'NOT_FOUND', 'Dispute not found'))
+        if (!['recovered', 'written_off'].includes(body?.status)) return send(err(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'status', message: 'Choose recovered or written off' }]))
+        if (body.status === 'written_off' && !String(body.note || '').trim()) return send(err(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'note', message: 'Say why this amount is written off' }]))
+        if (d.status !== 'lost') return send(err(409, 'INVALID_TRANSITION', 'Only a lost dispute can be resolved.'))
+        disputeEdits[d.id] = { status: body.status, note: String(body.note || '').trim(), resolvedBy: user.email, resolvedAt: '2026-12-17T10:00:00.000Z' }
+        return send(ok(all().find((x) => x.id === d.id)))
+      }
+      if (req.method === 'GET' && url.pathname === '/api/seller/disputes') {
+        if (!user || user.role !== 'seller') return send(err(403, 'FORBIDDEN', 'Sellers only.'))
+        const list = all()
+        return send(ok({ available: true, payoutsHeld: list.some((d) => d.status === 'open' || d.status === 'lost'), disputes: list.map(({ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt }) => ({ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt })) }))
+      }
+    }
     // Marketplace Admin › Shipments (apps/api/src/routes/admin-shipments.ts).
     { const as = handleAdminShipments(req.method, url, user); if (as) return send(as) }
     // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.

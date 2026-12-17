@@ -34,7 +34,9 @@ Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (pu
 
 - Endpoint: `https://<railway backend>/api/webhooks/stripe`
 - Events: `payment_intent.*`, `account.updated`, `customer.subscription.created`, `customer.subscription.updated`,
-  `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `checkout.session.completed`.
+  `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `checkout.session.completed`,
+  and the chargeback events `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`,
+  `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated` (Marketplace Admin › Chargebacks; needs migration 0024).
 - Copy the signing secret (`whsec_…`) into Railway `STRIPE_WEBHOOK_SECRET`.
 
 ## 4. Premium Booth plan ($19.99/month)
