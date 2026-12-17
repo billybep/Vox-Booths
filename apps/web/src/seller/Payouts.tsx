@@ -34,6 +34,7 @@ export function SellerPayouts() {
     {params.get('return') === '1' && <div role="status" className="rounded-xl bg-vb-wash px-4 py-3 text-sm text-chip-ink">Welcome back from Stripe. It can take a few minutes for Stripe to confirm your details; refresh this page to see the latest status.</div>}
     {params.get('refresh') === '1' && <div role="status" className="rounded-xl bg-warn-wash px-4 py-3 text-sm text-warn">Your Stripe setup link expired. Choose “Continue setup” to get a new one.</div>}
     {error && <FormAlert error={error} />}
+    <ChargebackNotice />
     <Async resource={res} skeleton="list">{(p) => <PayoutsView p={p} busy={busy} onConnect={connect} />}</Async>
   </div>
 }
@@ -115,4 +116,20 @@ function PayoutsView({ p, busy, onConnect }: { p: any; busy: boolean; onConnect:
       </Panel>
     </div>
   </div>
+}
+
+// Chargebacks on this shop's orders (GET /api/seller/disputes; empty before migration 0024). Amounts are API cents.
+const DISPUTE_LABEL: Record<string, string> = { open: 'Under review', won: 'Won', lost: 'Lost', recovered: 'Recovered', written_off: 'Closed' }
+function ChargebackNotice() {
+  const res = useResource<any>(() => api.seller.disputes().catch(() => null), [])
+  const d = res.data
+  if (!d?.available || !d.disputes?.length) return null
+  return <Panel title="Chargebacks">
+    {d.payoutsHeld && <p role="status" data-testid="payouts-held" className="m-0 mb-3 flex items-start gap-2 rounded-xl bg-warn-wash px-4 py-3 text-sm text-warn">
+      <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span><b>Payouts are on hold.</b> A buyer's bank disputed a payment on one of your orders. New payouts resume once the dispute is settled. If it is lost, your share of the order is recovered from your payouts, as set out in the seller terms.</span></p>}
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">{d.disputes.map((x: any) => <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2 text-sm">
+      <span className="text-ink">Order {x.vendorOrderId} · {formatCents(x.amountCents)}</span>
+      <StatusPill status={x.status === 'lost' ? 'failed' : x.status === 'open' ? 'pending' : 'delivered'} label={DISPUTE_LABEL[x.status] || x.status} />
+    </li>)}</ul>
+  </Panel>
 }

@@ -630,3 +630,32 @@ describe('seller plan webhook events (lib/subscriptions.ts)', () => {
     expect(await store.transaction(tx => tx.receipt('evt_sub_4'))).toBeNull()
   })
 })
+
+describe('chargeback webhook events (lib/disputes.ts)', () => {
+  const seen: [string, boolean][] = []
+  const sync = async (id: string, at: Date) => 'applied' as const
+  const disputes = async (d: any, live: boolean) => { seen.push([d.id, live]); return d.id === 'dp_unknown' ? 'ignored' as const : 'applied' as const }
+  const hook = () => createStripeWebhookProcessor(store, async () => true, async () => {}, () => store.clock, stripe as any, sync, disputes)
+  const ev = (id: string, type: string, object: any, extra: any = {}) => JSON.stringify({ id, type, livemode: false, created: 1797000000, data: { object }, ...extra })
+  beforeEach(() => { seen.length = 0 })
+  test('dispute events are recorded once; a replay does not record again', async () => {
+    const body = ev('evt_dp_1', 'charge.dispute.created', { id: 'dp_A', charge: 'ch_A', amount: 5000, status: 'needs_response' })
+    expect(await hook()(body, 'sig')).toEqual({ received: true })
+    await hook()(body, 'sig')
+    expect(seen).toEqual([['dp_A', false]])
+    expect((await store.transaction(tx => tx.receipt('evt_dp_1')))?.outcome).toBe('processed')
+  })
+  test('a dispute that matches no order is kept as ignored', async () => {
+    await hook()(ev('evt_dp_2', 'charge.dispute.closed', { id: 'dp_unknown', charge: 'ch_X', amount: 100, status: 'lost' }), 'sig')
+    expect((await store.transaction(tx => tx.receipt('evt_dp_2')))?.outcome).toBe('ignored')
+  })
+  test('a dispute event from a connected account is refused', async () => {
+    await expect(hook()(ev('evt_dp_3', 'charge.dispute.created', { id: 'dp_B', charge: 'ch_B', amount: 1 }, { account: 'acct_seller' }), 'sig')).rejects.toMatchObject({ code: 'STRIPE_ACCOUNT_MISMATCH' })
+    expect(seen).toHaveLength(0)
+  })
+  test('before migration 0024 the receipt is rolled back, so Stripe retries', async () => {
+    const failing = createStripeWebhookProcessor(store, async () => true, async () => {}, () => store.clock, stripe as any, sync, async () => { throw Object.assign(new Error('x'), { status: 503, code: 'DISPUTES_UNAVAILABLE' }) })
+    await expect(failing(ev('evt_dp_4', 'charge.dispute.created', { id: 'dp_C', charge: 'ch_C', amount: 1 }), 'sig')).rejects.toMatchObject({ code: 'DISPUTES_UNAVAILABLE' })
+    expect(await store.transaction(tx => tx.receipt('evt_dp_4'))).toBeNull()
+  })
+})

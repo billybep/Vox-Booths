@@ -5,6 +5,7 @@ import { expectedStripeLivemode, requirePaymentSafety } from './payment-policy'
 import { paymentStore, type PaymentStore, type WebhookReceipt } from './payment-store'
 import { releaseReservation } from './checkout-safety'
 import { notifyPaid } from '../routes/orders'
+import { DISPUTE_EVENTS } from './disputes'
 
 const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v
@@ -16,7 +17,11 @@ const defaultSubscriptionSync: SubscriptionSync = async (id, at) => (await (awai
 export const SUBSCRIPTION_EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted',
   'customer.subscription.paused', 'customer.subscription.resumed', 'checkout.session.completed']
 
-export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync) {
+/** Chargeback events (lib/disputes.ts, migration 0024). Loaded lazily, like the subscription sync. */
+export type DisputeSync = (dispute: any, livemode: boolean) => Promise<'applied' | 'ignored'>
+const defaultDisputeSync: DisputeSync = async (d, live) => (await import('../routes/disputes')).recordStripeDispute(d, live)
+
+export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync, syncDispute: DisputeSync = defaultDisputeSync) {
   return async (raw: string, signature: string | null) => {
     requirePaymentSafety()
     if (!await verify(raw, signature)) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
@@ -116,6 +121,10 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         const created = Number.isSafeInteger(event.created) ? new Date(event.created * 1000) : new Date(now())
         const outcome = typeof subscriptionId === 'string' ? await syncSubscription(subscriptionId, created) : 'ignored'
         if (outcome !== 'applied') await tx.receiptOutcome(event.id, 'ignored')
+      } else if (DISPUTE_EVENTS.includes(event.type)) {
+        // A chargeback on a platform charge: record each shop order's share and hold its seller's transfers.
+        if (event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform dispute event.')
+        if (await syncDispute(obj, event.livemode) !== 'applied') await tx.receiptOutcome(event.id, 'ignored')
       } else await tx.receiptOutcome(event.id, 'ignored')
       return null
     })

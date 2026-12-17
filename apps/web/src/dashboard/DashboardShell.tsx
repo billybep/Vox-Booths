@@ -37,6 +37,7 @@ export const adminNavigation: NavItem[] = [
   { label: 'Sellers & verification', url: '/admin/sellers', icon: UserRoundCheck, perm: 'sellers:read' },
   { label: 'Orders & refunds', url: '/admin/orders', icon: ClipboardCheck, perm: 'orders:read' },
   { label: 'Shipments', url: '/admin/shipments', icon: Truck, perm: 'orders:read' },
+  { label: 'Chargebacks', url: '/admin/disputes', icon: ShieldCheck, perm: 'orders:read' },
   { label: 'Listings', url: '/admin/products', icon: Package, perm: 'products:moderate' },
   { label: 'Reports & reviews', url: '/admin/reports', icon: Flag, perm: 'reports:manage' },
   { label: 'Users & staff', url: '/admin/users', icon: Users, perm: 'users:manage' },
@@ -54,7 +55,7 @@ const ADMIN_GROUPS: [string, string[]][] = [
   ['Marketplace', ['/admin', '/admin/bazaar-days']],
   ['Sellers & catalog', ['/admin/sellers', '/admin/products', '/admin/reports', '/admin/categories']],
   ['Content management', ['/admin/site-images']],
-  ['Orders & money', ['/admin/orders', '/admin/shipments', '/admin/finance']],
+  ['Orders & money', ['/admin/orders', '/admin/shipments', '/admin/disputes', '/admin/finance']],
   ['Administration', ['/admin/users', '/admin/settings', '/admin/audit']],
 ]
 
