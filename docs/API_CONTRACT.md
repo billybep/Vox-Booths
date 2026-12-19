@@ -42,7 +42,8 @@ Both implementations must behave identically. When the backend changes a rule, c
 | POST | `/api/auth/refresh` | cookie → `{ accessToken }` |
 | POST | `/api/auth/logout` | clears cookie |
 | GET | `/api/auth/me` | → `user` `{ id, email, fullName, role, shopId }` |
-| POST | `/api/auth/password-reset` | `{ email }` → always 200 (no account enumeration) |
+| GET | `/api/auth/password-reset` | Public. `{ available }`: whether reset emails can be requested (`PASSWORD_RESET_ENABLED`) |
+| POST | `/api/auth/password-reset` | `{ email, captchaToken? }` → `{ requested: true }` for every valid email (no account enumeration). Off: 503 `PASSWORD_RESET_UNAVAILABLE` before any lookup. 422 for a malformed email, 429 after 5 per 10 minutes per address; the database also caps 3 links per account per hour |
 
 ### Catalog (public)
 | Method | Path | Notes |

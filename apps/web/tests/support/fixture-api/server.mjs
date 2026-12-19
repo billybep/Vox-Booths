@@ -159,7 +159,7 @@ const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, pro
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
-  let captchaKey = null
+  let captchaKey = null, resetAvailable = false
   let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext, disputeEdits
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
@@ -332,7 +332,14 @@ export function startFixtureApi({ port = 4000 } = {}) {
       return send(ok({ signedOut: true }), { 'Set-Cookie': refreshCookie('', 0) })
     }
     if (key === 'GET /api/auth/me') return user ? send(ok(user)) : unauthenticated()
-    if (key === 'POST /api/auth/password-reset') return send(ok({ sent: true }))
+    // Like routes/auth.ts: off by default (uniform 503); when on, the same answer for every valid email.
+    if (key === 'GET /api/auth/password-reset') return send(ok({ available: resetAvailable }))
+    if (key === 'POST /api/auth/password-reset') {
+      if (!resetAvailable) return send(err(503, 'PASSWORD_RESET_UNAVAILABLE', 'Password reset is temporarily unavailable. Please try again later.'))
+      if (captchaKey && body.captchaToken !== 'fixture-captcha-pass') return send(err(422, 'CAPTCHA_FAILED', 'Please complete the security check and try again.', [{ field: 'captchaToken', message: 'Complete the security check' }]))
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email || '').trim())) return send(invalid([{ field: 'email', message: 'Enter a valid email address' }]))
+      return send(ok({ requested: true }))
+    }
     // Signed-in areas answer 401 without a valid access token, so the client's refresh-and-retry path runs.
     if (!user && !path.startsWith('/api/admin/mfa/') && (/^\/api\/(seller|admin)\//.test(path) || key === 'GET /api/orders' || key === 'GET /api/messages/threads')) return unauthenticated()
 
@@ -663,10 +670,12 @@ export function startFixtureApi({ port = 4000 } = {}) {
     ready: listening,
     get url() { return port === 0 ? `http://127.0.0.1:${listeningPort}` : `http://localhost:${port}` },
     close: () => Promise.all(servers.map((s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r) }))),
-    reset: (s) => { reset(s); captchaKey = null; noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
+    reset: (s) => { reset(s); captchaKey = null; resetAvailable = false; noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
     setRole: (r) => { role = r || null },
     /** Test hook: turn the sign-in security check on with this public site key (null turns it off; reset turns it off). */
     setCaptcha: (siteKey) => { captchaKey = siteKey || null },
+    /** Test hook: password-reset emails available (reset turns it off). */
+    setPasswordReset: (on) => { resetAvailable = !!on },
     /** The next request matching method + path prefix fails with this error; apply=true lets it take effect first. */
     failNext: (method, pathPrefix, status, code, message, apply = false) => failNext.push({ method, path: pathPrefix, status, code, message, apply }),
     sell: (id) => { const list = sellerList(); sellerEdits = list.map((x) => (x.id === id ? { ...x, stock: Math.max(0, (x.stock ?? 1) - 1) } : x)); bump(id); return sellerEdits.find((x) => x.id === id) },

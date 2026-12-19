@@ -1,5 +1,5 @@
 'use client'
-import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useSession } from '../state/session'
 import { api } from '../api'
 import { fieldErrors } from '../lib/useResource'
@@ -109,9 +109,33 @@ export function RegisterPage({ params }: { params?: Params }) {
 }
 
 export function ForgotPasswordPage() {
-  return <AuthLayout title="Reset your password" subtitle="Password reset is temporarily unavailable.">
+  const captcha = useCaptcha()
+  const [available, setAvailable] = useState<boolean | null>(null)
+  const [email, setEmail] = useState(''), [sent, setSent] = useState(false), [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
+  const errs = fieldErrors(error)
+  useEffect(() => {
+    let live = true
+    api.auth.passwordResetStatus().then((s: { available?: boolean }) => { if (live) setAvailable(s?.available === true) }).catch(() => { if (live) setAvailable(false) })
+    return () => { live = false }
+  }, [])
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setError(null); setBusy(true)
+    try { await api.auth.requestPasswordReset({ email, ...(captcha.token ? { captchaToken: captcha.token } : {}) }); setSent(true) }
+    catch (err: any) { if (err.code === 'PASSWORD_RESET_UNAVAILABLE') setAvailable(false); else setError(err); captcha.reset() } finally { setBusy(false) }
+  }
+  if (available === false) return <AuthLayout title="Reset your password" subtitle="Password reset is temporarily unavailable.">
     <div className="vx-message" role="status">Reset emails cannot be requested right now. Please try again later.</div>
     <button className="vx-button vx-button-primary" type="button" disabled>Reset unavailable</button>
+    <p className="vx-auth-switch"><a href={href('/login')}>Back to sign in</a></p>
+  </AuthLayout>
+  return <AuthLayout title="Reset your password" subtitle="Enter the email you sign in with and we’ll send you a link to choose a new password.">
+    {sent ? <div className="vx-message" role="status">If an account exists for {email.trim()}, we sent a reset link to it. The link expires in 1 hour. Check your spam folder if you don’t see it.</div>
+      : <form onSubmit={submit} className="vx-auth-form" noValidate>
+        {error && <div className="vx-error" role="alert">{error.message}</div>}
+        <Field label="Email address" id="forgot-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errs.email} required />
+        {captcha.element}
+        <button className="vx-button vx-button-primary" type="submit" disabled={busy || available === null || captcha.blocking}>{busy ? 'Sending…' : 'Email me a reset link'}</button>
+      </form>}
     <p className="vx-auth-switch"><a href={href('/login')}>Back to sign in</a></p>
   </AuthLayout>
 }
