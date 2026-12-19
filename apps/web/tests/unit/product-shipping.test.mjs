@@ -45,14 +45,14 @@ test('the note is formatted, never computed: only cents from the API reach it', 
 
 test('the product page shows the note next to the price', () => {
   const product = src('views/Product.tsx')
-  assert.match(product, /shippingNote\(p, shop\)/)
+  assert.match(product, /shippingNote\(p, shop(, lang)?\)/)
   const priceBlock = product.slice(product.indexOf('{formatCents(unit * qty)}'), product.indexOf('<ul className="m-0 mt-3 flex list-none'))
   assert.match(priceBlock, /shippingNote|shipping/, 'the note sits with the price, not only in the details list')
 })
 
 test('Meet the maker carries the tagline, up to three more items, and no empty reply line', () => {
   const product = src('views/Product.tsx')
-  const card = product.slice(product.indexOf('Meet the maker'), product.indexOf('<AskMaker'))
+  const card = product.slice(product.indexOf("t('product.meetMaker')"), product.indexOf('<AskMaker'))
   assert.match(card, /shop\.tagline &&/, 'the tagline shows only when there is one')
   assert.match(card, /more\.slice\(0, 3\)/, 'up to three more products from the same shop')
   // The API has no reply-time field, so the line must not exist at all.

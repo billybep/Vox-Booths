@@ -80,7 +80,7 @@ test('the top nav and the Shop All sidebar both render the shared list', () => {
 
 test('the filter sidebar has no scrollbar of its own; the page scrolls', () => {
   const products = src('views/Products.tsx')
-  const aside = products.slice(products.indexOf('<aside aria-label="Filters"'), products.indexOf('</aside>'))
+  const aside = products.slice(products.indexOf('<aside aria-label='), products.indexOf('</aside>'))
   assert.match(aside, /sticky/, 'it stays in view')
   assert.doesNotMatch(aside, /overflow-y-auto/, 'no separate scroll area')
   assert.doesNotMatch(aside, /max-h-\[calc\(100vh/, 'no viewport height cap')
