@@ -36,8 +36,9 @@ Both implementations must behave identically. When the backend changes a rule, c
 ### Auth
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| POST | `/api/auth/register` | `{ fullName, email, password }` → `{ user, accessToken }` |
-| POST | `/api/auth/login` | `{ email, password }` → `{ user, accessToken }` |
+| POST | `/api/auth/register` | `{ fullName, email, password, captchaToken? }` → `{ user, accessToken }` |
+| POST | `/api/auth/login` | `{ email, password, captchaToken? }` → `{ user, accessToken }` |
+| GET | `/api/auth/captcha` | Public. `{ provider: 'turnstile' \| null, siteKey }`: whether sign-in and sign-up need the security check (see *Sign-in security check* below) |
 | POST | `/api/auth/refresh` | cookie → `{ accessToken }` |
 | POST | `/api/auth/logout` | clears cookie |
 | GET | `/api/auth/me` | → `user` `{ id, email, fullName, role, shopId }` |
@@ -638,3 +639,10 @@ Stripe Connect with separate charges and transfers: a buyer's chargeback is take
 - `PATCH /api/admin/disputes/:id` (orders:refund) `{ status: 'recovered' | 'written_off', note }` → the dispute. Only from `lost` (409 `INVALID_TRANSITION`); `written_off` needs a note (422); 503 before 0024.
 - `GET /api/seller/disputes` (seller) → `{ available, payoutsHeld, disputes: [{ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt }] }`. The shop's own rows only; no Stripe ids or staff notes.
 - `recoveryCents` = least(share, amount already transferred to the seller). All amounts are integer cents.
+
+## Sign-in security check (Cloudflare Turnstile, off by default)
+
+- Turned on in the API only, by setting both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (one without the other refuses to start). The web pages ask `GET /api/auth/captcha` and show the widget only when `provider` is `turnstile`. Setup: `docs/CAPTCHA_SETUP.md`.
+- When on, `POST /api/auth/login` and `POST /api/auth/register` need `captchaToken` (the widget's token). A missing, expired, reused or forged token: **422** `CAPTCHA_FAILED`, `details: [{ field: 'captchaToken' }]`, checked after the per-IP limit and before any account lookup. Tokens are single use, so clients get a new one after every failed attempt.
+- If Cloudflare cannot be reached (timeout, 5xx) or the secret is wrong, sign-in stays open and the API logs `captcha_unavailable` / `captcha_misconfigured`; the per-IP limit and per-account lockout still apply.
+- Mobile: when the check is on, the Expo app must send `captchaToken` too (Turnstile works in a WebView). Keep it off until the app does.

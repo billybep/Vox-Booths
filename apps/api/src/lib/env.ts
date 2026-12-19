@@ -69,6 +69,10 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
   const checkoutRateLimitPerIp = whole('CHECKOUT_RATE_LIMIT_PER_IP', 30, 0, 100000)
   const checkoutRateLimitPerIdentity = whole('CHECKOUT_RATE_LIMIT_PER_IDENTITY', 10, 0, 100000)
 
+  // CAPTCHA on sign-in and sign-up (Cloudflare Turnstile): both keys or neither, so the pages never ask for a check the API cannot verify.
+  const turnstileSiteKey = e.TURNSTILE_SITE_KEY?.trim() || '', turnstileSecretKey = e.TURNSTILE_SECRET_KEY?.trim() || ''
+  if (!!turnstileSiteKey !== !!turnstileSecretKey) problems.push('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together (or both left empty to turn CAPTCHA off)')
+
   if (problems.length) throw new Error('Unsafe API configuration:\n- ' + [...new Set(problems)].join('\n- '))
 
   const database = loadDatabaseConfig(e)
@@ -98,6 +102,7 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
     checkoutReservationMinutes,
     checkoutRateLimitPerIp,
     checkoutRateLimitPerIdentity,
+    turnstile: { siteKey: turnstileSiteKey, secretKey: turnstileSecretKey },
     resendApiKey: e.RESEND_API_KEY || '',
     mailFrom: e.MAIL_FROM || 'VoxBooths <orders@voxbazaar.com>',
     s3: { bucket: e.S3_BUCKET || '', endpoint: e.S3_ENDPOINT || '', accessKeyId: e.S3_ACCESS_KEY_ID || '', secretAccessKey: e.S3_SECRET_ACCESS_KEY || '', publicBaseUrl: (e.S3_PUBLIC_BASE_URL || '').replace(/\/$/, '') },

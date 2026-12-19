@@ -7,6 +7,7 @@ import {createRateLimiter} from '../lib/rate-limit'
 import {signAccess,rotateRefresh,revokeRefresh,hashPassword,checkPassword,publicUser,requireUser,sessionIdentity} from '../lib/auth'
 import {sendMail,mailLayout} from '../lib/services'
 import {mail} from '../lib/mail-templates'
+import {createCaptchaVerifier,type CaptchaVerifier} from '../lib/turnstile'
 const REFRESH='vb_refresh'
 let unknownHash:Promise<string>|undefined
 const dummyHash=()=>unknownHash??=hashPassword(crypto.randomUUID())
@@ -19,6 +20,13 @@ export async function sessionResponse(ctx:Ctx,user:any,token:string,staffToken?:
 // through many addresses. Per-account lockout after repeated failures is enforced in the database (login_allowed).
 export const authLimiter=createRateLimiter({windowMs:600000,maxKeys:100000})
 function limit(ctx:Ctx,k:string,max=10){const key=ctx.ip+':'+k;if(!authLimiter.hit(key,max))throw new ApiError(429,'RATE_LIMITED','Too many attempts. Please wait a few minutes and try again.',undefined,{'Retry-After':String(authLimiter.retryAfterSeconds(key))})}
+// CAPTCHA (Cloudflare Turnstile) on sign-in and sign-up, off until TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are set.
+// Held in an object so tests can swap the verifier. Checked after the per-IP limit and before any database work.
+export const authCaptcha:{verifier:CaptchaVerifier}={verifier:createCaptchaVerifier(env.turnstile)}
+async function requireCaptcha(ctx:Ctx){
+ const outcome=await authCaptcha.verifier.verify(ctx.body?.captchaToken,ctx.ip)
+ if(outcome==='failed')throw new ApiError(422,'CAPTCHA_FAILED','Please complete the security check and try again.',[{field:'captchaToken',message:'Complete the security check'}])
+}
 function secretSafe(handler:(ctx:Ctx)=>unknown){return async(ctx:Ctx)=>{try{return await handler(ctx)}catch(error){
  if(error instanceof ApiError)throw error
  const state=databaseSqlState(error)
@@ -30,7 +38,7 @@ function secretSafe(handler:(ctx:Ctx)=>unknown){return async(ctx:Ctx)=>{try{retu
 export function authRoutes(router:Router){
  const r={post:(path:string,handler:(ctx:Ctx)=>unknown)=>router.post(path,secretSafe(handler)),get:(path:string,handler:(ctx:Ctx)=>unknown)=>router.get(path,secretSafe(handler))}
  r.post('/api/auth/register',async ctx=>{
-  limit(ctx,'register');const{fullName,email,password}=ctx.body||{},e=String(email||'').trim().toLowerCase(),details:any[]=[]
+  limit(ctx,'register');await requireCaptcha(ctx);const{fullName,email,password}=ctx.body||{},e=String(email||'').trim().toLowerCase(),details:any[]=[]
   if(!String(fullName||'').trim())details.push({field:'fullName',message:'Enter your name'})
   if(!isEmail(e))details.push({field:'email',message:'Enter a valid email address'})
   if(!isStrongPassword(password))details.push({field:'password',message:'At least 8 characters with a letter and a number'})
@@ -41,7 +49,7 @@ export function authRoutes(router:Router){
   sendMail(e,...mail.welcome(created.user.full_name));return sessionResponse(ctx,created.user,created.token)
  })
  r.post('/api/auth/login',async ctx=>{
-  limit(ctx,'login',20);const e=String(ctx.body?.email||'').trim().toLowerCase()
+  limit(ctx,'login',20);await requireCaptcha(ctx);const e=String(ctx.body?.email||'').trim().toLowerCase()
   const[permit]=await sql`select login_allowed(${e}) as allowed`;if(!permit?.allowed)fail(429,'RATE_LIMITED','Too many attempts. Please wait before trying again.')
   const[u]=await sql`select * from users where email=${e}`
   const verified=await checkPassword(String(ctx.body?.password||''),u?.password_hash||await dummyHash())
@@ -74,6 +82,8 @@ export function authRoutes(router:Router){
   return{signedOut:true}
  })
  r.get('/api/auth/me',ctx=>requireUser(ctx))
+ // Public: tells the sign-in pages whether to show the security check, and with which public site key.
+ r.get('/api/auth/captcha',()=>({provider:authCaptcha.verifier.enabled?'turnstile':null,siteKey:authCaptcha.verifier.siteKey}))
  // No approved delivery worker: deny uniformly BEFORE lookup, token generation or queue writes.
  r.post('/api/auth/password-reset',()=>fail(503,'PASSWORD_RESET_UNAVAILABLE','Password reset is temporarily unavailable. Please try again later.'))
  r.post('/api/auth/password-reset/confirm',async ctx=>{

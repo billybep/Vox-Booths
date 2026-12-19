@@ -159,6 +159,7 @@ const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, pro
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
+  let captchaKey = null
   let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext, disputeEdits
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
@@ -282,6 +283,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const unauthenticated = () => send(err(401, 'UNAUTHENTICATED', 'Please sign in to continue.'))
 
     // ---- Auth ----
+    // Like routes/auth.ts: the security check (Turnstile) is off until a site key is configured; then sign-in and sign-up need a passing token.
+    if (key === 'GET /api/auth/captcha') return send(ok({ provider: captchaKey ? 'turnstile' : null, siteKey: captchaKey }))
+    if (captchaKey && (key === 'POST /api/auth/login' || key === 'POST /api/auth/register') && body.captchaToken !== 'fixture-captcha-pass')
+      return send(err(422, 'CAPTCHA_FAILED', 'Please complete the security check and try again.', [{ field: 'captchaToken', message: 'Complete the security check' }]))
     if (key === 'POST /api/auth/login') {
       const email = String(body.email || '').trim().toLowerCase(), a = ACCOUNTS[email]
       if (!a || body.password !== FIXTURE_PASSWORD) return send(err(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.'))
@@ -658,8 +663,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
     ready: listening,
     get url() { return port === 0 ? `http://127.0.0.1:${listeningPort}` : `http://localhost:${port}` },
     close: () => Promise.all(servers.map((s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r) }))),
-    reset: (s) => { reset(s); noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
+    reset: (s) => { reset(s); captchaKey = null; noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
     setRole: (r) => { role = r || null },
+    /** Test hook: turn the sign-in security check on with this public site key (null turns it off; reset turns it off). */
+    setCaptcha: (siteKey) => { captchaKey = siteKey || null },
     /** The next request matching method + path prefix fails with this error; apply=true lets it take effect first. */
     failNext: (method, pathPrefix, status, code, message, apply = false) => failNext.push({ method, path: pathPrefix, status, code, message, apply }),
     sell: (id) => { const list = sellerList(); sellerEdits = list.map((x) => (x.id === id ? { ...x, stock: Math.max(0, (x.stock ?? 1) - 1) } : x)); bump(id); return sellerEdits.find((x) => x.id === id) },
