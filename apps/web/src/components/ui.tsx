@@ -5,6 +5,7 @@ import { AlertCircle, LockKeyhole, LogIn, RefreshCw, Search, WifiOff } from 'luc
 import { formatCents } from '../lib/format'
 import { href, navigate } from '../lib/router'
 import type { Resource } from '../lib/useResource'
+import { useT, type MessageKey } from '../i18n'
 import { describeError, isStaffReauth, SIGN_IN_AGAIN, STAFF_REAUTH_MESSAGE, staffSignInPath } from '../lib/errorDisplay'
 
 // Read at click time (not during render) so no Suspense boundary is needed for search params.
@@ -86,7 +87,13 @@ type Cta = { label: string; href: string }
  * - `children`: anything after the buttons, e.g. a status line.
  * - `compact`: the smaller tinted box used inside dashboard panels and page sections (same look as before).
  */
-export function EmptyState({ icon: Icon = Search, title, body, cta, secondary, action, compact = false, className = '', children }: { icon?: ComponentType<any>; title: ReactNode; body?: ReactNode; cta?: Cta; secondary?: Cta; action?: ReactNode; compact?: boolean; className?: string; children?: ReactNode }) {
+/** Shared CTA labels (EMPTY_CTA) shown in the buyer's language; any other label is passed through as given. */
+const CTA_KEYS: Record<string, MessageKey> = { 'Shop All': 'nav.shopAll', 'Open Your Shop': 'nav.openShop', 'Meet the Makers': 'nav.meetMakers' }
+
+export function EmptyState({ icon: Icon = Search, title, body, cta: rawCta, secondary: rawSecondary, action, compact = false, className = '', children }: { icon?: ComponentType<any>; title: ReactNode; body?: ReactNode; cta?: Cta; secondary?: Cta; action?: ReactNode; compact?: boolean; className?: string; children?: ReactNode }) {
+  const t = useT()
+  const tr = (c?: Cta) => (c && typeof c.label === 'string' && CTA_KEYS[c.label] ? { ...c, label: t(CTA_KEYS[c.label]) } : c)
+  const cta = tr(rawCta), secondary = tr(rawSecondary)
   if (compact) return <div className={'rounded-xl bg-canvas px-4 py-8 text-center ' + className}>
     <Icon size={26} aria-hidden="true" className="mx-auto text-vb-blue-text" />
     <p className="m-0 mt-2 font-semibold text-ink">{title}</p>
