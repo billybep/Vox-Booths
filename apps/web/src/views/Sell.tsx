@@ -6,15 +6,16 @@ import { useSession } from '../state/session'
 import { fieldErrors } from '../lib/useResource'
 import { FieldError, FormAlert } from '../components/ui'
 import { slugify } from '../lib/format'
+import { SELLER_PLANS, formatCents } from '@voxbazaar/shared'
 import { config } from '../config'
 import { href, navigate } from '../lib/router'
 import { boothAddress, useSiteOrigin } from '../lib/origin'
 
 const PROMISES = ['Open your booth in minutes.', 'No technical skills required.', 'Your own branded storefront.', 'Sell to customers across the United States.', 'Manage products, orders, and payments from one simple dashboard.']
-// The one plan a seller can choose today. Paid tiers are not listed, with or without a price, until they can be
-// bought: advertising a tier that cannot be purchased only makes the page look unfinished. The waitlist note below
-// the plan is what replaces them.
-const PLAN = { name: 'Starter Booth', price: '$0', text: 'Basic storefront, product photos and videos, order management, standard marketplace visibility.' }
+// Every shop opens on the free Starter Booth. Premium Booth (SELLER_PLANS in @voxbazaar/shared; billed by Stripe, the API
+// checks the price) is chosen later in My Shop Dashboard › Plan, so it is mentioned here without promising extra features.
+const PLAN = { name: SELLER_PLANS.starter.name, price: formatCents(SELLER_PLANS.starter.priceCents), text: 'Basic storefront, product photos and videos, order management, standard marketplace visibility.' }
+const PREMIUM = `${SELLER_PLANS.premium.name} (${formatCents(SELLER_PLANS.premium.priceCents)} a month, cancel anytime)`
 
 export function SellPage() {
   const { user, setUser } = useSession()
@@ -61,7 +62,7 @@ export function SellPage() {
         <ol className="vb-promise-list">{PROMISES.map((p, i) => <li key={p}><span>{String(i + 1).padStart(2, '0')}</span>{p}</li>)}</ol>
         <h2 className="vb-subhead">Booth plans</h2>
         <div className="vb-plan-grid"><div className="vb-plan"><b>{PLAN.name}</b><strong>{PLAN.price}</strong><p>{PLAN.text}</p></div></div>
-        <p className="vb-commerce-muted">Pro tools coming soon — <a href={href('/help/seller-policy')}>join the waitlist</a> and we will let you know when advanced analytics, discount codes and storefront customization are ready.</p>
+        <p className="vb-commerce-muted">Every shop starts on the {PLAN.name}. Once your shop is open you can move to {PREMIUM} from My Shop Dashboard › Plan.</p>
         <p className="vb-commerce-muted">A small platform fee applies to successful sales, in addition to payment processing. Payouts go directly to your bank through Stripe.</p>
         <div className="vb-founding" id="founding"><BadgeCheck size={22} /><div><b>VoxBooths Founding Makers</b><p>The first 100 qualified sellers in our Northern Virginia pilot get free shop setup, a Founding Maker badge, onboarding help and featured placement at launch. Any further pilot benefits will be confirmed before launch.</p></div></div>
       </div>

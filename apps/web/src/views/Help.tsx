@@ -24,6 +24,7 @@ const PAGES: Record<string, { title: string; body: string[] }> = {
   'seller-policy': { title: 'Seller policy', body: [
     'Sellers must be US-based at launch and submit their identity and business details in My Shop Dashboard, which the VoxBooths team reviews. These include the details the INFORM Consumers Act requires of high-volume sellers.',
     'Payouts are made through Stripe Connect to the seller’s verified bank account. VoxBooths deducts its platform fee from each successful sale.',
+    'A sale is paid out once the order is delivered or picked up. Payouts to new shops may be held for a short period, and payouts to a shop are paused while one of its orders has an open payment dispute (chargeback).',
     'Home-based sellers: your residential address is never displayed publicly. Buyers see your city and state only.',
     'Sellers must describe items accurately, ship within the stated processing time, and respond to buyer messages within 2 business days.',
   ] },

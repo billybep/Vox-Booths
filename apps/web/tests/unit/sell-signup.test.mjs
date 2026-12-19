@@ -23,12 +23,12 @@ test('the API keeps the extra fields optional and blocks approval without a loca
   assert.match(readFileSync(new URL('../../../api/src/routes/admin.ts', import.meta.url), 'utf8'), /status === 'approved'[^\n]*locationMissing\(s\)/)
 })
 
-test('only the one real plan is offered, with a waitlist note instead of unavailable tiers', () => {
+test('Starter is the plan to open with; Premium Booth is named from the shared plan table, with no waitlist or unbuilt tiers', () => {
   const sell = src('views/Sell.tsx')
-  assert.doesNotMatch(sell, /Planned, not available yet/)
-  assert.doesNotMatch(sell, /\$9\.99|\$19\.99/)
-  assert.doesNotMatch(sell, /Growth Booth|Premium Booth/)
-  assert.match(sell, /Pro tools coming soon/)
+  assert.doesNotMatch(sell, /Planned, not available yet|coming soon|waitlist/i)
+  assert.doesNotMatch(sell, /\$9\.99|\$19\.99|Growth Booth/)
+  assert.match(sell, /SELLER_PLANS\.premium\.priceCents/)
+  assert.match(sell, /My Shop Dashboard › Plan/)
 })
 
 test('the official UI term is kept', () => {
