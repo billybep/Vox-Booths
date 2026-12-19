@@ -4,6 +4,7 @@
 // or is an older version without the route, nothing is shown and the forms work as before.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
+import { useLocale, useT } from '../i18n'
 
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
@@ -38,6 +39,7 @@ export interface CaptchaState {
 }
 
 export function useCaptcha(): CaptchaState {
+  const tr = useT(), locale = useLocale()
   const [siteKey, setSiteKey] = useState<string | null | undefined>(undefined)
   const [token, setToken] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -60,13 +62,14 @@ export function useCaptcha(): CaptchaState {
       widget.current = t.render(box.current, {
         sitekey: siteKey,
         action: 'auth',
+        ...(locale !== 'en' ? { language: locale } : {}),
         callback: (value: string) => { setToken(value); setFailed(false) },
         'expired-callback': () => setToken(null),
         'error-callback': () => { setToken(null); setFailed(true) },
       })
     }).catch(() => { if (live) setFailed(true) })
     return () => { live = false; if (widget.current) window.turnstile?.remove(widget.current); widget.current = null }
-  }, [siteKey])
+  }, [siteKey, locale])
 
   const reset = useCallback(() => {
     if (!siteKey) return
@@ -76,7 +79,7 @@ export function useCaptcha(): CaptchaState {
 
   const element = siteKey ? <div className="vx-field" data-testid="captcha">
     <div ref={box} />
-    {failed && <small className="vx-error-inline" role="alert">The security check could not load. Check your connection or turn off blockers, then reload the page.</small>}
+    {failed && <small className="vx-error-inline" role="alert">{tr('captcha.failed')}</small>}
   </div> : null
 
   return { blocking: siteKey === undefined || (!!siteKey && !token), token: siteKey && token ? token : undefined, reset, element }

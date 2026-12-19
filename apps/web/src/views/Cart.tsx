@@ -8,6 +8,8 @@ import { EMPTY_CTA, EmptyState, ErrorState, LoadingBlock } from '../components/u
 import { useCart } from '../state/cart'
 import { formatCents, processingLabel } from '../lib/format'
 import { href } from '../lib/router'
+import { useIntlLocale, useLocale, useT } from '../i18n'
+import { apiText } from '../i18n/apiText'
 
 const keyOf = (l: any) => [l.productId, l.variant || '', (l.personalization || '').trim()].join('|')
 
@@ -40,58 +42,60 @@ export function useQuote(destination: Destination = {}, shipping: Record<string,
 
 /** Shown by the bag and by checkout when there is nothing in the bag. */
 export function EmptyBag() {
-  return <EmptyState icon={ShoppingBag} title="Your bag is empty" body="Discover handmade goods from independent makers." cta={EMPTY_CTA.shopAll} />
+  const t = useT()
+  return <EmptyState icon={ShoppingBag} title={t('cart.empty')} body={t('cart.emptyBody')} cta={EMPTY_CTA.shopAll} />
 }
 
 export function CartPage() {
+  const t = useT(), locale = useIntlLocale(), lang = useLocale()
   const cart = useCart()
   const { quote, error, loading } = useQuote()
-  if (!cart.ready) return <div className="vb-container vb-page min-h-screen"><LoadingBlock label="Loading your bag…" /></div>
-  if (!cart.items.length) return <div className="vb-container vb-page vb-commerce-page"><PageIntro title="Your bag" />
+  if (!cart.ready) return <div className="vb-container vb-page min-h-screen"><LoadingBlock label={t('cart.loading')} /></div>
+  if (!cart.items.length) return <div className="vb-container vb-page vb-commerce-page"><PageIntro title={t('cart.title')} />
     <EmptyBag /></div>
-  if (loading && !quote) return <div className="vb-container vb-page min-h-screen"><LoadingBlock label="Updating your bag…" /></div>
+  if (loading && !quote) return <div className="vb-container vb-page min-h-screen"><LoadingBlock label={t('cart.updating')} /></div>
   if (error) return <div className="vb-container vb-page"><ErrorState error={error} onRetry={() => location.reload()} /></div>
 
   const problems: Record<string, string> = Object.fromEntries((quote?.errors || []).map((e: any) => [e.productId, e.message]))
   const shopCount = quote.shops.length
   return <div className="vb-container vb-page vb-commerce-page">
-    <PageIntro title="Your bag" description={shopCount > 1 ? `You’re buying from ${shopCount} independent makers. You’ll check out once, and each maker ships their part of your order.` : 'Your order ships directly from the maker.'} />
-    {quote.errors.length > 0 && <div className="vb-form-error" role="alert"><AlertCircle size={17} /> Some items need your attention before checkout.</div>}
+    <PageIntro title={t('cart.title')} description={shopCount > 1 ? t('cart.many', { count: shopCount }) : t('cart.one')} />
+    {quote.errors.length > 0 && <div className="vb-form-error" role="alert"><AlertCircle size={17} /> {t('cart.attention')}</div>}
     <div className="vb-commerce-columns">
       <div className="vb-bag-groups">
         {quote.shops.map((g: any, gi: number) => <section className="vb-commerce-card vb-bag-group" key={g.shopId}>
-          <header className="vb-bag-shop"><a href={href('/shop/' + g.shop.slug)}><b>{g.shop.name}</b></a><span><MapPin size={13} /> {g.shop.city}, {g.shop.state} · Ready in {processingLabel(g.processingDays)}</span></header>
+          <header className="vb-bag-shop"><a href={href('/shop/' + g.shop.slug)}><b><bdi>{g.shop.name}</bdi></b></a><span><MapPin size={13} /> <bdi>{g.shop.city}, {g.shop.state}</bdi> · {t('cart.readyIn', { time: processingLabel(g.processingDays, locale) })}</span></header>
           {g.items.map((l: any, li: number) => { const k = keyOf(l); return <div className="vb-commerce-cart-row" key={k}>
             <Media src={l.image} alt="" eager={gi === 0 && li < 3} />
             <div>
-              <a href={href('/product/' + l.slug)}><strong>{l.title}</strong></a>
-              <p>{[l.variant && `${l.variantName}: ${l.variant}`, l.personalization && `Personalization: “${l.personalization}”`, `${formatCents(l.unitCents)} each`].filter(Boolean).join(' · ')}</p>
+              <a href={href('/product/' + l.slug)}><strong><bdi>{l.title}</bdi></strong></a>
+              <p>{[l.variant && `${l.variantName}: ${l.variant}`, l.personalization && t('cart.personalization', { text: l.personalization }), t('cart.each', { price: formatCents(l.unitCents) })].filter(Boolean).map((part, i) => <span key={i}>{i ? ' · ' : ''}<bdi>{part}</bdi></span>)}</p>
               <div className="vb-bag-actions">
-                <div className="vb-commerce-quantity"><button onClick={() => cart.setQuantity(k, l.quantity - 1)} aria-label={`Decrease ${l.title}`}><Minus size={14} /></button><span>{l.quantity}</span><button onClick={() => cart.setQuantity(k, l.quantity + 1)} aria-label={`Increase ${l.title}`}><Plus size={14} /></button></div>
-                <button className="vb-commerce-textbtn" onClick={() => cart.remove(k)}><Trash2 size={14} /> Remove</button>
+                <div className="vb-commerce-quantity"><button onClick={() => cart.setQuantity(k, l.quantity - 1)} aria-label={t('cart.decrease', { title: l.title })}><Minus size={14} /></button><span>{l.quantity}</span><button onClick={() => cart.setQuantity(k, l.quantity + 1)} aria-label={t('cart.increase', { title: l.title })}><Plus size={14} /></button></div>
+                <button className="vb-commerce-textbtn" onClick={() => cart.remove(k)}><Trash2 size={14} /> {t('cart.remove')}</button>
               </div>
             </div>
             <b>{formatCents(l.lineCents)}</b>
           </div> })}
-          <div className="vb-delivery-choice" role="radiogroup" aria-label={`Delivery from ${g.shop.name}`}>
-            <label className={g.delivery === 'ship' ? 'chosen' : ''}><input type="radio" name={'d-' + g.shopId} checked={g.delivery === 'ship'} onChange={() => cart.setDelivery(g.shopId, 'ship')} /><Truck size={17} /><span>Ship to me<small>{g.shippingCents === 0 && g.delivery === 'ship' ? 'Free' : formatCents(g.flatRateCents)}{g.freeOverCents != null && g.subtotalCents < g.freeOverCents ? ` · free over ${formatCents(g.freeOverCents)}` : ''}</small></span></label>
-            {g.pickupAvailable && <label className={g.delivery === 'pickup' ? 'chosen' : ''}><input type="radio" name={'d-' + g.shopId} checked={g.delivery === 'pickup'} onChange={() => cart.setDelivery(g.shopId, 'pickup')} /><MapPin size={17} /><span>Local pickup in {g.shop.city}<small>Free · the maker will message you a pickup time</small></span></label>}
+          <div className="vb-delivery-choice" role="radiogroup" aria-label={t('cart.deliveryFrom', { name: g.shop.name })}>
+            <label className={g.delivery === 'ship' ? 'chosen' : ''}><input type="radio" name={'d-' + g.shopId} checked={g.delivery === 'ship'} onChange={() => cart.setDelivery(g.shopId, 'ship')} /><Truck size={17} /><span>{t('cart.shipToMe')}<small>{g.shippingCents === 0 && g.delivery === 'ship' ? t('cart.free') : formatCents(g.flatRateCents)}{g.freeOverCents != null && g.subtotalCents < g.freeOverCents ? t('cart.freeOver', { price: formatCents(g.freeOverCents) }) : ''}</small></span></label>
+            {g.pickupAvailable && <label className={g.delivery === 'pickup' ? 'chosen' : ''}><input type="radio" name={'d-' + g.shopId} checked={g.delivery === 'pickup'} onChange={() => cart.setDelivery(g.shopId, 'pickup')} /><MapPin size={17} /><span>{t('cart.pickupIn', { city: g.shop.city })}<small>{t('cart.pickupNote')}</small></span></label>}
           </div>
-          <div className="vb-commerce-summary-line vb-bag-subtotal"><span>Booth subtotal</span><b>{formatCents(g.subtotalCents + g.shippingCents)}</b></div>
+          <div className="vb-commerce-summary-line vb-bag-subtotal"><span>{t('cart.boothSubtotal')}</span><b>{formatCents(g.subtotalCents + g.shippingCents)}</b></div>
         </section>)}
         {cart.items.filter((l) => problems[l.productId] && !quote.shops.some((g: any) => g.items.some((x: any) => keyOf(x) === l.key))).map((l) =>
-          <div className="vb-commerce-card vb-bag-problem" key={l.key}><AlertCircle size={18} /><span>{problems[l.productId]}</span><button className="vb-commerce-textbtn" onClick={() => cart.remove(l.key)}><Trash2 size={14} /> Remove</button></div>)}
+          <div className="vb-commerce-card vb-bag-problem" key={l.key}><AlertCircle size={18} /><span>{apiText(lang, problems[l.productId])}</span><button className="vb-commerce-textbtn" onClick={() => cart.remove(l.key)}><Trash2 size={14} /> {t('cart.remove')}</button></div>)}
       </div>
       <aside>
         <div className="vb-commerce-summary">
-          <h3>Order summary</h3>
-          <div className="vb-commerce-summary-line"><span>Items</span><b>{formatCents(quote.itemsCents)}</b></div>
-          <div className="vb-commerce-summary-line"><span>Shipping ({shopCount} {shopCount === 1 ? 'shop' : 'shops'})</span><b>{quote.shippingCents ? formatCents(quote.shippingCents) : 'Free'}</b></div>
-          <div className="vb-commerce-summary-line"><span>Sales tax</span><b>Calculated at checkout</b></div>
-          <div className="vb-commerce-total"><span>Subtotal</span><strong>{formatCents(quote.itemsCents + quote.shippingCents)}</strong></div>
+          <h3>{t('cart.summary')}</h3>
+          <div className="vb-commerce-summary-line"><span>{t('cart.items')}</span><b>{formatCents(quote.itemsCents)}</b></div>
+          <div className="vb-commerce-summary-line"><span>{t('cart.shippingShops', { shops: t.n('unit.shopsPlain', shopCount) })}</span><b>{quote.shippingCents ? formatCents(quote.shippingCents) : t('cart.free')}</b></div>
+          <div className="vb-commerce-summary-line"><span>{t('cart.salesTax')}</span><b>{t('cart.taxLater')}</b></div>
+          <div className="vb-commerce-total"><span>{t('cart.subtotal')}</span><strong>{formatCents(quote.itemsCents + quote.shippingCents)}</strong></div>
         </div>
-        <a className={'vb-button vb-commerce-full' + (quote.errors.length ? ' is-disabled' : '')} aria-disabled={quote.errors.length > 0} href={quote.errors.length ? undefined : href('/checkout')}>Checkout <ArrowRight size={18} /></a>
-        <a className="vb-commerce-back" href={href('/products')}>Continue shopping</a>
+        <a className={'vb-button vb-commerce-full' + (quote.errors.length ? ' is-disabled' : '')} aria-disabled={quote.errors.length > 0} href={quote.errors.length ? undefined : href('/checkout')}>{t('cart.checkout')} <ArrowRight size={18} className="rtl:-scale-x-100" /></a>
+        <a className="vb-commerce-back" href={href('/products')}>{t('cart.continue')}</a>
       </aside>
     </div>
   </div>

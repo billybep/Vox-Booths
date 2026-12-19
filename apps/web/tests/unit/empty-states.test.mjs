@@ -11,11 +11,13 @@ test('EMPTY_CTA uses the official UI terms', () => {
   for (const banned of ['Vendor Studio', 'Admin Dashboard', 'Create Bazaar Booth', 'Vendor Orders']) assert(!ui.includes(banned), banned)
 })
 test('bag and checkout share one empty bag view with Shop All', () => {
-  assert.match(src('views/Cart.tsx'), /<EmptyState icon=\{ShoppingBag\} title="Your bag is empty" body="[^"]+" cta=\{EMPTY_CTA\.shopAll\} \/>/)
+  assert.match(src('views/Cart.tsx'), /<EmptyState icon=\{ShoppingBag\} title=\{t\('cart\.empty'\)\} body=\{t\('cart\.emptyBody'\)\} cta=\{EMPTY_CTA\.shopAll\} \/>/)
+  assert.match(src('i18n/en.ts'), /'cart\.empty': 'Your bag is empty'/)
   assert.match(src('views/Checkout.tsx'), /if \(!cart\.items\.length\) return <div className="vb-container vb-page"><EmptyBag \/><\/div>/)
 })
 test('no orders yet: buyers get Shop All, sellers get the dashboard Products page', () => {
-  assert.match(src('views/Account.tsx'), /title="No orders yet"[^>]*cta=\{EMPTY_CTA\.shopAll\}/)
+  assert.match(src('views/Account.tsx'), /title=\{t\('acct\.noOrders'\)\}[^>]*cta=\{EMPTY_CTA\.shopAll\}/)
+  assert.match(src('i18n/en.ts'), /'acct\.noOrders': 'No orders yet'/)
   for (const f of ['seller/Overview.tsx', 'seller/Orders.tsx']) assert.match(src(f), /title="No orders yet" body="[^"]*Your Booth[^"]*" cta=\{EMPTY_CTA\.dashboardProducts\}/, f)
   assert.match(src('components/ui.tsx'), /dashboardProducts: \{ label: 'Go to Products', href: '\/studio\/products' \}/)
 })

@@ -13,6 +13,7 @@ test('the web client can ask whether reset is available, request a link and conf
 test('the Forgot password page shows the unavailable state when the API says so, and a neutral confirmation', () => {
   const src = readFileSync(new URL('../../src/views/Auth.tsx', import.meta.url), 'utf8')
   assert.match(src, /PASSWORD_RESET_UNAVAILABLE/)
-  assert.match(src, /If an account exists for/)
+  assert.match(src, /'auth\.sent'/)
+  assert.match(readFileSync(new URL('../../src/i18n/en.ts', import.meta.url), 'utf8'), /'auth\.sent': 'If an account exists for/)
   assert.doesNotMatch(src, /No account|not registered|isn.t registered/i)
 })

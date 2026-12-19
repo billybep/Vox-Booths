@@ -131,4 +131,35 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     assert.ok(await page.getByRole('button', { name: 'الشهر التالي' }).isVisible())
     assert.deepEqual(errors, [])
   })
+  test('Arabic bag, checkout, sign-in, help and missing page; page titles follow the language', async () => {
+    const { page, context, errors } = await open(null)
+    await context.addCookies(arabicCookie(suite.url))
+    await page.goto(suite.url + '/product/tenmoku-glazed-tea-bowl', { waitUntil: 'networkidle' })
+    await hydrated(page, 'main button.vbx-btn')
+    await page.getByRole('button', { name: 'أضف إلى الحقيبة' }).first().click()
+    await page.goto(suite.url + '/cart', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'حقيبتك')
+    assert.ok(await page.locator('.vb-commerce-summary h3', { hasText: 'ملخص الطلب' }).isVisible())
+    assert.equal(await page.title(), 'حقيبتك · VoxBooths')
+
+    await page.goto(suite.url + '/checkout', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'الدفع')
+    assert.ok(await page.getByLabel('الرمز البريدي').isVisible())
+    // A field message from the API is shown in Arabic; the value sent is unchanged.
+    await page.locator('form button[type=submit]').click()
+    await page.waitForSelector('.vb-field-error')
+    assert.match(await text(page.locator('.vb-field-error').first()), /[\u0600-\u06FF]/)
+
+    await page.goto(suite.url + '/login', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('.vx-auth-heading h2')), 'مرحبًا بعودتك')
+    assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
+
+    await page.goto(suite.url + '/help/terms', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('article h1')), 'شروط الاستخدام')
+    assert.match(await text(page.locator('article p').first()), /النسخة الإنجليزية هي النص المعتمد/)
+
+    await page.goto(suite.url + '/no-such-page', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1, .vb-notfound h1').first()), 'لم نتمكن من العثور على هذه الصفحة')
+    assert.deepEqual(errors.filter((e) => !/404|Failed to load resource/.test(e)), [])
+  })
 })
