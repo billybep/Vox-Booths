@@ -22,7 +22,7 @@ export function BoothCard({ slug, name, cover, activity, state, live = false }: 
       {live && <LiveBadge className="absolute left-2 top-2 md:left-2.5 md:top-2.5" />}
     </div>
     <div className="px-3 py-2.5 md:px-3.5 md:py-3">
-      <p className="m-0 text-[14px] font-semibold group-hover:underline md:text-[15px]">{name}</p>
+      <p className="m-0 text-[14px] font-semibold group-hover:underline md:text-[15px] rtl:text-right" dir="auto">{name}</p>
       {(activity || state) && <p className="m-0 text-[13px] text-ink-2 md:text-[14px]">{[activity, state].filter(Boolean).join(' · ')}</p>}
     </div>
   </a></RevealCard>

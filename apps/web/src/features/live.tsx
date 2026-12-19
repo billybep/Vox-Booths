@@ -7,6 +7,7 @@ import { api } from '../api'
 import { useSession } from '../state/session'
 import { navigate } from '../lib/router'
 import { PUSH_STATE_TEXT, usePush } from './push'
+import { useT } from '../i18n'
 
 export interface LiveSession { id: string; title: string; startedAt: string }
 const POLL_MS = 30_000
@@ -25,8 +26,9 @@ export function useBoothLive(shopSlug: string) {
 }
 
 export function LiveBadge({ className = '' }: { className?: string }) {
+  const t = useT()
   return <span data-live-badge className={'inline-flex items-center gap-1.5 rounded-full bg-danger px-2.5 py-1 text-[11px] font-bold uppercase tracking-[.08em] text-white ' + className}>
-    <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-white" />Live</span>
+    <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-white" />{t('live.badge')}</span>
 }
 
 /** Watch a live booth. Subscribe-only: the viewer never sends camera or microphone. */
@@ -124,6 +126,7 @@ export function NotificationsPanel({ intro }: { intro: string }) {
 
 /** Homepage row: booths streaming video right now. Hidden when none are (or live booths are off). */
 export function LiveNowRow() {
+  const t = useT()
   const [booths, setBooths] = useState<{ shop: any; session: LiveSession }[]>([])
   useEffect(() => {
     let alive = true
@@ -134,13 +137,13 @@ export function LiveNowRow() {
   }, [])
   if (!booths.length) return null
   return <section aria-labelledby="live-now-title" data-live-now className="mx-auto max-w-[1240px] px-4 pb-2 pt-[26px] md:px-6 md:pt-10">
-    <h2 id="live-now-title" className="m-0 mb-3 flex items-center gap-2 font-display text-[26px] font-normal leading-tight text-navy md:text-[30px]"><LiveBadge />Live at their booths</h2>
+    <h2 id="live-now-title" className="m-0 mb-3 flex items-center gap-2 font-display text-[26px] font-normal leading-tight text-navy md:text-[30px]"><LiveBadge />{t('live.atBooths')}</h2>
     <ul className="scroll-row m-0 flex list-none gap-3 p-0">
       {booths.map(({ shop, session }) => <li key={shop.slug} className="w-[260px] shrink-0">
         <a href={`/shop/${encodeURIComponent(shop.slug)}#live`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-ink no-underline hover:border-vb-blue">
           {shop.logo ? <img src={shop.logo} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full object-cover" />
             : <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-canvas font-semibold text-vb-blue">{String(shop.name || '?').slice(0, 1)}</span>}
-          <span className="min-w-0"><b className="block truncate">{shop.name}</b><span className="block truncate text-[13px] text-muted">{session.title || 'Live now · say hi'}</span></span>
+          <span className="min-w-0"><b className="block truncate" dir="auto">{shop.name}</b><span className="block truncate text-[13px] text-muted" dir="auto">{session.title || t('live.sayHi')}</span></span>
         </a>
       </li>)}
     </ul>

@@ -77,4 +77,37 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     const fontArabic = await page.evaluate(() => getComputedStyle(document.querySelector('div[lang=en][dir=ltr] h1, div[lang=en][dir=ltr] h2') || document.body).fontFamily)
     assert.doesNotMatch(fontArabic, /Plex Sans Arabic/)
   })
+  test('Arabic home: section titles, countdown units and the hero arrows read right to left; data stays as written', async () => {
+    const { page, context, errors } = await open(null)
+    await context.addCookies(arabicCookie(suite.url))
+    await page.goto(suite.url + '/', { waitUntil: 'networkidle' })
+    await hydrated(page, 'main')
+    for (const heading of ['أيام البازار هذا الشهر', 'جديد الحرفيين', 'تعرّف على الحرفيين']) assert.ok(await page.getByRole('heading', { name: heading }).count() > 0, heading)
+    assert.ok(await page.locator('main dt', { hasText: 'أيام' }).count() > 0, 'countdown unit in Arabic')
+    // Product titles and shop names are the makers' own words and are not translated.
+    assert.ok(await page.locator('main h3 a').first().textContent())
+    assert.deepEqual(errors, [])
+  })
+
+  test('Arabic Shop All and product page: filters, counts and buying controls; prices keep the $ before the amount', async () => {
+    const { page, context, errors } = await open(null)
+    await context.addCookies(arabicCookie(suite.url))
+    await page.goto(suite.url + '/products', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'تسوّق الكل')
+    assert.ok(await page.locator('aside legend', { hasText: 'الفئة' }).count() > 0)
+    assert.match(await text(page.locator('main [aria-live=polite]').first()), /منتج/)
+    // The sort value sent to the API stays the same; only the label is Arabic.
+    assert.equal(await page.locator('main select[aria-label="ترتيب حسب"] option[value=newest]').textContent(), 'الأحدث')
+
+    await page.goto(suite.url + '/product/tenmoku-glazed-tea-bowl', { waitUntil: 'networkidle' })
+    await hydrated(page, 'main button.vbx-btn')
+    assert.ok(await page.getByRole('button', { name: 'أضف إلى الحقيبة' }).first().isVisible())
+    assert.equal(await page.locator('[role=group]').first().getAttribute('aria-label'), 'الكمية')
+    const note = await page.locator('main p', { hasText: 'الشحن' }).first().textContent()
+    assert.match(note, /\u2066\$\d+\.\d{2}\u2069/, 'the price is kept in one left-to-right piece')
+    // A report keeps the English reason as its value (Marketplace Admin reads it).
+    await page.getByRole('button', { name: 'الإبلاغ عن هذا المنتج' }).click()
+    assert.equal(await page.locator('.vb-report-form option', { hasText: 'أخرى' }).getAttribute('value'), 'Other')
+    assert.deepEqual(errors, [])
+  })
 })

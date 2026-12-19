@@ -7,9 +7,10 @@ import { api } from '../api'
 import { useSession } from '../state/session'
 import { navigate } from '../lib/router'
 import { config } from '../config'
+import { useT, type Translate } from '../i18n'
 
 const signInHere = () => navigate('/login?next=' + encodeURIComponent(window.location.pathname + window.location.search))
-const unavailable = (e: any) => (e?.code === 'FEATURE_UNAVAILABLE' ? 'Following and reminders are coming soon.' : e?.message || 'Something went wrong. Please try again.')
+const unavailable = (e: any, t?: Translate) => (e?.code === 'FEATURE_UNAVAILABLE' ? (t ? t('follow.soon') : 'Following and reminders are coming soon.') : e?.message || (t ? t('common.tryAgain') : 'Something went wrong. Please try again.'))
 const count = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'follower' : 'followers'}`
 
 /** Follow state for one shop, read after the session is known. A failed read leaves `state` null (the count is hidden). */
@@ -47,6 +48,7 @@ export function FollowButton({ follow, className = '' }: { follow: ReturnType<ty
 
 /** "Remind me" for a published Bazaar Day that has not started. Email reminders go out about 24 hours and 15 minutes before. */
 export function RemindMeButton({ day, className = '', onNote }: { day: { id: string; startsAt: string; status?: string }; className?: string; onNote: (note: string) => void }) {
+  const t = useT()
   const { user, ready } = useSession()
   const [reminded, setReminded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -64,12 +66,12 @@ export function RemindMeButton({ day, className = '', onNote }: { day: { id: str
     try {
       const next = reminded ? await api.reminders.cancel(day.id) : await api.reminders.remind(day.id)
       setReminded(!!next.reminded)
-      onNote(next.reminded ? `We’ll email ${user.email} the day before and 15 minutes before it starts.` : 'Reminder cancelled.')
-    } catch (e) { onNote(unavailable(e)) } finally { setBusy(false) }
+      onNote(next.reminded ? t('remind.note', { email: user.email }) : t('remind.cancelled'))
+    } catch (e) { onNote(unavailable(e, t)) } finally { setBusy(false) }
   }
   return <button type="button" onClick={toggle} disabled={busy} aria-pressed={reminded} className={className}>
     {reminded ? <BellRing size={17} aria-hidden="true" /> : <Bell size={17} aria-hidden="true" />}
-    {reminded ? 'Reminder set' : 'Remind me'}
+    {t(reminded ? 'remind.set' : 'remind.me')}
   </button>
 }
 

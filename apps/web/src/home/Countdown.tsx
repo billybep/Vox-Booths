@@ -1,11 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { useT } from '../i18n'
 
 /**
  * Days and hours until `startsAt`, plus the booth count. Computed only after mount (and every minute),
  * so the server markup and the first client render match: no hydration mismatch.
  */
 export function Countdown({ startsAt, endsAt, booths }: { startsAt: string; endsAt: string; booths: number }) {
+  const t = useT()
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
     setNow(Date.now())
@@ -22,9 +24,9 @@ export function Countdown({ startsAt, endsAt, booths }: { startsAt: string; ends
     <dd className="m-0 font-display text-[22px] leading-tight text-navy tabular-nums md:text-[28px]">{value}</dd>
   </div>
   return <>
-    {live && <p className="m-0 mb-2 text-[15px] font-semibold text-live-ink">Happening now</p>}
+    {live && <p className="m-0 mb-2 text-[15px] font-semibold text-live-ink">{t('countdown.now')}</p>}
     <dl className="m-0 grid grid-cols-3 gap-2 md:flex md:gap-2.5">
-      {cell(days, days === '1' ? 'day' : 'days')}{cell(hours, hours === '1' ? 'hour' : 'hours')}{cell(String(booths), 'booths')}
+      {cell(days, t.n('unit.dayWord', Number(days) || 0))}{cell(hours, t.n('unit.hourWord', Number(hours) || 0))}{cell(String(booths), t.n('unit.boothWord', booths))}
     </dl>
   </>
 }
