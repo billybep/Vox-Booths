@@ -18,6 +18,9 @@
     ],
     "PASSWORD_RESET_UNAVAILABLE": [
       503
+    ],
+    "CAPTCHA_FAILED": [
+      422
     ]
   },
   "clientOnlyCodes": [
