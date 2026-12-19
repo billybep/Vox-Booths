@@ -32,7 +32,9 @@ test('Starter is the plan to open with; Premium Booth is named from the shared p
 })
 
 test('the official UI term is kept', () => {
-  const sell = src('views/Sell.tsx')
-  assert.match(sell, /Open Your Shop/)
+  // The page's wording lives in the dictionary (src/i18n/en.ts); the official terms must be there and in the page.
+  const sell = src('views/Sell.tsx') + src('i18n/en.ts')
+  assert.match(sell, /'nav\.openShop': 'Open Your Shop'/)
+  assert.match(src('views/Sell.tsx'), /t\('nav\.openShop'\)/)
   for (const banned of ['Vendor Studio', 'Admin Dashboard', 'Create Bazaar Booth', 'Vendor Orders']) assert.doesNotMatch(sell, new RegExp(banned), banned)
 })

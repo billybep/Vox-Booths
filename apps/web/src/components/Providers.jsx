@@ -4,6 +4,7 @@ import { SessionProvider } from '../state/session'
 import { CartProvider } from '../state/cart'
 import { SavedProvider } from '../state/saved'
 import { useRouterBridge } from '../lib/router'
+import { LocaleProvider } from '../i18n'
 
 /** Upgrades plain internal <a href="/..."> clicks to client-side navigation. */
 function LinkInterceptor() {
@@ -26,9 +27,9 @@ function LinkInterceptor() {
   return null
 }
 
-export function Providers({ children }) {
-  return <SessionProvider><CartProvider><SavedProvider>
+export function Providers({ children, locale = 'en' }) {
+  return <LocaleProvider locale={locale}><SessionProvider><CartProvider><SavedProvider>
     <Suspense fallback={null}><LinkInterceptor /></Suspense>
     {children}
-  </SavedProvider></CartProvider></SessionProvider>
+  </SavedProvider></CartProvider></SessionProvider></LocaleProvider>
 }

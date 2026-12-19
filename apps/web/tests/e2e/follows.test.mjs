@@ -92,6 +92,13 @@ describe('follows and reminders (mock-backed)', { skip: suite.skip }, () => {
     api.setRole('buyer')
     const { page } = await open('/')
     await hydrated(page, 'section[aria-labelledby="hero-title"] button')
+    // The fixture's Bazaar Days are real Saturdays, 10 AM to 4 PM Eastern, so the hero's day can be live when this runs.
+    if (/Happening now/.test(await page.locator('section[aria-labelledby="hero-title"]').innerText())) {
+      // A Saturday during market hours: the next Bazaar Day is already live, so there is nothing to be reminded of.
+      await page.waitForTimeout(300)
+      assert.equal(await page.locator('section[aria-labelledby="hero-title"]').getByRole('button', { name: 'Remind me' }).count(), 0)
+      return
+    }
     await page.locator('section[aria-labelledby="hero-title"]').getByRole('button', { name: 'Remind me' }).click()
     await page.locator('section[aria-labelledby="hero-title"]').getByRole('button', { name: 'Reminder set' }).waitFor()
     assert.ok(api.requests((r) => r.method === 'PUT' && /^\/api\/bazaar-days\/[^/]+\/reminder$/.test(r.path)).length === 1)

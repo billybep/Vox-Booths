@@ -1,5 +1,7 @@
 // Shop All price filter. The UI takes dollars; the URL and the API use integer cents (CLAUDE.md rule 1). No floating point.
 import { formatCents } from './format'
+import { translate } from '../i18n/translate'
+import type { Locale } from '../i18n/config'
 
 /** The highest listing price the API accepts ($100,000). */
 export const MAX_PRICE_CENTS = 10_000_000
@@ -27,8 +29,8 @@ export function centsToInput(cents: number | undefined): string {
 }
 
 /** Label for the active-filter chip. */
-export function priceLabel(min: number | undefined, max: number | undefined): string {
-  if (min != null && max != null) return `${formatCents(min)} – ${formatCents(max)}`
-  if (min != null) return `${formatCents(min)} and up`
-  return `Up to ${formatCents(max)}`
+export function priceLabel(min: number | undefined, max: number | undefined, locale: Locale = 'en'): string {
+  if (min != null && max != null) return translate(locale, 'price.range', { min: formatCents(min), max: formatCents(max) })
+  if (min != null) return translate(locale, 'price.andUp', { min: formatCents(min) })
+  return translate(locale, 'price.upTo', { max: formatCents(max) })
 }

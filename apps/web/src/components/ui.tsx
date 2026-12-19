@@ -5,6 +5,8 @@ import { AlertCircle, LockKeyhole, LogIn, RefreshCw, Search, WifiOff } from 'luc
 import { formatCents } from '../lib/format'
 import { href, navigate } from '../lib/router'
 import type { Resource } from '../lib/useResource'
+import { useLocale, useT, type MessageKey } from '../i18n'
+import { apiText, localizeError } from '../i18n/apiText'
 import { describeError, isStaffReauth, SIGN_IN_AGAIN, STAFF_REAUTH_MESSAGE, staffSignInPath } from '../lib/errorDisplay'
 
 // Read at click time (not during render) so no Suspense boundary is needed for search params.
@@ -12,11 +14,14 @@ const signInAgain = () => navigate(staffSignInPath(typeof window === 'undefined'
 
 /** Older grid skeleton, still used by a few pages. New code uses <Skeleton variant="grid" />. */
 export function LoadingGrid({ count = 8 }: { count?: number }) {
-  return <div className="vb-skeleton-grid" aria-label="Loading" aria-live="polite">{Array.from({ length: count }, (_, i) => <div className="vb-skeleton" key={i}><div /><span /><small /></div>)}</div>
+  const t = useT()
+  return <div className="vb-skeleton-grid" aria-label={t('common.loading').replace('…', '')} aria-live="polite">{Array.from({ length: count }, (_, i) => <div className="vb-skeleton" key={i}><div /><span /><small /></div>)}</div>
 }
 
 /** Small spinner for short actions (saving, checking). Pages that are loading content use <Skeleton />. */
-export function LoadingBlock({ label = 'Loading…' }: { label?: string }) {
+export function LoadingBlock({ label }: { label?: string }) {
+  const t = useT()
+  label ??= t('common.loading')
   return <div className="vb-app-loading" role="status" aria-live="polite"><span className="vb-spinner" aria-hidden="true" />{label}</div>
 }
 
@@ -32,8 +37,9 @@ export type SkeletonVariant = 'grid' | 'list' | 'detail'
  * - `list`: rows of a list or table (orders, listings, users)
  * - `detail`: a product page (gallery + title, price and buttons)
  */
-export function Skeleton({ variant = 'grid', count, className = '', label = 'Loading…', plain = false }: { variant?: SkeletonVariant; count?: number; className?: string; label?: string; /** list only: no card border, for use inside a panel that already has one */ plain?: boolean }) {
-  const status = <span className="sr-only">{label}</span>
+export function Skeleton({ variant = 'grid', count, className = '', label, plain = false }: { variant?: SkeletonVariant; count?: number; className?: string; label?: string; /** list only: no card border, for use inside a panel that already has one */ plain?: boolean }) {
+  const t = useT()
+  const status = <span className="sr-only">{label ?? t('common.loading')}</span>
   if (variant === 'list') return <div role="status" aria-live="polite" className={(plain ? '' : 'overflow-hidden rounded-2xl border border-line bg-surface ') + className}>{status}
     <ul aria-hidden="true" className={'m-0 list-none p-0 ' + pulse}>{Array.from({ length: count ?? 5 }, (_, i) => <li key={i} className={'flex min-h-16 items-center gap-3 border-b border-line py-3 last:border-0 ' + (plain ? '' : 'px-4')}>
       <div className={'size-10 shrink-0 rounded-lg bg-bone'} />
@@ -55,15 +61,16 @@ export function Skeleton({ variant = 'grid', count, className = '', label = 'Loa
 }
 
 export function ErrorState({ error, onRetry, title }: { error: any; onRetry?: () => void; /** The page's own title for a missing (404) or forbidden (403) item; other errors keep their own. */ title?: string }) {
+  const t = useT(), locale = useLocale()
   const view = describeError(error, title, usePathname())
   const Icon = view.kind === 'offline' ? WifiOff : view.kind === 'not-found' ? Search : view.kind === 'staff-reauth' || view.kind === 'forbidden' ? LockKeyhole : AlertCircle
   return <div className="vb-message" role="alert">
     <Icon size={35} />
-    <h2>{view.title}</h2>
-    <p>{view.message}</p>
+    <h2>{apiText(locale, view.title)}</h2>
+    <p>{apiText(locale, view.message)}</p>
     {view.action === 'sign-in' ? <button type="button" className="vb-button" onClick={signInAgain}><LogIn size={17} /> {SIGN_IN_AGAIN}</button>
-      : view.action === 'back' ? <a className="vb-button" href={href(view.back.href)}>{view.back.label}</a>
-      : view.action === 'retry' && onRetry && <button className="vb-button" onClick={onRetry}><RefreshCw size={17} /> Try again</button>}
+      : view.action === 'back' ? <a className="vb-button" href={href(view.back.href)}>{apiText(locale, view.back.label)}</a>
+      : view.action === 'retry' && onRetry && <button className="vb-button" onClick={onRetry}><RefreshCw size={17} /> {t('common.retry')}</button>}
   </div>
 }
 
@@ -86,7 +93,13 @@ type Cta = { label: string; href: string }
  * - `children`: anything after the buttons, e.g. a status line.
  * - `compact`: the smaller tinted box used inside dashboard panels and page sections (same look as before).
  */
-export function EmptyState({ icon: Icon = Search, title, body, cta, secondary, action, compact = false, className = '', children }: { icon?: ComponentType<any>; title: ReactNode; body?: ReactNode; cta?: Cta; secondary?: Cta; action?: ReactNode; compact?: boolean; className?: string; children?: ReactNode }) {
+/** Shared CTA labels (EMPTY_CTA) shown in the buyer's language; any other label is passed through as given. */
+const CTA_KEYS: Record<string, MessageKey> = { 'Shop All': 'nav.shopAll', 'Open Your Shop': 'nav.openShop', 'Meet the Makers': 'nav.meetMakers' }
+
+export function EmptyState({ icon: Icon = Search, title, body, cta: rawCta, secondary: rawSecondary, action, compact = false, className = '', children }: { icon?: ComponentType<any>; title: ReactNode; body?: ReactNode; cta?: Cta; secondary?: Cta; action?: ReactNode; compact?: boolean; className?: string; children?: ReactNode }) {
+  const t = useT()
+  const tr = (c?: Cta) => (c && typeof c.label === 'string' && CTA_KEYS[c.label] ? { ...c, label: t(CTA_KEYS[c.label]) } : c)
+  const cta = tr(rawCta), secondary = tr(rawSecondary)
   if (compact) return <div className={'rounded-xl bg-canvas px-4 py-8 text-center ' + className}>
     <Icon size={26} aria-hidden="true" className="mx-auto text-vb-blue-text" />
     <p className="m-0 mt-2 font-semibold text-ink">{title}</p>
@@ -121,22 +134,25 @@ export function Async<T>({ resource, loading, skeleton, children, errorTitle }: 
 }
 
 export function Price({ cents, compareAtCents, from = false, className = 'vb-price' }: { cents: number; compareAtCents?: number | null; from?: boolean; className?: string }) {
+  const t = useT()
   return <div className={className}>
-    {from && <span className="vb-price-from">From </span>}{formatCents(cents)}
+    {from && <span className="vb-price-from">{t('common.fromPrice')}</span>}{formatCents(cents)}
     {compareAtCents != null && compareAtCents > cents && <s className="vb-price-was">{formatCents(compareAtCents)}</s>}
   </div>
 }
 
 export function FieldError({ message, id }: { message?: string; id?: string }) {
-  return message ? <small className="vb-field-error" id={id} role="alert">{message}</small> : null
+  const locale = useLocale()
+  return message ? <small className="vb-field-error" id={id} role="alert">{apiText(locale, message)}</small> : null
 }
 
 export function FormAlert({ error, success }: { error?: any; success?: ReactNode }) {
+  const locale = useLocale()
   if (success) return <div className="vb-form-success" role="status">{success}</div>
   if (!error) return null
   // Same message and button as the Users page (adminUserChangeError), so staff see one version.
   if (isStaffReauth(error)) return <div className="vb-form-error" role="alert">{STAFF_REAUTH_MESSAGE} <button type="button" onClick={signInAgain}>{SIGN_IN_AGAIN}</button></div>
-  return <div className="vb-form-error" role="alert">{error.message || String(error)}</div>
+  return <div className="vb-form-error" role="alert">{apiText(locale, error.message) || String(error)}</div>
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -146,3 +162,14 @@ const STATUS_LABEL: Record<string, string> = {
   not_connected: 'Not connected', active: 'Active', open: 'Open', resolved: 'Resolved', dismissed: 'Dismissed',
 }
 export const statusLabel = (s: string) => STATUS_LABEL[s] || s
+
+/** Order statuses buyers see, in the reader's language; other statuses keep the English label. */
+const BUYER_STATUS: Record<string, MessageKey> = {
+  awaiting_shipment: 'status.awaiting_shipment', shipped: 'status.shipped', delivered: 'status.delivered', preparing_pickup: 'status.preparing_pickup',
+  ready_for_pickup: 'status.ready_for_pickup', picked_up: 'status.picked_up', cancelled: 'status.cancelled', refunded: 'status.refunded', partially_refunded: 'status.partially_refunded',
+}
+export function useStatusLabel() {
+  const t = useT()
+  return (s: string) => (BUYER_STATUS[s] ? t(BUYER_STATUS[s]) : statusLabel(s))
+}
+export { localizeError }
