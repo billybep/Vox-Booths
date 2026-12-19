@@ -23,7 +23,8 @@ test('no orders yet: buyers get Shop All, sellers get the dashboard Products pag
 // empty state live on the Shop Local Makers page only.
 test('no makers in a state: state name, Open Your Shop and Shop All, on Shop Local Makers', () => {
   const shop = src('views/Shop.tsx')
-  assert.match(shop, /title=\{`No makers in \$\{STATES\[state\] \|\| state\} yet`\}/)
+  assert.match(shop, /title=\{t\('local\.noneTitle', \{ state: STATES\[state\] \|\| state \}\)\}/)
+  assert.match(src('i18n/en.ts'), /'local\.noneTitle': 'No makers in \{state\} yet'/)
   assert.match(shop, /cta=\{EMPTY_CTA\.openYourShop\} secondary=\{EMPTY_CTA\.shopAll\}/)
   assert.match(shop, /<NoLocalMakers state=\{state\} \/>/)
   assert.doesNotMatch(src('views/Home.tsx'), /Are you one\?/)
@@ -33,7 +34,8 @@ test('Virginia, the pilot state, talks about the Northern Virginia pilot instead
   // "No makers in Virginia yet". The pilot state gets its own message, linked to the Founding Makers offer.
   const shop = src('views/Shop.tsx')
   assert.match(shop, /export const PILOT_STATE = 'VA'/)
-  assert.match(shop, /if \(state === PILOT_STATE\) return <EmptyState[^>]*title="Our pilot starts in Northern Virginia"/)
+  assert.match(shop, /if \(state === PILOT_STATE\) return <EmptyState[^>]*title=\{t\('local\.pilotTitle'\)\}/)
+  assert.match(src('i18n/en.ts'), /'local\.pilotTitle': 'Our pilot starts in Northern Virginia'/)
   assert.match(shop, /cta=\{\{ \.\.\.EMPTY_CTA\.openYourShop, href: '\/sell#founding' \}\}/)
   assert.match(src('views/Sell.tsx'), /id="founding"/)
 })

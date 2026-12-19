@@ -110,4 +110,25 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(await page.locator('.vb-report-form option', { hasText: 'أخرى' }).getAttribute('value'), 'Other')
     assert.deepEqual(errors, [])
   })
+  test('Arabic booth, Meet the Makers, Shop Local and Bazaar Days pages; English shop names keep their word order', async () => {
+    const { page, context, errors } = await open(null)
+    await context.addCookies(arabicCookie(suite.url))
+    await page.goto(suite.url + '/shop/blue-ridge-clayworks', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'Blue Ridge Clayworks')
+    assert.equal(await page.locator('nav[aria-label="أقسام الكشك"]').count(), 1)
+    assert.ok(await page.locator('main h2', { hasText: 'سياسات المتجر' }).count() > 0)
+    // The heading is revealed as one piece in Arabic, so "Shop Blue Ridge Clayworks" is not reversed word by word.
+    assert.equal(await page.locator('#shop-title [data-word]').count(), 1)
+    assert.match(await text(page.locator('#shop-title')), /Blue Ridge Clayworks/)
+
+    await page.goto(suite.url + '/makers', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'لكل حرفي قصة.')
+    assert.match(await text(page.locator('main .vb-shop-tag').first()), /منتج/)
+
+    await page.goto(suite.url + '/bazaar-days', { waitUntil: 'networkidle' })
+    assert.equal(await text(page.locator('main h1')), 'أيام السوق مع الحرفيين')
+    assert.match(await text(page.locator('main h2[aria-live=polite]')), /\d{4}/)
+    assert.ok(await page.getByRole('button', { name: 'الشهر التالي' }).isVisible())
+    assert.deepEqual(errors, [])
+  })
 })

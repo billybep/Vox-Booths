@@ -92,30 +92,34 @@ const zoneLabel = (timeZone: string, at: Date) => {
   if (timeZone === 'America/New_York') return 'ET'
   try { return new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'short' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? timeZone } catch { return timeZone }
 }
-const fmt = (at: Date, timeZone: string, opts: Intl.DateTimeFormatOptions) => {
-  try { return new Intl.DateTimeFormat('en-US', { timeZone, ...opts }).format(at) } catch { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...opts }).format(at) }
+// `locale` is an Intl locale (the storefront passes useIntlLocale()); dashboards keep the English default.
+const fmt = (at: Date, timeZone: string, opts: Intl.DateTimeFormatOptions, locale = 'en-US') => {
+  try { return new Intl.DateTimeFormat(locale, { timeZone, ...opts }).format(at) } catch { return new Intl.DateTimeFormat(locale, { timeZone: 'America/New_York', ...opts }).format(at) }
 }
-const clock = (at: Date, timeZone: string) => fmt(at, timeZone, { hour: 'numeric', minute: '2-digit' }).replace(':00', '')
+const clock = (at: Date, timeZone: string, locale = 'en-US') => fmt(at, timeZone, { hour: 'numeric', minute: '2-digit' }, locale).replace(':00', '')
+const arabic = (locale: string) => locale.startsWith('ar')
 
 /** "Sat, Dec 12 · 10 AM – 4 PM ET" (a day that runs past midnight shows both dates). Never blank. */
-export function dayWhen(day: Pick<BazaarDay, 'startsAt' | 'endsAt' | 'timeZone'>): string {
+export function dayWhen(day: Pick<BazaarDay, 'startsAt' | 'endsAt' | 'timeZone'>, locale = 'en-US'): string {
   const start = time(day.startsAt), end = time(day.endsAt)
-  if (start == null) return 'Date to be announced'
+  if (start == null) return arabic(locale) ? 'سيُعلَن الموعد لاحقًا' : 'Date to be announced'
   const s = new Date(start), tz = day.timeZone || 'America/New_York'
-  const date = (d: Date) => fmt(d, tz, { weekday: 'short', month: 'short', day: 'numeric' })
-  if (end == null) return `${date(s)} · ${clock(s, tz)} ${zoneLabel(tz, s)}`
+  const date = (d: Date) => fmt(d, tz, { weekday: 'short', month: 'short', day: 'numeric' }, locale)
+  const at = (d: Date) => clock(d, tz, locale)
+  const comma = arabic(locale) ? '،' : ','
+  if (end == null) return `${date(s)} · ${at(s)} ${zoneLabel(tz, s)}`
   const e = new Date(end)
   return date(s) === date(e)
-    ? `${date(s)} · ${clock(s, tz)} – ${clock(e, tz)} ${zoneLabel(tz, s)}`
-    : `${date(s)}, ${clock(s, tz)} – ${date(e)}, ${clock(e, tz)} ${zoneLabel(tz, s)}`
+    ? `${date(s)} · ${at(s)} – ${at(e)} ${zoneLabel(tz, s)}`
+    : `${date(s)}${comma} ${at(s)} – ${date(e)}${comma} ${at(e)} ${zoneLabel(tz, s)}`
 }
 
 /** "Claim by Wed, Dec 9, 11:59 PM ET", or null when there is no deadline besides the start. */
-export function claimDeadline(day: Pick<BazaarDay, 'claimClosesAt' | 'timeZone'>): string | null {
+export function claimDeadline(day: Pick<BazaarDay, 'claimClosesAt' | 'timeZone'>, locale = 'en-US'): string | null {
   const t = time(day.claimClosesAt)
   if (t == null) return null
   const d = new Date(t), tz = day.timeZone || 'America/New_York'
-  return `${fmt(d, tz, { weekday: 'short', month: 'short', day: 'numeric' })}, ${clock(d, tz)} ${zoneLabel(tz, d)}`
+  return `${fmt(d, tz, { weekday: 'short', month: 'short', day: 'numeric' }, locale)}${arabic(locale) ? '،' : ','} ${clock(d, tz, locale)} ${zoneLabel(tz, d)}`
 }
 
 /** "YYYY-MM" of an instant in America/New_York (the month the API's ?month= means). */
@@ -128,7 +132,7 @@ export function addMonths(key: string, n: number): string {
   const d = new Date(Date.UTC(y, m - 1 + n, 1))
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
-export const monthTitle = (key: string) => { const [y, m] = key.split('-').map(Number); return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15))) }
+export const monthTitle = (key: string, locale = 'en-US') => { const [y, m] = key.split('-').map(Number); return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15))) }
 
 // ---------- Errors ----------
 

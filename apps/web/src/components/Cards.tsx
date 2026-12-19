@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Bookmark, ImageIcon, Tag } from 'lucide-react'
 import { shopMetaLine } from '@voxbazaar/shared'
 import { useSaved } from '../state/saved'
@@ -116,9 +116,10 @@ export function ShopCard({ shop, eager = false }: { shop: any; eager?: boolean }
     <div className="vb-booth-content">
       <span className="vb-category-label"><bdi>{shop.city}, {shop.stateName || shop.state}</bdi>{shop.founding ? ` · ${t('card.founding')}` : ''}</span>
       <div className="vb-shop-trust">{shop.verified && <VerifiedBadge compact />}{shop.ratingCount > 0 && <Stars value={shop.ratingAvg} count={shop.ratingCount} size={12} />}</div>
-      <h3><a href={href('/shop/' + shop.slug)}>{shop.name}</a></h3>
-      <p dir="auto">{shop.tagline || shop.story}</p>
-      <span className="vb-shop-tag">{shopMetaLine(shop)}</span>
+      <h3 dir="auto" className="rtl:text-right"><a href={href('/shop/' + shop.slug)}>{shop.name}</a></h3>
+      <p dir="auto" className="rtl:text-right">{shop.tagline || shop.story}</p>
+      {/* Each part isolated, so an English category and an Arabic item count keep their own order. */}
+      <span className="vb-shop-tag">{shopMetaLine(shop, { items: (n) => t.n('unit.items', n), pickup: t('products.localPickup') }).split(' · ').map((part, i) => <Fragment key={i}>{i ? ' · ' : ''}<bdi>{part}</bdi></Fragment>)}</span>
       <a className="vb-card-action" href={href('/shop/' + shop.slug)}><span>{t('card.visitBooth')}</span><ArrowUpRight size={17} className={flipRtl} /></a>
     </div>
   </article></RevealCard>
