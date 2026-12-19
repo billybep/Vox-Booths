@@ -42,7 +42,7 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     await context.addCookies(arabicCookie(suite.url))
     await page.goto(suite.url + '/', { waitUntil: 'networkidle' })
     const box = (sel) => page.locator(sel).first().boundingBox()
-    const logo = await box('header a[aria-label="VoxBooths home"]'), bag = await box('header a[href="/cart"]')
+    const logo = await box('header a[aria-label="الصفحة الرئيسية لـ VoxBooths"]'), bag = await box('header a[href="/cart"]')
     assert.ok(logo.x > bag.x, 'logo sits to the right of the bag in Arabic')
     const footer = page.locator('[data-testid=language-footer]')
     assert.equal(await footer.locator('button[aria-pressed=true]').textContent(), 'العربية')
@@ -137,6 +137,7 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     await page.goto(suite.url + '/product/tenmoku-glazed-tea-bowl', { waitUntil: 'networkidle' })
     await hydrated(page, 'main button.vbx-btn')
     await page.getByRole('button', { name: 'أضف إلى الحقيبة' }).first().click()
+    await page.locator('header a[href="/cart"]', { hasText: '1' }).first().waitFor()
     await page.goto(suite.url + '/cart', { waitUntil: 'networkidle' })
     assert.equal(await text(page.locator('main h1')), 'حقيبتك')
     assert.ok(await page.locator('.vb-commerce-summary h3', { hasText: 'ملخص الطلب' }).isVisible())
@@ -146,7 +147,7 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     assert.equal(await text(page.locator('main h1')), 'الدفع')
     assert.ok(await page.getByLabel('الرمز البريدي').isVisible())
     // A field message from the API is shown in Arabic; the value sent is unchanged.
-    await page.locator('form button[type=submit]').click()
+    await page.locator('main form button[type=submit]').click()
     await page.waitForSelector('.vb-field-error')
     assert.match(await text(page.locator('.vb-field-error').first()), /[\u0600-\u06FF]/)
 
