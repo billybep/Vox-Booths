@@ -22,6 +22,8 @@ export const authLimiter=createRateLimiter({windowMs:600000,maxKeys:100000})
 function limit(ctx:Ctx,k:string,max=10){const key=ctx.ip+':'+k;if(!authLimiter.hit(key,max))throw new ApiError(429,'RATE_LIMITED','Too many attempts. Please wait a few minutes and try again.',undefined,{'Retry-After':String(authLimiter.retryAfterSeconds(key))})}
 // CAPTCHA (Cloudflare Turnstile) on sign-in and sign-up, off until TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are set.
 // Held in an object so tests can swap the verifier. Checked after the per-IP limit and before any database work.
+// Held in an object so tests can switch it.
+export const passwordReset={enabled:env.passwordResetEnabled===true}
 export const authCaptcha:{verifier:CaptchaVerifier}={verifier:createCaptchaVerifier(env.turnstile)}
 async function requireCaptcha(ctx:Ctx){
  const outcome=await authCaptcha.verifier.verify(ctx.body?.captchaToken,ctx.ip)
@@ -84,8 +86,19 @@ export function authRoutes(router:Router){
  r.get('/api/auth/me',ctx=>requireUser(ctx))
  // Public: tells the sign-in pages whether to show the security check, and with which public site key.
  r.get('/api/auth/captcha',()=>({provider:authCaptcha.verifier.enabled?'turnstile':null,siteKey:authCaptcha.verifier.siteKey}))
- // No approved delivery worker: deny uniformly BEFORE lookup, token generation or queue writes.
- r.post('/api/auth/password-reset',()=>fail(503,'PASSWORD_RESET_UNAVAILABLE','Password reset is temporarily unavailable. Please try again later.'))
+ // Password-reset emails, off until PASSWORD_RESET_ENABLED=true (the mail worker and Resend must be running).
+ // While off: a uniform 503 BEFORE any lookup, token generation or queue write. While on: the database function queues the
+ // link (or does nothing for an unknown email or after 3 requests in an hour) and the answer is the same either way.
+ r.get('/api/auth/password-reset',()=>({available:passwordReset.enabled}))
+ r.post('/api/auth/password-reset',async ctx=>{
+  if(!passwordReset.enabled)fail(503,'PASSWORD_RESET_UNAVAILABLE','Password reset is temporarily unavailable. Please try again later.')
+  limit(ctx,'reset-request',5);await requireCaptcha(ctx)
+  const e=String(ctx.body?.email||'').trim().toLowerCase()
+  if(!isEmail(e))invalid([{field:'email',message:'Enter a valid email address'}])
+  try{await sql`select request_password_reset(${e})`}
+  catch(error){const state=databaseSqlState(error);if(state==='42883'||state==='42501'){console.error(JSON.stringify({event:'password_reset_unavailable',sqlState:state}));fail(503,'PASSWORD_RESET_UNAVAILABLE','Password reset is temporarily unavailable. Please try again later.')}throw error}
+  return{requested:true}
+ })
  r.post('/api/auth/password-reset/confirm',async ctx=>{
   limit(ctx,'reset-confirm');const{token,password}=ctx.body||{};if(!isStrongPassword(password))invalid([{field:'password',message:'At least 8 characters with a letter and a number'}])
   try{await sql`select complete_password_reset(${String(token||'')},${await hashPassword(password)})`}catch(e:any){if(isInvalidResetProof(e))fail(400,'INVALID_TOKEN','This reset link is invalid or expired.');throw e}
