@@ -1,6 +1,6 @@
 'use client'
 // My Shop Dashboard › Account. Only what the API supports today: account details are read-only
-// (there is no profile-update endpoint), password-reset requests are explicitly unavailable until reviewed delivery exists.
+// (there is no profile-update endpoint), password changes go through the Forgot password page (an emailed link; it says when reset is unavailable).
 import { BadgeCheck, ChevronRight, CreditCard, KeyRound, LogOut, Store, Truck } from 'lucide-react'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -29,8 +29,8 @@ export function SellerSettings() {
           <p className="m-0 mt-3 text-xs leading-relaxed text-muted">Changing your name or email isn’t available in the dashboard yet.</p>
         </Panel>
         <Panel title="Password">
-          <p role="status" className="m-0 text-sm leading-relaxed text-muted">Password reset is temporarily unavailable. Reset emails cannot be requested right now. Please try again later.</p>
-          <button type="button" className="vbx-btn-outline mt-4 min-h-12" disabled><KeyRound size={16} aria-hidden="true" /> Reset unavailable</button>
+          <p className="m-0 text-sm leading-relaxed text-muted">To change your password, we’ll email a secure link to {user?.email || 'your address'}. The link expires in 1 hour.</p>
+          <a href={href('/forgot-password')} className="vbx-btn-outline mt-4 inline-flex min-h-12 items-center gap-2 no-underline"><KeyRound size={16} aria-hidden="true" /> Change password</a>
         </Panel>
         <Panel title="Sign out">
           <p className="m-0 text-sm text-muted">Sign out of VoxBooths on this device.</p>

@@ -18,6 +18,9 @@ export const httpApi = {
     register: (body) => authenticate('/api/auth/register', body),
     // Whether sign-in needs the security check (Turnstile) and its public site key. Older APIs without the route: off.
     captcha: () => http.get('/api/auth/captcha', { auth: false }),
+    // Whether reset emails can be requested ({ available }). Older APIs without the GET route: treated as unavailable.
+    passwordResetStatus: () => http.get('/api/auth/password-reset', { auth: false }),
+    requestPasswordReset: (body) => http.post('/api/auth/password-reset', body, { auth: false }),
     logout: () => logoutSession(),
     confirmPasswordReset: (body) => http.post('/api/auth/password-reset/confirm', body, { auth: false }),
   },
