@@ -1,6 +1,6 @@
 # DB task for Maxwel: password-reset email delivery
 
-No new migration. The API change (PR #PR) only starts calling functions that 0009/0011 already created and granted.
+No new migration. The API change (PR #200) only starts calling functions that 0009/0011 already created and granted.
 Password reset stays off (`PASSWORD_RESET_ENABLED=false`) until the steps below are done and the owner turns it on.
 
 ## What we need from the database side
