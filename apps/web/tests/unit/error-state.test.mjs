@@ -109,5 +109,6 @@ test('a page’s own title is kept for 403 (order page: "Sign in to see this ord
   assert.equal(describeError(forbidden).title, 'You don’t have access to this page')
   assert.equal(describeError({ status: 401, code: 'STAFF_REAUTH' }, 'Sign in to see this order').title, 'Your admin session has ended')
   assert.equal(describeError({ status: 500, message: 'x' }, 'Sign in to see this order').title, 'Something went wrong')
-  assert.match(readFileSync(new URL('../../src/views/Checkout.tsx', import.meta.url), 'utf8'), /title=\{res\.error\.status === 403 \? 'Sign in to see this order' : undefined\}/)
+  assert.match(readFileSync(new URL('../../src/views/Checkout.tsx', import.meta.url), 'utf8'), /title=\{res\.error\.status === 403 \? t\('ord\.signIn'\) : undefined\}/)
+  assert.match(readFileSync(new URL('../../src/i18n/en.ts', import.meta.url), 'utf8'), /'ord\.signIn': 'Sign in to see this order'/)
 })

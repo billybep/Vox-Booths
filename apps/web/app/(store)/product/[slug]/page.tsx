@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { getLocale } from '../../../../src/i18n/server'
+import { translate } from '../../../../src/i18n/translate'
 import { notFound } from 'next/navigation'
 import { ProductPage } from '../../../../src/views/Product'
 import { serverGet } from '../../../../src/lib/server-api'
@@ -9,11 +11,11 @@ type Props = { params: Promise<{ slug: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const r = await serverGet('/api/products/' + encodeURIComponent(slug))
-  if (!r.data) return { title: 'Item not found' }
+  if (!r.data) return { title: translate(await getLocale(), 'meta.itemMissing') }
   const p = r.data.product
   const description = (p.description || p.title).slice(0, 155)
   const share = shareImageMetadata([...p.images, r.data.shop.cover], p.title)
-  return { title: `${p.title} by ${r.data.shop.name}`, description, alternates: { canonical: `/product/${p.slug}` },
+  return { title: translate(await getLocale(), 'meta.itemBy', { title: p.title, shop: r.data.shop.name }), description, alternates: { canonical: `/product/${p.slug}` },
     openGraph: { title: p.title, description, type: 'website', ...share.openGraph }, twitter: share.twitter }
 }
 

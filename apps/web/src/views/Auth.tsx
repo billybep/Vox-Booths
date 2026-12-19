@@ -8,29 +8,37 @@ import { href, navigate } from '../lib/router'
 import { safeNextPath } from '../lib/safeNext'
 import { Brand } from '../components/Layout'
 import { useCaptcha } from '../components/Captcha'
+import { useLocale, useT } from '../i18n'
+import { apiText } from '../i18n/apiText'
+
+/** An error message in the reader's language when it is a known API message. */
+function ErrorLine({ error }: { error: { message: string } }) {
+  return <div className="vx-error" role="alert">{apiText(useLocale(), error.message)}</div>
+}
 
 type Params = URLSearchParams | null | undefined
 type FormError = { message: string; code?: string; details?: { field?: string; message: string }[] } | null
 
 function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  const t = useT()
   return <main className="vx-auth-page" id="main">
     <div className="vx-auth-shell">
       <aside className="vx-auth-aside">
         {/* The site logo (same component as the header), on a white plate: its wordmark is dark navy. */}
         <div className="vx-auth-brand"><Brand /></div>
         <div className="vx-auth-aside-content">
-          <span className="vx-eyebrow">YOUR BUSINESS. YOUR BOOTH. YOUR MARKETPLACE.</span>
-          <h1>Every maker has a story.</h1>
-          <p>Discover independent makers, shop handmade goods and open your own branded storefront.</p>
+          <span className="vx-eyebrow">{t('auth.eyebrow')}</span>
+          <h1>{t('auth.asideTitle')}</h1>
+          <p>{t('auth.asideBody')}</p>
         </div>
-        <span className="vx-auth-caption">Made for independent makers across the United States.</span>
+        <span className="vx-auth-caption">{t('auth.caption')}</span>
       </aside>
       <section className="vx-auth-content">
         {/* Phones hide the brand panel, so the logo moves above the form there. */}
         <div className="vx-auth-mobile-brand"><Brand /></div>
-        <a href={href('/')} className="vx-back-link">← Back to marketplace</a>
+        <a href={href('/')} className="vx-back-link"><span className="inline-block rtl:-scale-x-100">←</span> {t('auth.back')}</a>
         <div className="vx-auth-form-wrap">
-          <div className="vx-auth-heading"><span className="vx-eyebrow">VOXBOOTHS ACCOUNT</span><h2>{title}</h2><p>{subtitle}</p></div>
+          <div className="vx-auth-heading"><span className="vx-eyebrow">{t('auth.account')}</span><h2>{title}</h2><p>{subtitle}</p></div>
           {children}
         </div>
       </section>
@@ -38,13 +46,15 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
   </main>
 }
 
-function Field({ label, id, error, ...props }: { label: string; id: string; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
+function Field({ label, id, error: raw, ...props }: { label: string; id: string; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const error = apiText(useLocale(), raw)
   return <div className="vx-field"><label htmlFor={id}>{label}</label><input id={id} className="vx-input" aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined} {...props} />{error && <small className="vx-error-inline" id={id + '-err'}>{error}</small>}</div>
 }
 
 const nextPath = safeNextPath
 
 export function LoginPage({ params }: { params?: Params }) {
+  const t = useT()
   const { login } = useSession()
   const captcha = useCaptcha()
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [visible, setVisible] = useState(false)
@@ -55,28 +65,29 @@ export function LoginPage({ params }: { params?: Params }) {
     try { const u = await login({ email, password, ...(needsMfa ? { totp } : {}), ...(captcha.token ? { captchaToken: captcha.token } : {}) }); navigate(nextPath(params) || (u.role === 'admin' ? '/admin' : u.role === 'seller' ? '/studio' : '/account')) }
     catch (err: any) { if (err.code === 'STAFF_MFA_REQUIRED' || err.code === 'INVALID_MFA') setNeedsMfa(true); setError(err); captcha.reset() } finally { setBusy(false) }
   }
-  return <AuthLayout title="Welcome back" subtitle="Sign in to track orders, message makers and manage your shop.">
+  return <AuthLayout title={t('auth.welcome')} subtitle={t('auth.welcomeBody')}>
     <form onSubmit={submit} className="vx-auth-form" noValidate>
-      {error && <div className="vx-error" role="alert">{error.message}</div>}
-      <Field label="Email address" id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      {error && <ErrorLine error={error} />}
+      <Field label={t('auth.email')} id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
       <div className="vx-field">
-        <div className="vx-field-top"><label htmlFor="login-password">Password</label><a href={href('/forgot-password')}>Forgot password?</a></div>
+        <div className="vx-field-top"><label htmlFor="login-password">{t('auth.password')}</label><a href={href('/forgot-password')}>{t('auth.forgot')}</a></div>
         <div className="vx-password-wrap">
           <input id="login-password" className="vx-input" type={visible ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button type="button" className="vx-password-toggle" onClick={() => setVisible(!visible)} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button>
+          <button type="button" className="vx-password-toggle" onClick={() => setVisible(!visible)} aria-label={t(visible ? 'auth.hidePassword' : 'auth.showPassword')}>{t(visible ? 'auth.hide' : 'auth.show')}</button>
         </div>
       </div>
-      {needsMfa && <Field label="Authenticator code" id="login-totp" inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} required />}
+      {needsMfa && <Field label={t('auth.code')} id="login-totp" inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} required />}
       {captcha.element}
-      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? t('auth.signingIn') : t('auth.signIn')}</button>
     </form>
-    <p className="vx-auth-switch">New to VoxBooths? <a href={href('/register' + (nextPath(params) ? '?next=' + encodeURIComponent(nextPath(params)!) : ''))}>Create an account</a></p>
+    <p className="vx-auth-switch">{t.rich('auth.new', { link: <a href={href('/register' + (nextPath(params) ? '?next=' + encodeURIComponent(nextPath(params)!) : ''))}>{t('auth.create')}</a> })}</p>
     {/* Inline NODE_ENV check so production bundles drop this development-only note entirely. */}
     {process.env.NODE_ENV !== 'production' && config.showDevAccounts && <p className="vx-demo-note">Development: sign in with the synthetic accounts in your local seed credentials file (created by the API seed and kept outside the repository).</p>}
   </AuthLayout>
 }
 
 export function RegisterPage({ params }: { params?: Params }) {
+  const t = useT()
   const { register } = useSession()
   const captcha = useCaptcha()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
@@ -91,24 +102,25 @@ export function RegisterPage({ params }: { params?: Params }) {
     try { await register({ fullName: form.fullName, email: form.email, password: form.password, ...(captcha.token ? { captchaToken: captcha.token } : {}) }); navigate(nextPath(params) || '/account') }
     catch (err: any) { setError(err); captcha.reset() } finally { setBusy(false) }
   }
-  return <AuthLayout title="Create your account" subtitle="Shop handmade goods, save favorites and track every order.">
+  return <AuthLayout title={t('auth.createTitle')} subtitle={t('auth.createBody')}>
     <form onSubmit={submit} className="vx-auth-form" noValidate>
-      {error && <div className="vx-error" role="alert">{error.message}</div>}
-      <Field label="Full name" id="reg-name" autoComplete="name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} error={errs.fullName} required />
-      <Field label="Email address" id="reg-email" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} error={errs.email} required />
-      <Field label="Password" id="reg-password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} error={errs.password} required />
-      <small className="vx-hint">At least 8 characters, with a letter and a number.</small>
-      <Field label="Confirm password" id="reg-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} error={errs.confirm} required />
-      <label className="vx-check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>I agree to the <a href={href('/help/terms')}>Terms</a> and <a href={href('/help/privacy')}>Privacy Policy</a>.</span></label>
+      {error && <ErrorLine error={error} />}
+      <Field label={t('auth.fullName')} id="reg-name" autoComplete="name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} error={errs.fullName} required />
+      <Field label={t('auth.email')} id="reg-email" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} error={errs.email} required />
+      <Field label={t('auth.password')} id="reg-password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => set('password', e.target.value)} error={errs.password} required />
+      <small className="vx-hint">{t('auth.hint')}</small>
+      <Field label={t('auth.confirm')} id="reg-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} error={errs.confirm} required />
+      <label className="vx-check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>{t.rich('auth.agree', { terms: <a href={href('/help/terms')}>{t('auth.terms')}</a>, privacy: <a href={href('/help/privacy')}>{t('auth.privacy')}</a> })}</span></label>
       {captcha.element}
-      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? 'Creating account…' : 'Create account'}</button>
+      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? t('auth.creating') : t('auth.createBtn')}</button>
     </form>
-    <p className="vx-auth-switch">Already have an account? <a href={href('/login')}>Sign in</a></p>
-    <p className="vx-auth-switch">Want to sell? <a href={href('/sell')}>Open your shop instead</a></p>
+    <p className="vx-auth-switch">{t.rich('auth.have', { link: <a href={href('/login')}>{t('auth.signIn')}</a> })}</p>
+    <p className="vx-auth-switch">{t.rich('auth.wantSell', { link: <a href={href('/sell')}>{t('auth.openInstead')}</a> })}</p>
   </AuthLayout>
 }
 
 export function ForgotPasswordPage() {
+  const t = useT()
   const captcha = useCaptcha()
   const [available, setAvailable] = useState<boolean | null>(null)
   const [email, setEmail] = useState(''), [sent, setSent] = useState(false), [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
@@ -123,24 +135,25 @@ export function ForgotPasswordPage() {
     try { await api.auth.requestPasswordReset({ email, ...(captcha.token ? { captchaToken: captcha.token } : {}) }); setSent(true) }
     catch (err: any) { if (err.code === 'PASSWORD_RESET_UNAVAILABLE') setAvailable(false); else setError(err); captcha.reset() } finally { setBusy(false) }
   }
-  if (available === false) return <AuthLayout title="Reset your password" subtitle="Password reset is temporarily unavailable.">
-    <div className="vx-message" role="status">Reset emails cannot be requested right now. Please try again later.</div>
-    <button className="vx-button vx-button-primary" type="button" disabled>Reset unavailable</button>
-    <p className="vx-auth-switch"><a href={href('/login')}>Back to sign in</a></p>
+  if (available === false) return <AuthLayout title={t('auth.resetTitle')} subtitle={t('auth.resetOff')}>
+    <div className="vx-message" role="status">{t('auth.resetOffBody')}</div>
+    <button className="vx-button vx-button-primary" type="button" disabled>{t('auth.resetOffBtn')}</button>
+    <p className="vx-auth-switch"><a href={href('/login')}>{t('auth.backSignIn')}</a></p>
   </AuthLayout>
-  return <AuthLayout title="Reset your password" subtitle="Enter the email you sign in with and we’ll send you a link to choose a new password.">
-    {sent ? <div className="vx-message" role="status">If an account exists for {email.trim()}, we sent a reset link to it. The link expires in 1 hour. Check your spam folder if you don’t see it.</div>
+  return <AuthLayout title={t('auth.resetTitle')} subtitle={t('auth.resetBody')}>
+    {sent ? <div className="vx-message" role="status">{t.rich('auth.sent', { email: <bdi>{email.trim()}</bdi> })}</div>
       : <form onSubmit={submit} className="vx-auth-form" noValidate>
-        {error && <div className="vx-error" role="alert">{error.message}</div>}
-        <Field label="Email address" id="forgot-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errs.email} required />
+        {error && <ErrorLine error={error} />}
+        <Field label={t('auth.email')} id="forgot-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errs.email} required />
         {captcha.element}
-        <button className="vx-button vx-button-primary" type="submit" disabled={busy || available === null || captcha.blocking}>{busy ? 'Sending…' : 'Email me a reset link'}</button>
+        <button className="vx-button vx-button-primary" type="submit" disabled={busy || available === null || captcha.blocking}>{busy ? t('auth.sending') : t('auth.emailMe')}</button>
       </form>}
-    <p className="vx-auth-switch"><a href={href('/login')}>Back to sign in</a></p>
+    <p className="vx-auth-switch"><a href={href('/login')}>{t('auth.backSignIn')}</a></p>
   </AuthLayout>
 }
 
 export function ResetPasswordPage({ params }: { params?: Params }) {
+  const t = useT()
   const token = params?.get('token') || ''
   const [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [done, setDone] = useState(false), [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
   const errs = fieldErrors(error)
@@ -150,15 +163,15 @@ export function ResetPasswordPage({ params }: { params?: Params }) {
     setBusy(true)
     try { await api.auth.confirmPasswordReset({ token, password }); setDone(true) } catch (err: any) { setError(err) } finally { setBusy(false) }
   }
-  return <AuthLayout title="Choose a new password" subtitle="Use at least 8 characters, with a letter and a number.">
-    {!token ? <div className="vx-error" role="alert">This link is missing its reset code. Request a new link.</div>
-      : done ? <div className="vx-message" role="status">Your password was changed. You can sign in now.</div>
+  return <AuthLayout title={t('auth.newTitle')} subtitle={t('auth.newBody')}>
+    {!token ? <div className="vx-error" role="alert">{t('auth.missing')}</div>
+      : done ? <div className="vx-message" role="status">{t('auth.changed')}</div>
       : <form onSubmit={submit} className="vx-auth-form" noValidate>
-        {error && <div className="vx-error" role="alert">{error.message}</div>}
-        <Field label="New password" id="reset-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errs.password} required />
-        <Field label="Confirm new password" id="reset-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errs.confirm} required />
-        <button className="vx-button vx-button-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
+        {error && <ErrorLine error={error} />}
+        <Field label={t('auth.newPassword')} id="reset-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errs.password} required />
+        <Field label={t('auth.confirmNew')} id="reset-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errs.confirm} required />
+        <button className="vx-button vx-button-primary" type="submit" disabled={busy}>{busy ? t('auth.saving') : t('auth.save')}</button>
       </form>}
-    <p className="vx-auth-switch"><a href={href(done ? '/login' : '/forgot-password')}>{done ? 'Sign in' : 'Request a new link'}</a></p>
+    <p className="vx-auth-switch"><a href={href(done ? '/login' : '/forgot-password')}>{t(done ? 'auth.signIn' : 'auth.requestNew')}</a></p>
   </AuthLayout>
 }
