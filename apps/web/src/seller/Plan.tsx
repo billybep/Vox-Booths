@@ -67,7 +67,7 @@ function Plans({ sub, reload }: { sub: Sub; reload: () => void }) {
             {sub.currentPeriodEnd && <p className="text-muted">{sub.cancelAtPeriodEnd ? 'Ends' : 'Renews'} on {new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { dateStyle: 'medium' })}</p>}
           </div>
           : sub.available ? <button type="button" className="vbx-btn" disabled={!!busy} onClick={() => run('checkout', () => api.seller.subscriptionCheckout())}>{busy === 'checkout' ? 'Opening Stripe…' : 'Upgrade to Premium'}</button>
-          : <p className="text-sm text-muted">Premium Booth is coming soon.</p>}
+          : <p className="text-sm text-muted">Premium Booth isn’t available right now. Your booth keeps working on Starter.</p>}
         {sub.canManage && <button type="button" className="vbx-btn-outline mt-3" disabled={!!busy} onClick={() => run('portal', () => api.seller.subscriptionPortal())}>Manage billing</button>}
       </Panel>
     </div>
