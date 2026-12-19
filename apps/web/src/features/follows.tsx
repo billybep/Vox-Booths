@@ -53,13 +53,22 @@ export function RemindMeButton({ day, className = '', onNote }: { day: { id: str
   const { user, ready } = useSession()
   const [reminded, setReminded] = useState(false)
   const [busy, setBusy] = useState(false)
+  // A day that has started can't take a reminder (the API answers 409). Checked after mount, so the server and the
+  // first client render agree; re-checked each minute while the page stays open.
+  const [started, setStarted] = useState(false)
+  useEffect(() => {
+    const check = () => setStarted(Date.now() >= Date.parse(day.startsAt))
+    check()
+    const timer = setInterval(check, 60_000)
+    return () => clearInterval(timer)
+  }, [day.startsAt])
   useEffect(() => {
     if (!ready || !user) { setReminded(false); return }
     let live = true
     api.reminders.state(day.id).then((s: any) => { if (live) setReminded(!!s?.reminded) }).catch(() => {})
     return () => { live = false }
   }, [day.id, ready, user?.id])
-  if (day.status === 'cancelled') return null
+  if (day.status === 'cancelled' || started) return null
 
   const toggle = async () => {
     if (!user) return signInHere()
