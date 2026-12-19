@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useSession } from '../state/session'
 import { api } from '../api'
 import { fieldErrors } from '../lib/useResource'
@@ -7,8 +7,12 @@ import { config } from '../config'
 import { href, navigate } from '../lib/router'
 import { safeNextPath } from '../lib/safeNext'
 import { Brand } from '../components/Layout'
+import { useCaptcha } from '../components/Captcha'
 
-function AuthLayout({ title, subtitle, children }) {
+type Params = URLSearchParams | null | undefined
+type FormError = { message: string; code?: string; details?: { field?: string; message: string }[] } | null
+
+function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return <main className="vx-auth-page" id="main">
     <div className="vx-auth-shell">
       <aside className="vx-auth-aside">
@@ -34,21 +38,22 @@ function AuthLayout({ title, subtitle, children }) {
   </main>
 }
 
-function Field({ label, id, error, ...props }) {
+function Field({ label, id, error, ...props }: { label: string; id: string; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return <div className="vx-field"><label htmlFor={id}>{label}</label><input id={id} className="vx-input" aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined} {...props} />{error && <small className="vx-error-inline" id={id + '-err'}>{error}</small>}</div>
 }
 
 const nextPath = safeNextPath
 
-export function LoginPage({ params }) {
+export function LoginPage({ params }: { params?: Params }) {
   const { login } = useSession()
+  const captcha = useCaptcha()
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [visible, setVisible] = useState(false)
-  const [error, setError] = useState(null), [busy, setBusy] = useState(false)
+  const [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
   const [totp, setTotp] = useState(''), [needsMfa, setNeedsMfa] = useState(false)
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault(); setError(null); setBusy(true)
-    try { const u = await login({ email, password, ...(needsMfa ? { totp } : {}) }); navigate(nextPath(params) || (u.role === 'admin' ? '/admin' : u.role === 'seller' ? '/studio' : '/account')) }
-    catch (err) { if (err.code === 'STAFF_MFA_REQUIRED' || err.code === 'INVALID_MFA') setNeedsMfa(true); setError(err) } finally { setBusy(false) }
+    try { const u = await login({ email, password, ...(needsMfa ? { totp } : {}), ...(captcha.token ? { captchaToken: captcha.token } : {}) }); navigate(nextPath(params) || (u.role === 'admin' ? '/admin' : u.role === 'seller' ? '/studio' : '/account')) }
+    catch (err: any) { if (err.code === 'STAFF_MFA_REQUIRED' || err.code === 'INVALID_MFA') setNeedsMfa(true); setError(err); captcha.reset() } finally { setBusy(false) }
   }
   return <AuthLayout title="Welcome back" subtitle="Sign in to track orders, message makers and manage your shop.">
     <form onSubmit={submit} className="vx-auth-form" noValidate>
@@ -62,27 +67,29 @@ export function LoginPage({ params }) {
         </div>
       </div>
       {needsMfa && <Field label="Authenticator code" id="login-totp" inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} required />}
-      <button className="vx-button vx-button-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      {captcha.element}
+      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>
-    <p className="vx-auth-switch">New to VoxBooths? <a href={href('/register' + (nextPath(params) ? '?next=' + encodeURIComponent(nextPath(params)) : ''))}>Create an account</a></p>
+    <p className="vx-auth-switch">New to VoxBooths? <a href={href('/register' + (nextPath(params) ? '?next=' + encodeURIComponent(nextPath(params)!) : ''))}>Create an account</a></p>
     {/* Inline NODE_ENV check so production bundles drop this development-only note entirely. */}
     {process.env.NODE_ENV !== 'production' && config.showDevAccounts && <p className="vx-demo-note">Development: sign in with the synthetic accounts in your local seed credentials file (created by the API seed and kept outside the repository).</p>}
   </AuthLayout>
 }
 
-export function RegisterPage({ params }) {
+export function RegisterPage({ params }: { params?: Params }) {
   const { register } = useSession()
+  const captcha = useCaptcha()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
-  const [accepted, setAccepted] = useState(false), [error, setError] = useState(null), [busy, setBusy] = useState(false)
-  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
+  const [accepted, setAccepted] = useState(false), [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const errs = fieldErrors(error)
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault(); setError(null)
     if (form.password !== form.confirm) return setError({ message: 'Passwords do not match.', details: [{ field: 'confirm', message: 'Passwords do not match' }] })
     if (!accepted) return setError({ message: 'Please accept the Terms and Privacy Policy to continue.' })
     setBusy(true)
-    try { await register({ fullName: form.fullName, email: form.email, password: form.password }); navigate(nextPath(params) || '/account') }
-    catch (err) { setError(err) } finally { setBusy(false) }
+    try { await register({ fullName: form.fullName, email: form.email, password: form.password, ...(captcha.token ? { captchaToken: captcha.token } : {}) }); navigate(nextPath(params) || '/account') }
+    catch (err: any) { setError(err); captcha.reset() } finally { setBusy(false) }
   }
   return <AuthLayout title="Create your account" subtitle="Shop handmade goods, save favorites and track every order.">
     <form onSubmit={submit} className="vx-auth-form" noValidate>
@@ -93,7 +100,8 @@ export function RegisterPage({ params }) {
       <small className="vx-hint">At least 8 characters, with a letter and a number.</small>
       <Field label="Confirm password" id="reg-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => set('confirm', e.target.value)} error={errs.confirm} required />
       <label className="vx-check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>I agree to the <a href={href('/help/terms')}>Terms</a> and <a href={href('/help/privacy')}>Privacy Policy</a>.</span></label>
-      <button className="vx-button vx-button-primary" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
+      {captcha.element}
+      <button className="vx-button vx-button-primary" type="submit" disabled={busy || captcha.blocking}>{busy ? 'Creating account…' : 'Create account'}</button>
     </form>
     <p className="vx-auth-switch">Already have an account? <a href={href('/login')}>Sign in</a></p>
     <p className="vx-auth-switch">Want to sell? <a href={href('/sell')}>Open your shop instead</a></p>
@@ -108,15 +116,15 @@ export function ForgotPasswordPage() {
   </AuthLayout>
 }
 
-export function ResetPasswordPage({ params }) {
+export function ResetPasswordPage({ params }: { params?: Params }) {
   const token = params?.get('token') || ''
-  const [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [done, setDone] = useState(false), [error, setError] = useState(null), [busy, setBusy] = useState(false)
+  const [password, setPassword] = useState(''), [confirm, setConfirm] = useState(''), [done, setDone] = useState(false), [error, setError] = useState<FormError>(null), [busy, setBusy] = useState(false)
   const errs = fieldErrors(error)
-  const submit = async (e) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault(); setError(null)
     if (password !== confirm) return setError({ message: 'Passwords do not match.', details: [{ field: 'confirm', message: 'Passwords do not match' }] })
     setBusy(true)
-    try { await api.auth.confirmPasswordReset({ token, password }); setDone(true) } catch (err) { setError(err) } finally { setBusy(false) }
+    try { await api.auth.confirmPasswordReset({ token, password }); setDone(true) } catch (err: any) { setError(err) } finally { setBusy(false) }
   }
   return <AuthLayout title="Choose a new password" subtitle="Use at least 8 characters, with a letter and a number.">
     {!token ? <div className="vx-error" role="alert">This link is missing its reset code. Request a new link.</div>
