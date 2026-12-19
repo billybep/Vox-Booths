@@ -102,6 +102,8 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
     checkoutReservationMinutes,
     checkoutRateLimitPerIp,
     checkoutRateLimitPerIdentity,
+    // Password-reset emails. Off until the mail worker (vb_mailer) and Resend are running: docs/PASSWORD_RESET_SETUP.md.
+    passwordResetEnabled: e.PASSWORD_RESET_ENABLED === 'true',
     turnstile: { siteKey: turnstileSiteKey, secretKey: turnstileSecretKey },
     resendApiKey: e.RESEND_API_KEY || '',
     mailFrom: e.MAIL_FROM || 'VoxBooths <orders@voxbazaar.com>',
