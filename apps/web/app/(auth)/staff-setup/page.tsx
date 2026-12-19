@@ -1,3 +1,4 @@
 'use client'
 import { StaffEnrollmentPage } from '../../../src/views/StaffEnrollment'
-export default function Page() { return <StaffEnrollmentPage /> }
+import { EnglishOnly } from '../../../src/components/EnglishOnly'
+export default function Page() { return <EnglishOnly><StaffEnrollmentPage /></EnglishOnly> }

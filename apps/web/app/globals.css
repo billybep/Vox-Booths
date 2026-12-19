@@ -195,7 +195,7 @@ html.lenis.lenis-smooth { scroll-behavior: auto !important; }
       opacity: 0.55;
       transition-duration: 0ms;
     }
-    :where(.vbx-btn, .vbx-btn-outline, .vbx-chip, nav[aria-label="Mobile navigation"] a):active:not(:disabled) {
+    :where(.vbx-btn, .vbx-btn-outline, .vbx-chip, nav[data-bottom-nav] a):active:not(:disabled) {
       transform: scale(0.96);
     }
   }
@@ -203,3 +203,25 @@ html.lenis.lenis-smooth { scroll-behavior: auto !important; }
     :where(a, button, [role="button"], summary):active { transform: none !important; }
   }
 }
+
+/* Arabic storefront (html lang="ar" dir="rtl", src/i18n). Unlayered on purpose: it must win over the legacy layer and the
+   utilities. Inter and Fraunces have no Arabic letters, so Arabic uses IBM Plex Sans Arabic (its Latin letters keep brand
+   and product names tidy). Letter-spacing is reset because spacing pulls joined Arabic letters apart. Sections kept in
+   English (My Shop Dashboard, Marketplace Admin) carry lang="en" and are untouched. */
+:lang(ar) {
+  /* Latin letters (brand, maker and product names) keep Inter and Fraunces; Arabic letters fall through to Plex. */
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Fraunces', 'IBM Plex Sans Arabic', Georgia, serif;
+  font-family: var(--font-sans);
+}
+:lang(ar) :where(h1, h2, h3, h4, .font-display, .font-sans, .vb-brand strong, .vb-promise-list span, .vb-plan strong, .vb-rating-summary strong, .vb-commerce-summary h3) {
+  font-family: var(--font-display);
+}
+/* English islands inside an Arabic page (the dashboards) get the English fonts back: custom properties inherit. */
+:root:lang(ar) [lang="en"] {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  font-family: var(--font-sans);
+}
+:lang(ar), :lang(ar) * { letter-spacing: normal; }
+:lang(ar) :where(.uppercase) { text-transform: none; }
