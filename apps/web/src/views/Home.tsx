@@ -21,6 +21,7 @@ import { MakerCard } from '../home/MakerCard'
 import { NewMakersRow } from '../home/NewMakersRow'
 import { SellBand } from '../home/SellBand'
 import { NewsletterBand } from '../home/NewsletterBand'
+import { RecentlyViewedRow } from '../home/RecentlyViewedRow'
 import { EmptyNote, HomeHeading, HomeSection, ScrollRow } from '../home/ui'
 import { WordReveal } from '../motion/WordReveal'
 import { TextArrow, flipRtl, useT } from '../i18n'
@@ -111,6 +112,8 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
           : freshList.length ? <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] md:gap-4">{freshList.map((p, i) => <li key={p.id} className={i >= 4 ? 'max-md:hidden' : undefined}><ProductCard product={p} eager={i < 2} live={!!p.shop && liveSlugs.has(p.shop.slug)} /></li>)}</ul>
           : <EmptyNote>{t('home.freshEmpty')}</EmptyNote>}
       </section>
+
+      <RecentlyViewedRow />
 
       <section aria-label={t('home.meetMakers')} className="mx-auto max-w-[1240px] pb-2 pt-[26px] md:px-6 md:pb-6 md:pt-8">
         <div className="px-4 md:px-0"><HomeHeading title={t('home.meetMakers')} body={<span className="hidden md:inline">{t('home.meetBody')}</span>} link="/makers" linkText={t('home.allMakers')} /></div>
