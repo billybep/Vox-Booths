@@ -29,19 +29,18 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
   // Slide 1 is the maker photo; further photos crossfade in the same full-bleed box (no layout change).
   const slides: HeroPhoto[] = [...(heroMaker ? [{ src: heroMaker.photo, alt: heroMaker.alt }] : []), ...morePhotos]
   const [slide, setSlide] = useState(0)
-  // The photos change on their own every HERO_AUTOPLAY_MS, with no control to turn that off. An arrow or a swipe
-  // still changes the photo and restarts the wait. They hold still while the pointer or keyboard focus is on the hero
-  // (so the text can be read) and while the tab is hidden. Visitors who ask the system for less motion get no
-  // autoplay. Screen readers hear the counter only after a manual change, not every few seconds.
+  // The photos change on their own every HERO_AUTOPLAY_MS, with no control to turn that off and no pause on hover
+  // (product owner's request: the hero covers most of a desktop screen, so a hover pause looked like no autoplay). An
+  // arrow or a swipe still changes the photo and restarts the wait. Nothing changes while the tab is hidden. Visitors
+  // who ask the system for less motion get no autoplay. Screen readers hear the counter only after a manual change.
   const [auto, setAuto] = useState(true)
-  const [held, setHeld] = useState(false)
   const [manual, setManual] = useState(false)
   useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAuto(false) }, [])
   useEffect(() => {
-    if (!auto || held || slides.length < 2) return
+    if (!auto || slides.length < 2) return
     const timer = setTimeout(() => { if (!document.hidden) { setManual(false); setSlide((i) => (i + 1) % slides.length) } }, HERO_AUTOPLAY_MS)
     return () => clearTimeout(timer)
-  }, [auto, held, slide, slides.length])
+  }, [auto, slide, slides.length])
   const go = (d: number) => { setManual(true); setSlide((i) => (i + d + slides.length) % slides.length) }
   const touch = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = t ? { x: t.clientX, y: t.clientY } : null }
@@ -70,11 +69,7 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
     </div>
     <a href={href('/shop/' + maker.shop.slug)} className={'inline-flex min-h-11 items-center rounded text-[13px] font-semibold text-vb-blue-text no-underline hover:underline min-[40rem]:text-[14px] ' + focusRing}>{t('hero.walkIn')}&nbsp;<TextArrow /></a>
   </div>
-  const hold = slides.length > 1 ? {
-    onMouseEnter: () => setHeld(true), onMouseLeave: () => setHeld(false),
-    onFocus: () => setHeld(true), onBlur: (e: React.FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false) },
-  } : {}
-  return <section aria-labelledby="hero-title" aria-roledescription={slides.length > 1 ? t('hero.carousel') : undefined} className="relative isolate overflow-hidden bg-cream" {...hold}>
+  return <section aria-labelledby="hero-title" aria-roledescription={slides.length > 1 ? t('hero.carousel') : undefined} className="relative isolate overflow-hidden bg-cream">
     <div className="relative h-[240px] min-[40rem]:absolute min-[40rem]:inset-0 min-[40rem]:h-auto" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {/* The photo box starts under the solid cream (from 640px), which shifts the market's centre into the right part.
           Its width (100% / 70% / 76% of the screen) is what `sizes` tells the browser, so it fetches no larger file than it shows. */}
