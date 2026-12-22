@@ -832,6 +832,7 @@ export const en = {
   'captcha.failed': 'The security check could not load. Check your connection or turn off blockers, then reload the page.',
   'brand.home': 'VoxBooths home',
   'product.addedShort': 'Added',
+  'hero.carousel': 'slideshow',
 } as const
 
 export type MessageKey = keyof typeof en

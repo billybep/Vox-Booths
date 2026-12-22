@@ -35,7 +35,8 @@ function Skeletons({ count, className = '' }: { count: number; className?: strin
 const isThisMonth = (iso?: string, now = new Date()) => { if (!iso) return false; const d = new Date(iso); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() }
 
 // Slide 2/2 of the hero (slide 1 is the event's maker photo or the admin's replacement).
-const HERO_MORE_PHOTO = { src: '/images/hero/handmade-local-market.webp', position: 'object-[40%_55%]' }
+// The built-in second hero photo is framed with its own crop; an uploaded one (Site images › home.hero2) uses the default.
+const HERO_MORE_POSITION = 'object-[40%_55%]'
 
 export function Home({ initialImages = null }: { initialImages?: Record<string, SiteImage> | null} = {}) {
   const t = useT()
@@ -70,13 +71,15 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
   const heroImg = siteImage(images, 'home.hero')
   const heroMaker = b?.heroMaker && heroImg.replaced && heroImg.src ? { ...b.heroMaker, photo: heroImg.src, alt: heroImg.alt } : b?.heroMaker ?? null
   const heroShop = b?.heroMaker ? shops.get(b.heroMaker.shopSlug) : undefined
+  const hero2 = siteImage(images, 'home.hero2')
+  const heroMore = hero2.replaced && hero2.src ? { src: hero2.src, alt: hero2.alt } : { src: hero2.src || '', alt: t('home.heroPhotoAlt'), position: HERO_MORE_POSITION }
 
   // The reference page is white; the rest of the store keeps the canvas grey.
   return <div className="flow-root bg-surface pb-16">
     <TopBar />
     {banner?.enabled && banner.title && <div className="vb-home-banner"><div className="vb-container"><b>{banner.title}</b>{banner.body && <span>{banner.body}</span>}{banner.linkUrl && <a href={banner.linkUrl}>{banner.linkText || t('common.learnMore')} <ArrowRight size={15} className={flipRtl} /></a>}</div></div>}
 
-    <NextBazaarDayHero event={b?.nextEvent ?? null} heroMaker={heroMaker} morePhotos={[{ ...HERO_MORE_PHOTO, alt: t('home.heroPhotoAlt') }]}
+    <NextBazaarDayHero event={b?.nextEvent ?? null} heroMaker={heroMaker} morePhotos={heroMore.src ? [heroMore] : []}
       maker={heroShop ? { shop: heroShop, live: liveSlugs.has(heroShop.slug), activity: b?.liveBooths.find((x) => x.shopSlug === heroShop.slug)?.activity } : undefined} />
     <TrustBar />
 

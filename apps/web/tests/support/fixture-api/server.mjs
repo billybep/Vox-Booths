@@ -15,6 +15,7 @@ import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
 import { buyerShipment, handleAdminShipments, handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
+import { SITE_IMAGE_SLOTS } from '../../../../../packages/shared/src/site-images.ts'
 
 const { SHOPS, PRODUCTS: SEED_PRODUCTS, CATEGORIES, US_STATES } = catalog
 
@@ -625,6 +626,8 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/categories': () => cats(),
       'GET /api/home': () => ({ banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '' }, featuredShops: SHOPS.filter((s) => s.founding).map(publicShop), featuredProducts: [], states: US_STATES, images: {} }),
       'GET /api/site-images': () => ({ images: {} }),
+      // Marketplace Admin › Site images: every slot, none replaced (same shape as the API's slotView).
+      'GET /api/admin/site-images': () => SITE_IMAGE_SLOTS.map((s) => ({ key: s.key, section: s.section, label: s.label, description: s.description, aspect: s.aspect, aspectLabel: s.aspectLabel, minWidth: s.minWidth, variantWidths: s.variantWidths, fallback: s.fallback, image: null })),
       'GET /api/shops': () => SHOPS.filter((s) => !q.get('state') || s.state === q.get('state')).map(publicShop),
       'POST /api/checkout/quote': () => quote(body),
       'GET /api/messages/threads': () => [],
