@@ -11,7 +11,7 @@ describe('smarter search (mock-backed)', { skip: suite.skip }, () => {
   beforeEach(() => { api.reset('seed'); api.setRole(null) })
 
   test('typing in the header search shows product suggestions that link to the item', async () => {
-    const { page } = await open('/products')
+    const { page } = await open('/products', { width: 1180 }) // the header search box shows where the main nav is in the second row
     await hydrated(page, '#header-search')
     await page.locator('#header-search').fill('mug')
     const list = page.locator('#header-search-suggest')

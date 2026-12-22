@@ -170,10 +170,12 @@ describe('marketplace admin (mock-backed)', { skip: suite.skip }, () => {
     assert.match(await text(page.locator('form')), /Choose a shop/)
     const value = await shop.locator('option').nth(1).getAttribute('value')
     await shop.selectOption(value)
-    await page.getByLabel('Starts').fill('2026-12-20T09:00'); await page.getByLabel('Ends').fill('2026-12-19T09:00')
+    // Dates relative to today, so the slot is always upcoming (a fixed date turns into "running" once it passes).
+    const day = (n) => { const d = new Date(Date.now() + n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T09:00` }
+    await page.getByLabel('Starts').fill(day(10)); await page.getByLabel('Ends').fill(day(9))
     await page.getByRole('button', { name: 'Add to schedule' }).click()
     assert.match(await text(page.locator('form')), /The end must be after the start/)
-    await page.getByLabel('Ends').fill('2026-12-27T09:00')
+    await page.getByLabel('Ends').fill(day(17))
     await page.getByRole('button', { name: 'Add to schedule' }).click()
     assert.equal(await page.locator('[data-featured-schedule] li').count(), 1)
     assert.equal(api.requests((r) => r.method === 'PUT').length, 0, 'nothing saved until Save')
@@ -182,7 +184,7 @@ describe('marketplace admin (mock-backed)', { skip: suite.skip }, () => {
     assert.deepEqual(Object.keys(body), ['featuredSchedule']); assert.deepEqual(requestProblems('settingsSave', body), [])
     const [slot] = body.featuredSchedule
     assert.equal(slot.kind, 'shop'); assert.equal(slot.targetId, value)
-    assert.match(slot.startsAt, /^2026-12-\d\dT\d\d:00:00\.000Z$/)
+    assert.match(slot.startsAt, /^\d{4}-\d\d-\d\dT\d\d:00:00\.000Z$/)
     assert.equal(Date.parse(slot.endsAt) - Date.parse(slot.startsAt), 7 * 86_400_000)
     await page.reload(); await hydrated(page, '[data-featured-schedule]')
     assert.equal(await page.locator('[data-featured-schedule] li[data-slot-state=upcoming]').count(), 1)
