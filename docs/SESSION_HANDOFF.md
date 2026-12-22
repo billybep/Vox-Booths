@@ -101,6 +101,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Arabic language part 3: booth page, Meet the Makers, Shop Local Makers, Bazaar Days, follow, doorbell, live viewer and notifications panel; date helpers and `shopMetaLine` take optional locale/labels (English default, dashboards and mobile unchanged); headings reveal as one piece in RTL; no API change, no migration | #205 |
 | Arabic language part 4: bag, checkout, order page, account, sign-in/register/reset, Help (Arabic says English is binding), Open Your Shop, 404, page titles (`localMetadata`); buyer-visible API messages translated by exact English text (`src/i18n/apiText.ts`), codes and values unchanged; Stripe and Turnstile get the reader's language; Remind me hides after a Bazaar Day starts; no API change, no migration | #206 |
 | Header fix: the desktop search box sits in a size container of the leftover space, so it never covers the main nav (English desktop shows the search icon, Arabic and tablet keep the box); admin featured-schedule e2e uses dates relative to today | #208 |
+| Cleanup: removes `apps/web/hdr/*.png`, check screenshots committed by mistake in #208 | #210 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
