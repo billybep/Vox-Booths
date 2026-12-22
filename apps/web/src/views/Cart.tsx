@@ -6,6 +6,8 @@ import { Media } from '../components/Cards'
 import { PageIntro } from '../components/Layout'
 import { EMPTY_CTA, EmptyState, ErrorState, LoadingBlock } from '../components/ui'
 import { useCart } from '../state/cart'
+import { useSaved } from '../state/saved'
+import { RecentlyViewed, SavedShelf, TopRatedShelf } from '../components/RecentlyViewed'
 import { formatCents, processingLabel } from '../lib/format'
 import { href } from '../lib/router'
 import { useIntlLocale, useLocale, useT } from '../i18n'
@@ -40,10 +42,17 @@ export function useQuote(destination: Destination = {}, shipping: Record<string,
   return state
 }
 
-/** Shown by the bag and by checkout when there is nothing in the bag. */
+/** Shown by the bag and by checkout when there is nothing in the bag: the empty state, then ideas to fill it (saved
+ *  items, recently viewed, top rated). Each shelf hides itself when it has nothing to show. */
 export function EmptyBag() {
   const t = useT()
-  return <EmptyState icon={ShoppingBag} title={t('cart.empty')} body={t('cart.emptyBody')} cta={EMPTY_CTA.shopAll} />
+  const saved = useSaved()
+  return <>
+    <EmptyState icon={ShoppingBag} title={t('cart.empty')} body={t('cart.emptyBody')} cta={EMPTY_CTA.shopAll} />
+    {saved.ready && saved.ids.length > 0 && <SavedShelf slugs={saved.ids} className="mt-12" />}
+    <RecentlyViewed className="mt-12" />
+    <TopRatedShelf className="mt-12" />
+  </>
 }
 
 export function CartPage() {

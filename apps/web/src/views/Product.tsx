@@ -8,6 +8,9 @@ import { Media, ProductCard, ProductGrid } from '../components/Cards'
 import { Async, FieldError, FormAlert } from '../components/ui'
 import { useCart } from '../state/cart'
 import { useSaved } from '../state/saved'
+import { useRecent } from '../state/recent'
+import { useBagDrawer } from '../components/BagDrawer'
+import { RecentlyViewed } from '../components/RecentlyViewed'
 import { useSession } from '../state/session'
 import { arrivalWindow, formatCents, processingLabel } from '../lib/format'
 import { href } from '../lib/router'
@@ -81,6 +84,9 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
   const [qty, setQty] = useState(1)
   const [error, setError] = useState('')
   const [added, setAdded] = useState(false)
+  const drawer = useBagDrawer(), recent = useRecent()
+  // This page counts as viewed (Recently viewed on the home page, other product pages and the empty bag).
+  useEffect(() => { recent.record(p.slug) }, [p.slug]) // eslint-disable-line react-hooks/exhaustive-deps
   // The Add to bag button shows a tick for a moment after each add (the header bag bumps at the same time).
   const [justAdded, setJustAdded] = useState(0)
   useEffect(() => { if (!justAdded) return; const timer = setTimeout(() => setJustAdded(0), 1400); return () => clearTimeout(timer) }, [justAdded])
@@ -105,6 +111,7 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
     cart.add({ productId: p.id, slug: p.slug, variant, personalization: pers.trim() || null, quantity: qty })
     setAdded(true)
     setJustAdded((n) => n + 1)
+    drawer.show({ slug: p.slug, title: p.title, image: p.images?.[0], option: variant ? `${p.variants.name}: ${variant}` : null, quantity: qty, unitCents: unit })
   }
   const askCustom = () => { setAskPrefill(t('product.customPrefill', { title: p.title })); askRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
   const quiet = 'btn-reset inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-vb-link hover:underline'
@@ -221,6 +228,7 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
 
     {more.length > 0 && <section className="mt-14"><SectionHeading title={t('product.moreFrom', { name: shop.name })} link={'/shop/' + shop.slug} linkText={t('card.visitBooth')} /><ProductGrid className="md:grid-cols-4">{more.map((x) => <li key={x.id}><ProductCard product={x} showShop={false} /></li>)}</ProductGrid></section>}
     {similar.length > 0 && <section className="mt-14"><SectionHeading title={t('product.alsoLike')} link="/products" linkText={t('nav.shopAll')} /><ProductGrid className="md:grid-cols-4">{similar.map((x) => <li key={x.id}><ProductCard product={x} /></li>)}</ProductGrid></section>}
+    <RecentlyViewed exclude={p.slug} className="mt-14" />
 
     {/* Phones and tablets: buy bar stays in reach while reading. */}
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(16,36,72,.08)] lg:hidden">

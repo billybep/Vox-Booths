@@ -88,6 +88,9 @@ function products(q) {
     if (!hits.length && t === 'ceramc') { didYouMean = 'ceramic'; list = match('ceramic') } else list = hits
   }
   if (q.get('category')) list = list.filter((p) => p.category === q.get('category'))
+  // ?ids= lists these slugs only, like the API (recently viewed, saved items).
+  const ids = (q.get('ids') || '').split(',').filter(Boolean)
+  if (ids.length) list = list.filter((p) => ids.includes(p.slug))
   if (q.get('state')) list = list.filter((p) => p.shop.state === q.get('state'))
   for (const t of (q.get('tags') || '').split(',').filter(Boolean)) list = list.filter((p) => t === 'pickup' ? p.shop.pickup : t === 'free-shipping' ? p.freeShipping : t === 'in-stock' ? p.stock !== 0 : t === 'on-sale' ? p.salePriceCents != null : t === 'personalized' ? !!p.personalization : p.tags.includes(t))
   const min = q.get('minPriceCents'), max = q.get('maxPriceCents')
