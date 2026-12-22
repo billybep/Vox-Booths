@@ -57,9 +57,10 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
   </div>
   return <section aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-cream">
     <div className="relative h-[240px] min-[40rem]:absolute min-[40rem]:inset-0 min-[40rem]:h-auto" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {/* The photo box starts under the solid cream (from 640px), which shifts the market's centre into the right part. */}
+      {/* The photo box starts under the solid cream (from 640px), which shifts the market's centre into the right part.
+          Its width (100% / 70% / 76% of the screen) is what `sizes` tells the browser, so it fetches no larger file than it shows. */}
       <div className="absolute inset-0 min-[40rem]:start-[30%] lg:start-[24%]">
-      {slides.length ? slides.map((s, i) => <Image key={s.src} src={s.src} alt={i === slide ? s.alt : ''} aria-hidden={i === slide ? undefined : true} fill priority={i === 0} sizes="100vw"
+      {slides.length ? slides.map((s, i) => <Image key={s.src} src={s.src} alt={i === slide ? s.alt : ''} aria-hidden={i === slide ? undefined : true} fill priority={i === 0} sizes="(min-width: 1024px) 76vw, (min-width: 640px) 70vw, 100vw"
         className={'object-cover transition-opacity duration-700 ease-out motion-reduce:transition-none ' + (s.position || DEFAULT_POSITION) + (i === slide ? ' opacity-100' : ' opacity-0')} />)
         : <div aria-hidden="true" className="absolute inset-0 bg-[light-dark(#E6DCCD,#26221D)]" />}
       </div>
