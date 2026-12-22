@@ -12,6 +12,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { formatCents } from '../lib/format'
 import { useT, type MessageKey } from '../i18n'
 import { LanguageMenu, LanguageOptions } from './LanguageSwitcher'
+import { useBump } from '../motion/useBump'
 
 interface Category { slug: string; name: string }
 
@@ -55,9 +56,10 @@ export function Brand({ onDark = false, compactFromXl = false, className = '' }:
   return <a className={'vb-brand min-h-11 ' + className} href={href('/')} aria-label={homeLabel}><picture className="theme-light"><source srcSet="/images/voxbooths-logo-header-240.webp 240w, /images/voxbooths-logo-header.webp 480w" sizes={logoSizes(compactFromXl)} type="image/webp" /><img src="/images/voxbooths-logo-header.png" alt="VoxBooths by Voxlumedia" width={480} height={120} fetchPriority="high" className={'block h-auto w-[148px] min-[375px]:w-[176px] md:w-[224px]' + (compactFromXl ? ' xl:w-[176px]' : '')} /></picture><picture className="theme-dark"><source srcSet="/images/voxbooths-logo-header-dark-240.webp 240w, /images/voxbooths-logo-header-dark.webp 480w" sizes={logoSizes(compactFromXl)} type="image/webp" /><img src="/images/voxbooths-logo-header-dark.png" alt="VoxBooths by Voxlumedia" width={480} height={120} loading="lazy" className={'block h-auto w-[148px] min-[375px]:w-[176px] md:w-[224px]' + (compactFromXl ? ' xl:w-[176px]' : '')} /></picture></a>
 }
 
-function CountBadge({ value }: { value: number }) {
+function CountBadge({ value, pop = 0 }: { value: number; pop?: number }) {
   if (!value) return null
-  return <span className="absolute -end-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-vb-blue px-1 text-[10px] font-bold leading-none text-white">{value > 99 ? '99+' : value}</span>
+  // `pop` changes when the count goes up: the new key replays the pop animation (see .vb-pop in globals.css).
+  return <span key={pop} className={(pop ? 'vb-pop ' : '') + 'absolute -end-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-vb-blue px-1 text-[10px] font-bold leading-none text-white'}>{value > 99 ? '99+' : value}</span>
 }
 
 type Suggestions = { query: string; products: { slug: string; title: string; image: string; fromPriceCents: number; shopName: string }[]; shops: { slug: string; name: string; city: string; state: string }[]; categories: { slug: string; name: string }[] }
@@ -214,7 +216,8 @@ function MenuSheet({ open, onClose, categories, returnFocus }: { open: boolean; 
 export function Header({ pathname, params }: { pathname: string; params: URLSearchParams }) {
   const [menu, setMenu] = useState(false)
   const [phoneSearch, setPhoneSearch] = useState(false)
-  const { count } = useCart()
+  const { count, ready: bagReady } = useCart()
+  const bagBump = useBump(count, bagReady)
   const saved = useSaved()
   const { user } = useSession(), t = useT()
   const categories = useResource<Category[]>(() => api.catalog.categories(), [])
@@ -240,7 +243,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
   })
 
   return <>
-    <header className="sticky top-0 z-30 border-b border-line-warm bg-surface">
+    <header className="sticky top-0 z-30 border-b border-line-warm bg-surface [view-transition-name:vb-header]">
       <div className="vb-shell flex h-[60px] items-center gap-1 md:h-[68px] md:gap-4 lg:gap-6">
         <button ref={menuButton} type="button" className="btn-reset -ms-2 grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-cream lg:hidden" onClick={() => setMenu(true)} aria-label={t('header.openMenu')} aria-expanded={menu} aria-haspopup="dialog"><Menu size={23} /></button>
         {/* In Arabic the logo's mark faces the search box; its artwork reaches a little past the image box. */}
@@ -256,7 +259,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
           <LanguageMenu className="max-md:hidden" />
           <ThemeToggle className="max-md:hidden" />
           <a className={iconLink + ' max-md:hidden'} href={href('/account/saved')} aria-label={t('header.saved', { count: saved.ids.length })}><Heart size={20} /><CountBadge value={saved.ids.length} /></a>
-          <a className={iconLink} href={href('/cart')} aria-label={count === 1 ? t('header.bagOne') : t('header.bag', { count })}><ShoppingBag size={20} /><CountBadge value={count} /></a>
+          <a className={iconLink} href={href('/cart')} aria-label={count === 1 ? t('header.bagOne') : t('header.bag', { count })}><span key={bagBump} className={bagBump ? 'vb-bump inline-flex' : 'inline-flex'}><ShoppingBag size={20} /></span><CountBadge value={count} pop={bagBump} /></a>
           <div className="hidden lg:block"><AccountMenu /></div>
           <a className="hidden min-h-11 shrink-0 items-center rounded-full bg-fill px-5 text-[13.5px] font-semibold whitespace-nowrap text-on-fill no-underline hover:bg-fill-hover lg:inline-flex" href={href(ws.path)}>{t(ws.label)}</a>
         </div>
@@ -322,7 +325,7 @@ export function BottomNav({ pathname }: { pathname: string }) {
     { name: t('tabs.saved'), path: '/account/saved', icon: Heart, current: isCurrent(pathname, '/account/saved'), badge: saved.ids.length },
     { name: t('tabs.account'), path: '/account', icon: UserRound, current: isCurrent(pathname, '/account') && !isCurrent(pathname, '/account/saved') },
   ]
-  return <nav data-bottom-nav aria-label={t('tabs.label')} className="fixed inset-x-0 bottom-0 z-30 flex h-[calc(64px+env(safe-area-inset-bottom))] border-t border-line-warm bg-surface pb-[env(safe-area-inset-bottom)] min-[40rem]:hidden">
+  return <nav data-bottom-nav aria-label={t('tabs.label')} className="[view-transition-name:vb-tabbar] fixed inset-x-0 bottom-0 z-30 flex h-[calc(64px+env(safe-area-inset-bottom))] border-t border-line-warm bg-surface pb-[env(safe-area-inset-bottom)] min-[40rem]:hidden">
     {links.map(({ name, path, icon: Icon, badge, current, live: isLive }) =>
       <a key={name} href={href(path)} aria-current={current ? 'page' : undefined} aria-label={badge ? t('tabs.badge', { name, count: badge }) : undefined}
         className={'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[12px] no-underline ' + (current ? 'font-bold text-navy' : isLive ? 'font-semibold text-live-ink' : 'font-medium text-[light-dark(#5B6575,#A1A9B6)]')}>

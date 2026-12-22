@@ -161,12 +161,31 @@
   .vb-dialog, .vb-modal { animation: vb-dialog-grow var(--vb-duration-base) var(--vb-ease) both; }
 }
 
-/* Lenis smooth scroll (src/motion/SmoothScroll.tsx), from lenis/dist/lenis.css. While Lenis drives the page the
-   browser's own smooth scrolling must be off, or the two fight. */
-html.lenis, html.lenis body { height: auto; }
-html.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis [data-lenis-prevent] { overscroll-behavior: contain; }
-.lenis.lenis-smooth iframe { pointer-events: none; }
+/* Add to bag feedback (src/motion/useBump.ts): the header bag gives a small bounce, its count and the button's
+   "Added" tick pop in. One-off, under half a second, and off for reduced motion (rule below). */
+@keyframes vb-bump { 0% { transform: scale(1) } 30% { transform: scale(1.22) rotate(-8deg) } 60% { transform: scale(0.94) rotate(3deg) } 100% { transform: scale(1) } }
+@keyframes vb-pop { 0% { transform: scale(0.5); opacity: 0 } 60% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }
+@layer components {
+  .vb-bump { animation: vb-bump 450ms var(--vb-ease); }
+  .vb-pop { animation: vb-pop 320ms var(--vb-ease) both; }
+}
+@media (prefers-reduced-motion: reduce) { .vb-bump, .vb-pop { animation: none; } }
+
+/* Page transitions (src/motion/pageTransition.ts, View Transitions API). The page fades and rises a few pixels; the
+   header and phone tab bar are their own layers that stay put; a product card's photo glides to the product page
+   (vb-product-photo). Short on purpose: navigation must never feel slower. Off for reduced motion. */
+@keyframes vb-page-out { to { opacity: 0 } }
+@keyframes vb-page-in { from { opacity: 0; transform: translateY(8px) } }
+::view-transition-old(root) { animation: vb-page-out 140ms var(--vb-ease) both; }
+::view-transition-new(root) { animation: vb-page-in 220ms var(--vb-ease) 60ms both; }
+::view-transition-group(vb-header), ::view-transition-group(vb-tabbar) { animation: none; }
+::view-transition-old(vb-header), ::view-transition-old(vb-tabbar) { display: none; }
+::view-transition-new(vb-header), ::view-transition-new(vb-tabbar) { animation: none; }
+::view-transition-group(vb-product-photo) { animation-duration: 320ms; animation-timing-function: var(--vb-ease); }
+::view-transition-old(vb-product-photo), ::view-transition-new(vb-product-photo) { height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 
 /* Reduced motion: the single place for these rules (previously spread over index.css,
    app.css, dashboard.css, personalizedBooth.css and voxBazaarUX.css).
