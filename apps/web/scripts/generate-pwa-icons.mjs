@@ -23,10 +23,12 @@ const LOGO_W = (w) => [w, Math.round(w * H / W)]
 const JOBS = [
   ['public/images/voxbooths-logo.webp', ...LOGO_W(W), 'image/webp', { src: 'logo', fit: 1 }],
   ['public/images/voxbooths-logo-header.webp', ...LOGO_W(480), 'image/webp', { src: 'logo', fit: 1 }],  // 2x the 224 px header
+  ['public/images/voxbooths-logo-header-240.webp', ...LOGO_W(240), 'image/webp', { src: 'logo', fit: 1 }],  // 1x screens (srcset)
   ['public/images/voxbooths-logo-header.png', ...LOGO_W(480), 'image/png', { src: 'logo', fit: 1 }],
   ['public/images/voxbooths-logo-email.png', ...LOGO_W(360), 'image/png', { src: 'logo', fit: 1 }],    // 2x 180 px; PNG for mail clients
   ['public/images/voxbooths-mark.png', 256, 256, 'image/png', { src: 'mark', fit: 1 }],
   ['public/images/voxbooths-mark.webp', 256, 256, 'image/webp', { src: 'mark', fit: 1 }],
+  ['public/images/voxbooths-mark-96.webp', 96, 96, 'image/webp', { src: 'mark', fit: 1 }],              // 2x the 44 px header mark
   ['app/icon.png', 192, 192, 'image/png', { src: 'mark', fit: 0.94 }],
   ['public/icons/icon-192.png', 192, 192, 'image/png', { src: 'mark', fit: 0.78, bg: '#FFFFFF', radius: 0.22 }],
   ['public/icons/icon-512.png', 512, 512, 'image/png', { src: 'mark', fit: 0.78, bg: '#FFFFFF', radius: 0.22 }],
