@@ -818,4 +818,5 @@ export const ar: Record<MessageKey, string> = {
   'guard.checking': 'جارٍ التحقق من حسابك…',
   'captcha.failed': 'تعذّر تحميل التحقق الأمني. تحقق من اتصالك أو أوقف أدوات الحظر، ثم أعد تحميل الصفحة.',
   'brand.home': 'الصفحة الرئيسية لـ VoxBooths',
+  'product.addedShort': 'تمت الإضافة',
 }

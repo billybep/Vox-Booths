@@ -1,6 +1,6 @@
 'use client'
 import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react'
-import { BadgeCheck, Bookmark, CheckCircle2, Clock3, Flag, MapPin, MessageCircle, Minus, PenLine, Plus, ShieldCheck, ShoppingBag, Truck, X, ZoomIn } from 'lucide-react'
+import { BadgeCheck, Bookmark, Check, CheckCircle2, Clock3, Flag, MapPin, MessageCircle, Minus, PenLine, Plus, ShieldCheck, ShoppingBag, Truck, X, ZoomIn } from 'lucide-react'
 import { api } from '../api'
 import { useResource, fieldErrors } from '../lib/useResource'
 import { Breadcrumbs, SectionHeading } from '../components/Layout'
@@ -46,7 +46,7 @@ function Gallery({ media, title }: { media: MediaItem[]; title: string }) {
     <div className="relative lg:hidden">
       <div ref={track} onScroll={(e) => setIndex(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
         className="scroll-row -mx-4 flex snap-x snap-mandatory sm:mx-0 sm:overflow-hidden sm:rounded-2xl md:mx-auto md:max-w-[640px]" aria-label={t('product.photos')}>
-        {(media.length ? media : [{ type: 'image', src: '' } as MediaItem]).map((m, i) => <div key={i} className="aspect-square w-full shrink-0 snap-center bg-photo">{slide(m, i, i === 0)}</div>)}
+        {(media.length ? media : [{ type: 'image', src: '' } as MediaItem]).map((m, i) => <div key={i} data-vt-photo={i === 0 ? '' : undefined} className="aspect-square w-full shrink-0 snap-center bg-photo">{slide(m, i, i === 0)}</div>)}
       </div>
       {media.length > 1 && <>
         <span className="absolute end-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white md:end-[calc(50%-308px)]"><bdi dir="ltr">{index + 1} / {media.length}</bdi></span>
@@ -60,7 +60,8 @@ function Gallery({ media, title }: { media: MediaItem[]; title: string }) {
         className={'btn-reset size-16 overflow-hidden rounded-lg border-2 bg-photo ' + (i === index ? 'border-ink' : 'border-transparent hover:border-outline')}>
         {m.type === 'video' ? <span className="grid size-full place-items-center bg-ink text-[11px] font-bold text-white">{t('product.videoTag')}</span> : <Media src={m.src} alt="" eager className="size-full" />}
       </button>)}</div>}
-      <div className="relative aspect-square overflow-hidden rounded-2xl bg-photo">
+      {/* data-vt-photo: where a product card's photo lands in the page transition (src/motion/pageTransition.ts). */}
+      <div data-vt-photo="" className="relative aspect-square overflow-hidden rounded-2xl bg-photo">
         {slide(current || { type: 'image', src: '' }, index, true)}
         {current?.type === 'image' && current.src && <button type="button" onClick={() => setZoom(true)} aria-label={t('product.zoom')} className="btn-reset absolute bottom-3 end-3 grid size-11 place-items-center rounded-full bg-surface/95 text-ink shadow-sm hover:text-vb-link"><ZoomIn size={19} /></button>}
       </div>
@@ -80,6 +81,9 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
   const [qty, setQty] = useState(1)
   const [error, setError] = useState('')
   const [added, setAdded] = useState(false)
+  // The Add to bag button shows a tick for a moment after each add (the header bag bumps at the same time).
+  const [justAdded, setJustAdded] = useState(0)
+  useEffect(() => { if (!justAdded) return; const timer = setTimeout(() => setJustAdded(0), 1400); return () => clearTimeout(timer) }, [justAdded])
   const [arrival, setArrival] = useState('')
   const askRef = useRef<HTMLElement>(null)
   const [askPrefill, setAskPrefill] = useState('')
@@ -100,6 +104,7 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
     if (p.personalization?.required && !pers.trim()) { document.getElementById('personalization')?.focus(); return setError(t('product.needPersonalization')) }
     cart.add({ productId: p.id, slug: p.slug, variant, personalization: pers.trim() || null, quantity: qty })
     setAdded(true)
+    setJustAdded((n) => n + 1)
   }
   const askCustom = () => { setAskPrefill(t('product.customPrefill', { title: p.title })); askRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
   const quiet = 'btn-reset inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-vb-link hover:underline'
@@ -153,7 +158,7 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
             <span className="w-8 text-center text-[15px] font-semibold tabular-nums" aria-live="polite">{qty}</span>
             <button type="button" className="btn-reset grid h-full w-11 place-items-center rounded-e-xl hover:bg-hover disabled:opacity-40" onClick={() => setQty(Math.min(maxQty, qty + 1))} disabled={qty >= maxQty} aria-label={t('product.increase')}><Plus size={16} /></button>
           </div>
-          <button className="vbx-btn flex-1" type="button" onClick={add} disabled={soldOut}><ShoppingBag size={18} aria-hidden="true" /> {t(soldOut ? 'card.soldOut' : 'product.addToBag')}</button>
+          <button className="vbx-btn flex-1" type="button" onClick={add} disabled={soldOut}>{justAdded ? <span key={justAdded} className="vb-pop inline-flex items-center gap-2"><Check size={18} aria-hidden="true" /> {t('product.addedShort')}</span> : <><ShoppingBag size={18} aria-hidden="true" /> {t(soldOut ? 'card.soldOut' : 'product.addToBag')}</>}</button>
         </div>
         {error && <p className="vb-field-error mt-2" role="alert">{error}</p>}
         {added && <p className="m-0 mt-3 flex flex-wrap items-center gap-x-2 rounded-xl bg-success-wash px-3.5 py-3 text-sm text-success" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {t('product.added')} <a className="font-semibold underline" href={href('/cart')}>{t('product.viewBag')}</a> · <a className="font-semibold underline" href={href('/products')}>{t('product.keepShopping')}</a></p>}
@@ -221,7 +226,7 @@ function ProductView({ product: p, shop, more = [], similar = [], reviews = [] }
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(16,36,72,.08)] lg:hidden">
       <div className="vb-shell flex items-center justify-between gap-3 py-2.5">
         <div className="min-w-0"><b className="block text-[17px] text-ink">{formatCents(unit)}</b><small className="block truncate text-xs text-muted">{soldOut ? t('card.soldOut') : variant ? <bdi>{p.variants.name}: {variant}</bdi> : t('product.readyShort', { time: processingLabel(proc, locale) })}</small></div>
-        <button className="vbx-btn shrink-0" type="button" onClick={add} disabled={soldOut}><ShoppingBag size={17} aria-hidden="true" /> {t(soldOut ? 'card.soldOut' : added ? 'product.addAnother' : 'product.addToBag')}</button>
+        <button className="vbx-btn shrink-0" type="button" onClick={add} disabled={soldOut}>{justAdded ? <span key={justAdded} className="vb-pop inline-flex items-center gap-2"><Check size={17} aria-hidden="true" /> {t('product.addedShort')}</span> : <><ShoppingBag size={17} aria-hidden="true" /> {t(soldOut ? 'card.soldOut' : added ? 'product.addAnother' : 'product.addToBag')}</>}</button>
       </div>
     </div>
   </>
