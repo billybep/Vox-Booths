@@ -17,7 +17,9 @@ describe('storefront chrome (mock-backed)', { skip: suite.skip }, () => {
     const main = page.locator('header nav[aria-label="Main"]')
     assert.deepEqual(await main.locator('a').allTextContents(), ['Shop All', 'Bazaar Days', 'Meet the Makers', 'Shop Local Makers'])
     assert.equal(await main.locator('a:has-text("Bazaar Days")').getAttribute('href'), '/bazaar-days')
-    assert.ok(await page.locator('header #header-search').isVisible(), 'search field visible at 1440')
+    // At 1440 the four English nav links leave too little room for the search box, so it is the search icon.
+    assert.equal(await page.locator('header #header-search').isVisible(), false, 'no search box squeezed next to the nav')
+    assert.ok(await page.locator('header button[aria-label="Open search"]').isVisible(), 'search icon at 1440')
     assert.ok(await page.locator('header a[href="/account/saved"]').isVisible())
     assert.ok(await page.locator('header a[href="/cart"]').isVisible())
     assert.ok(await page.locator('header a[href="/login"]:has-text("Sign in")').isVisible())
@@ -25,6 +27,25 @@ describe('storefront chrome (mock-backed)', { skip: suite.skip }, () => {
     assert.ok(await page.locator('header nav[aria-label="Shop by category"] a').count() > 0, 'categories stay in the second row')
     assert.equal(await page.locator('nav[aria-label="Mobile navigation"]').isVisible(), false, 'no bottom nav on desktop')
     assert.deepEqual(errors, [])
+  })
+
+  test('desktop header: the search never covers the main nav; it is a box where it fits, else an icon that opens a search row', async () => {
+    for (const width of [1280, 1440, 1920]) {
+      const { page } = await open('/', { width, height: 900 })
+      await hydrated(page, 'header button[aria-label="Open search"]')
+      const box = await page.locator('header #header-search').isVisible()
+      if (box) {
+        const [nav, form] = await Promise.all(['header nav[aria-label="Main"]', 'header form[role=search]'].map((s) => page.locator(s).first().boundingBox()))
+        assert.ok(nav.x + nav.width <= form.x, `search box starts after the nav at ${width}`)
+      }
+      await page.click('header button[aria-label="Open search"]')
+      assert.ok(await until(() => page.evaluate(() => document.activeElement?.id === 'header-search-phone')), `search row opens at ${width}`)
+      await page.fill('#header-search-phone', 'bowl'); await page.keyboard.press('Enter')
+      assert.ok(await until(() => new URL(page.url()).searchParams.get('q') === 'bowl'))
+    }
+    // Where the main nav sits in the second row (1180), the search box stays in the header.
+    const { page } = await open('/', { width: 1180, height: 900 })
+    assert.ok(await page.locator('header #header-search').isVisible(), 'search box at 1180')
   })
 
   test('tablet header: the main nav moves to the second row, categories stay', async () => {
