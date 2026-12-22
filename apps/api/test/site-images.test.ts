@@ -65,6 +65,12 @@ describe('parseSiteImage', () => {
     expect(parseSiteImage('home.hero', photo, rules).details.map((d) => d.field)).toContain('alt')
     expect(parseSiteImage('home.hero', { ...photo, alt: 'Makers at a market' }, rules).details).toEqual([])
   })
+  test('hero photo 2 is its own slot with the same rules as photo 1', () => {
+    const photo = { url: own('hero2'), width: 1600, height: 900, alt: 'Shoppers at a market', variants: [] }
+    expect(parseSiteImage('home.hero2', photo, rules).details).toEqual([])
+    expect(parseSiteImage('home.hero2', { ...photo, alt: '' }, rules).details.map((d) => d.field)).toContain('alt')
+    expect(parseSiteImage('home.hero2', { ...photo, width: 1000, height: 562 }, rules).details.length).toBeGreaterThan(0)
+  })
   test('unknown slot', () => { expect(parseSiteImage('home.nope', hero, rules).details[0]!.field).toBe('key') })
 })
 
@@ -72,6 +78,7 @@ describe('siteImage (what the website shows)', () => {
   test('falls back to the built-in default', () => {
     expect(siteImage({}, 'home.sellerInvite')).toMatchObject({ src: '/images/placeholders/sell-band-maker.jpg', replaced: false })
     expect(siteImage(null, 'home.hero')).toMatchObject({ src: '/images/hero/winter-makers-bazaar.webp', replaced: false })
+    expect(siteImage(null, 'home.hero2')).toMatchObject({ src: '/images/hero/handmade-local-market.webp', replaced: false })
   })
   test('uses the uploaded image and builds srcSet narrowest first', () => {
     const shown = siteImage({ 'home.sellerInvite': { url: own('h'), width: 2400, height: 1200, alt: 'A', variants: [{ url: own('h14'), width: 1400 }, { url: own('h9'), width: 900 }], updatedAt: '' } }, 'home.sellerInvite')

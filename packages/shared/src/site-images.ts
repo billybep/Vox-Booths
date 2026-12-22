@@ -37,10 +37,16 @@ export const SITE_IMAGE_SLOTS: readonly SiteImageSlot[] = [
     fallback: { src: '/images/voxbooths-logo-header.png', alt: 'VoxBooths by Voxlumedia' },
   },
   {
-    key: 'home.hero', section: 'Home page', label: 'Next Bazaar Day hero photo',
-    description: 'The full-width photo behind the Next Bazaar Day hero at the top of the home page. It fades into cream on the left (on phones it sits on top of the text), so keep the subject in the right ~60%. Use a real maker or market photo, not a stock photo.',
+    key: 'home.hero', section: 'Home page', label: 'Next Bazaar Day hero photo 1',
+    description: 'The first full-width photo behind the Next Bazaar Day hero at the top of the home page (the hero changes to photo 2 every few seconds). It fades into cream on the left (on phones it sits on top of the text), so keep the subject in the right ~60%. Use a real maker or market photo, not a stock photo.',
     aspect: 16 / 9, aspectLabel: '16:9', minWidth: 1600, variantWidths: [800, 1200],
     fallback: { src: '/images/hero/winter-makers-bazaar.webp', alt: 'A lantern-lit indoor winter makers market: booths of spices, textiles, ceramics and prints under a glass roof, with shoppers browsing' },
+  },
+  {
+    key: 'home.hero2', section: 'Home page', label: 'Next Bazaar Day hero photo 2',
+    description: 'The second hero photo: it fades in after photo 1 every few seconds, and shoppers can also switch with the arrows or a swipe. Same frame as photo 1: it fades into cream on the left (on phones it sits on top of the text), so keep the subject in the right ~60%.',
+    aspect: 16 / 9, aspectLabel: '16:9', minWidth: 1600, variantWidths: [800, 1200],
+    fallback: { src: '/images/hero/handmade-local-market.webp', alt: 'Shoppers walking between maker booths under a “Handmade & Local” sign in a sunlit market hall' },
   },
   {
     key: 'home.sellerInvite', section: 'Home page', label: '“Open your booth. Sell live.” band',
