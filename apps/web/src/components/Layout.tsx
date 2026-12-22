@@ -242,9 +242,13 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
         {/* In Arabic the logo's mark faces the search box; its artwork reaches a little past the image box. */}
         <Brand compactFromXl className="rtl:me-4" />
         <nav aria-label={t('nav.main')} className="hidden shrink-0 items-center gap-5 xl:flex">{primary}</nav>
-        <div className="ms-auto flex min-w-0 items-center gap-0.5 md:flex-1 md:justify-end lg:gap-1.5">
-          <SearchForm id="header-search" value={search} onChange={setSearch} onSubmit={submit} className="hidden max-w-[320px] flex-1 md:flex xl:hidden min-[90rem]:flex min-[90rem]:min-w-[160px] min-[90rem]:max-w-[260px]" />
-          <button type="button" className={'btn-reset ' + iconLink + ' md:hidden xl:inline-flex min-[90rem]:hidden'} aria-label={t('header.openSearch')} aria-expanded={phoneSearch} aria-controls="phone-search" onClick={() => setPhoneSearch((v) => !v)}><Search size={20} /></button>
+        {/* The search box takes only the space left over (a size container), so it can never cover the main nav:
+            when less than 8.5rem is left (long labels, a long account button) it becomes the search icon instead. */}
+        <div className="@container flex min-w-0 flex-1 items-center justify-end">
+          <SearchForm id="header-search" value={search} onChange={setSearch} onSubmit={submit} className="hidden w-full max-w-[320px] md:@min-[8.5rem]:flex xl:max-w-[260px]" />
+          <button type="button" className={'btn-reset ' + iconLink + ' md:@min-[8.5rem]:hidden'} aria-label={t('header.openSearch')} aria-expanded={phoneSearch} aria-controls="phone-search" onClick={() => setPhoneSearch((v) => !v)}><Search size={20} /></button>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 lg:gap-1.5">
           <LanguageMenu className="max-md:hidden" />
           <ThemeToggle className="max-md:hidden" />
           <a className={iconLink + ' max-md:hidden'} href={href('/account/saved')} aria-label={t('header.saved', { count: saved.ids.length })}><Heart size={20} /><CountBadge value={saved.ids.length} /></a>
@@ -253,7 +257,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
           <a className="hidden min-h-11 shrink-0 items-center rounded-full bg-fill px-5 text-[13.5px] font-semibold whitespace-nowrap text-on-fill no-underline hover:bg-fill-hover lg:inline-flex" href={href(ws.path)}>{t(ws.label)}</a>
         </div>
       </div>
-      {phoneSearch && <div id="phone-search" className="vb-shell pb-2.5 md:hidden xl:block min-[90rem]:hidden"><SearchForm id="header-search-phone" value={search} onChange={setSearch} onSubmit={submit} /></div>}
+      {phoneSearch && <div id="phone-search" className="vb-shell pb-2.5"><SearchForm id="header-search-phone" value={search} onChange={setSearch} onSubmit={submit} /></div>}
       {/* Below 1280px the main nav sits in this second row, before the categories; from 1280px it is in the top row. */}
       <nav aria-label={t('nav.byCategory')} className="hidden border-t border-line-warm md:block">
         <div className="vb-shell scroll-row flex items-center gap-6">
