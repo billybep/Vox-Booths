@@ -171,6 +171,20 @@
 }
 @media (prefers-reduced-motion: reduce) { .vb-bump, .vb-pop { animation: none; } }
 
+/* Mini bag (src/components/BagDrawer.tsx): rises from the bottom on phones, slides in from the end side (right in
+   English, left in Arabic) from 640px. */
+@keyframes vb-drawer-up { from { transform: translateY(100%) } }
+@keyframes vb-drawer-in { from { transform: translateX(100%) } }
+@keyframes vb-drawer-in-rtl { from { transform: translateX(-100%) } }
+@layer components {
+  .vb-drawer-backdrop { animation: vb-dialog-fade var(--vb-duration-slow) var(--vb-ease) both; }
+  .vb-drawer { animation: vb-drawer-up var(--vb-duration-slow) var(--vb-ease) both; }
+  @media (min-width: 40rem) {
+    .vb-drawer { animation-name: vb-drawer-in; }
+    [dir="rtl"] .vb-drawer { animation-name: vb-drawer-in-rtl; }
+  }
+}
+
 /* Page transitions (src/motion/pageTransition.ts, View Transitions API). The page fades and rises a few pixels; the
    header and phone tab bar are their own layers that stay put; a product card's photo glides to the product page
    (vb-product-photo). Short on purpose: navigation must never feel slower. Off for reduced motion. */

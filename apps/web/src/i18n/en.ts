@@ -833,6 +833,18 @@ export const en = {
   'brand.home': 'VoxBooths home',
   'product.addedShort': 'Added',
   'hero.carousel': 'slideshow',
+  'drawer.added': 'Added to your bag',
+  'drawer.close': 'Close',
+  'drawer.qty': 'Qty {count}',
+  'drawer.bagOne': 'Your bag has 1 item.',
+  'drawer.bagMany': 'Your bag has {count} items.',
+  'drawer.checkout': 'Checkout',
+  'drawer.viewBag': 'View bag',
+  'drawer.keepShopping': 'Keep shopping',
+  'recent.title': 'Recently viewed',
+  'recent.clear': 'Clear',
+  'cart.savedTitle': 'Your saved items',
+  'cart.topRated': 'Top rated by buyers',
 } as const
 
 export type MessageKey = keyof typeof en

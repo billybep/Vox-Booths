@@ -3,6 +3,8 @@ import { Suspense, useEffect, type ReactNode } from 'react'
 import { SessionProvider } from '../state/session'
 import { CartProvider } from '../state/cart'
 import { SavedProvider } from '../state/saved'
+import { RecentProvider } from '../state/recent'
+import { BagDrawerProvider } from './BagDrawer'
 import { useRouterBridge } from '../lib/router'
 import { LocaleProvider } from '../i18n'
 import type { Locale } from '../i18n/config'
@@ -31,8 +33,8 @@ function LinkInterceptor() {
 }
 
 export function Providers({ children, locale = 'en' }: { children: ReactNode; locale?: Locale }) {
-  return <LocaleProvider locale={locale}><SessionProvider><CartProvider><SavedProvider>
+  return <LocaleProvider locale={locale}><SessionProvider><CartProvider><SavedProvider><RecentProvider><BagDrawerProvider>
     <Suspense fallback={null}><LinkInterceptor /></Suspense>
     {children}
-  </SavedProvider></CartProvider></SessionProvider></LocaleProvider>
+  </BagDrawerProvider></RecentProvider></SavedProvider></CartProvider></SessionProvider></LocaleProvider>
 }
