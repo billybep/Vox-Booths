@@ -3,6 +3,7 @@
 // Plain <a href> links are upgraded to client-side navigation by <LinkInterceptor /> (see components/Providers).
 import { usePathname, useSearchParams, useRouter } from 'next/navigation'
 import { useEffect } from 'react'
+import { pageTransition } from '../motion/pageTransition'
 
 let routerRef = null
 export function useRouterBridge() {
@@ -19,7 +20,7 @@ export function useRoute() {
 
 export const href = (path) => path
 export const navigate = (path, { replace = false } = {}) => {
-  if (routerRef) replace ? routerRef.replace(path) : routerRef.push(path)
+  if (routerRef) replace ? routerRef.replace(path) : pageTransition(() => routerRef.push(path))
   else if (typeof window !== 'undefined') replace ? window.location.replace(path) : (window.location.href = path)
 }
 

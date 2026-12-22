@@ -103,6 +103,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Header fix: the desktop search box sits in a size container of the leftover space, so it never covers the main nav (English desktop shows the search icon, Arabic and tablet keep the box); admin featured-schedule e2e uses dates relative to today | #208 |
 | Cleanup: removes `apps/web/hdr/*.png`, check screenshots committed by mistake in #208 | #210 |
 | Page speed: self-hosted fonts (`src/fonts.css`, `public/fonts`, same family names, Latin preloaded), 1x logo/mark files, accurate hero `sizes`, AVIF; Netlify CDN caches public storefront HTML 60 s per `vb_lang` (never account/bag/checkout/orders/auth/dashboards); Arabic heading inner text keeps the heading font | #211 |
+| Motion: View Transitions page fade (header and tab bar stay; card photo glides to the product page; 600 ms cap; off without the API or with reduced motion), add-to-bag bump/pop and "Added" tick (`src/motion/useBump.ts`), Lenis removed for native scrolling; `Providers.tsx` | #213 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
