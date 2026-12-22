@@ -1,5 +1,6 @@
-// MOCK-BACKED: the Next Bazaar Day hero shows two photos (1/2, 2/2) in the same box: buttons on tablet and desktop,
-// swipe on phones, no layout shift, both images load. Set VB_HERO_SHOTS=<dir> to also save screenshots.
+// MOCK-BACKED: the Next Bazaar Day hero shows two photos (1/2, 2/2) in the same box: they change on their own every
+// 6 s with no pause control (also while hovered, still automatic after an arrow or swipe, off for reduced motion), buttons on tablet and
+// desktop, swipe on phones, no layout shift, both images load. Set VB_HERO_SHOTS=<dir> to also save screenshots.
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setupBrowserSuite, hydrated } from '../support/browser.mjs'
@@ -8,7 +9,7 @@ const suite = await setupBrowserSuite()
 after(() => suite.close?.())
 const shots = process.env.VB_HERO_SHOTS
 const hero = (page) => page.locator('section[aria-labelledby="hero-title"]')
-const counter = async (page, scope) => ((await scope.locator('[aria-live="polite"]').filter({ visible: true }).first().textContent()) || '').replace(/\s+/g, '').replace('Photo', '')
+const counter = async (page, scope) => ((await scope.locator('p[aria-live]').filter({ visible: true }).first().textContent()) || '').replace(/\s+/g, '').replace('Photo', '')
 const visibleSrc = (page) => page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="hero-title"] img')].filter((i) => getComputedStyle(i).opacity === '1').map((i) => decodeURIComponent(i.currentSrc || i.src)))
 const allLoaded = (page) => page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="hero-title"] img')].every((i) => i.complete && i.naturalWidth > 0))
 
@@ -28,6 +29,35 @@ describe('hero slides (mock-backed)', { skip: suite.skip }, () => {
     await page.getByRole('button', { name: 'Previous photo' }).click(); await page.waitForTimeout(900)
     assert.equal(await counter(page, hero(page)), '1/2')
     assert.ok(await allLoaded(page)); assert.deepEqual(errors, [])
+  })
+
+  test('autoplay: the photos change on their own, keep going after an arrow, and there is no pause control', async () => {
+    const { page, errors } = await suite.open('/', { width: 1280, height: 800 })
+    await hydrated(page, 'button[aria-label="Next photo"]')
+    assert.equal(await counter(page, hero(page)), '1/2')
+    assert.equal(await hero(page).getByRole('button', { name: /pause|play/i }).count(), 0)
+    assert.equal(await hero(page).locator('p[aria-live]').first().getAttribute('aria-live'), 'off', 'no announcement every 6 s')
+    await page.waitForTimeout(7000)
+    assert.equal(await counter(page, hero(page)), '2/2')
+    await page.waitForTimeout(6500)
+    assert.equal(await counter(page, hero(page)), '1/2', 'wraps back to photo 1')
+    await page.getByRole('button', { name: 'Next photo' }).click()
+    assert.equal(await counter(page, hero(page)), '2/2')
+    assert.equal(await hero(page).locator('p[aria-live]').first().getAttribute('aria-live'), 'polite', 'a manual change is announced')
+    await page.waitForTimeout(7000)
+    assert.equal(await counter(page, hero(page)), '1/2', 'still automatic after the visitor used an arrow')
+    assert.deepEqual(errors, [])
+  })
+
+  test('autoplay: keeps going while the pointer rests on the hero, and never runs with reduced motion', async () => {
+    const { page } = await suite.open('/', { width: 1280, height: 800 })
+    await hydrated(page, 'button[aria-label="Next photo"]')
+    await hero(page).hover(); await page.waitForTimeout(7000)
+    assert.equal(await counter(page, hero(page)), '2/2', 'hovering does not stop the slideshow')
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload()
+    await hydrated(page, 'button[aria-label="Next photo"]')
+    await page.mouse.move(5, 790); await page.waitForTimeout(7000)
+    assert.equal(await counter(page, hero(page)), '1/2')
   })
 
   test('phone: swipe left/right changes the photo; a vertical swipe does not', async () => {

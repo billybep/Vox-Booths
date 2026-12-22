@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Image from 'next/image'
 import { href } from '../lib/router'
@@ -18,6 +18,8 @@ export interface HeroLiveMaker { shop: HomeShop; live: boolean; activity?: strin
 /** An extra hero photo shown after the maker photo. `position` is Tailwind object-position classes (crop focus). */
 export interface HeroPhoto { src: string; alt: string; position?: string }
 const DEFAULT_POSITION = 'object-[50%_60%] min-[40rem]:object-[48%_55%] lg:object-[50%_58%]'
+/** How long each photo stays before the next one fades in on its own. */
+export const HERO_AUTOPLAY_MS = 6000
 
 export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: { event: BazaarEvent | null; heroMaker: HeroMaker | null; maker?: HeroLiveMaker; morePhotos?: HeroPhoto[] }) {
   const t = useT(), locale = useIntlLocale(), rtl = useDir() === 'rtl'
@@ -27,7 +29,19 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
   // Slide 1 is the maker photo; further photos crossfade in the same full-bleed box (no layout change).
   const slides: HeroPhoto[] = [...(heroMaker ? [{ src: heroMaker.photo, alt: heroMaker.alt }] : []), ...morePhotos]
   const [slide, setSlide] = useState(0)
-  const go = (d: number) => setSlide((i) => (i + d + slides.length) % slides.length)
+  // The photos change on their own every HERO_AUTOPLAY_MS, with no control to turn that off and no pause on hover
+  // (product owner's request: the hero covers most of a desktop screen, so a hover pause looked like no autoplay). An
+  // arrow or a swipe still changes the photo and restarts the wait. Nothing changes while the tab is hidden. Visitors
+  // who ask the system for less motion get no autoplay. Screen readers hear the counter only after a manual change.
+  const [auto, setAuto] = useState(true)
+  const [manual, setManual] = useState(false)
+  useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAuto(false) }, [])
+  useEffect(() => {
+    if (!auto || slides.length < 2) return
+    const timer = setTimeout(() => { if (!document.hidden) { setManual(false); setSlide((i) => (i + 1) % slides.length) } }, HERO_AUTOPLAY_MS)
+    return () => clearTimeout(timer)
+  }, [auto, slide, slides.length])
+  const go = (d: number) => { setManual(true); setSlide((i) => (i + d + slides.length) % slides.length) }
   const touch = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; touch.current = t ? { x: t.clientX, y: t.clientY } : null }
   const onTouchEnd = (e: React.TouchEvent) => {
@@ -40,7 +54,7 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
   const arrow = 'btn-reset hidden size-11 items-center justify-center rounded-full bg-surface/90 text-navy shadow-[0_4px_14px_rgba(11,26,48,.12)] hover:bg-surface ' + focusRing
   const controls = slides.length > 1 && <div className="flex items-center gap-2">
     <button type="button" className={arrow + ' min-[40rem]:inline-flex'} aria-label={t('hero.prev')} onClick={() => go(-1)}><ChevronLeft size={20} aria-hidden="true" className={flipRtl} /></button>
-    <p className="m-0 rounded-full bg-surface/90 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-navy" aria-live="polite"><span className="vb-sr-only">{t('hero.photo')} </span><bdi dir="ltr">{slide + 1}/{slides.length}</bdi></p>
+    <p className="m-0 rounded-full bg-surface/90 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-navy" aria-live={manual ? 'polite' : 'off'}><span className="vb-sr-only">{t('hero.photo')} </span><bdi dir="ltr">{slide + 1}/{slides.length}</bdi></p>
     <button type="button" className={arrow + ' min-[40rem]:inline-flex'} aria-label={t('hero.nextPhoto')} onClick={() => go(1)}><ChevronRight size={20} aria-hidden="true" className={flipRtl} /></button>
   </div>
   // One full-bleed photo behind the whole hero. From 640px a horizontal overlay fades it into cream behind
@@ -55,7 +69,7 @@ export function NextBazaarDayHero({ event, heroMaker, maker, morePhotos = [] }: 
     </div>
     <a href={href('/shop/' + maker.shop.slug)} className={'inline-flex min-h-11 items-center rounded text-[13px] font-semibold text-vb-blue-text no-underline hover:underline min-[40rem]:text-[14px] ' + focusRing}>{t('hero.walkIn')}&nbsp;<TextArrow /></a>
   </div>
-  return <section aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-cream">
+  return <section aria-labelledby="hero-title" aria-roledescription={slides.length > 1 ? t('hero.carousel') : undefined} className="relative isolate overflow-hidden bg-cream">
     <div className="relative h-[240px] min-[40rem]:absolute min-[40rem]:inset-0 min-[40rem]:h-auto" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {/* The photo box starts under the solid cream (from 640px), which shifts the market's centre into the right part.
           Its width (100% / 70% / 76% of the screen) is what `sizes` tells the browser, so it fetches no larger file than it shows. */}
