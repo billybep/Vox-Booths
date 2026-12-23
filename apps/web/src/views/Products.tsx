@@ -58,28 +58,47 @@ function FilterPanel({ filters, set, categories, idPrefix }: { filters: Filters;
   </div>
 }
 
-// Dollars in the inputs; integer cents in the URL and the API.
+// Dollars in the inputs; integer cents in the URL and the API. The range applies on its own like every other filter:
+// a moment after typing stops, when a field loses focus, or on Enter. Quick ranges apply at once.
+const PRICE_DELAY_MS = 700
+const PRICE_PRESETS: [number | undefined, number | undefined][] = [[undefined, 2500], [2500, 5000], [5000, 10000], [10000, undefined]]
 function PriceFilter({ filters, set, idPrefix, legend }: { filters: Filters; set: SetFilters; idPrefix: string; legend: string }) {
-  const t = useT()
+  const t = useT(), locale = useLocale()
   const [min, setMin] = useState(centsToInput(filters.minPriceCents)), [max, setMax] = useState(centsToInput(filters.maxPriceCents)), [error, setError] = useState('')
-  useEffect(() => { setMin(centsToInput(filters.minPriceCents)); setMax(centsToInput(filters.maxPriceCents)); setError('') }, [filters.minPriceCents, filters.maxPriceCents])
-  const apply = (e: FormEvent) => {
-    e.preventDefault()
-    const lo = parseDollars(min), hi = parseDollars(max)
+  // Each field follows its own URL value only when that value changes (Clear all, a chip, a quick range, Back), so
+  // applying the minimum never wipes a maximum that is still being typed.
+  useEffect(() => { setMin(centsToInput(filters.minPriceCents)); setError('') }, [filters.minPriceCents])
+  useEffect(() => { setMax(centsToInput(filters.maxPriceCents)); setError('') }, [filters.maxPriceCents])
+  const apply = (lowText = min, highText = max) => {
+    const lo = parseDollars(lowText), hi = parseDollars(highText)
     if (lo === undefined || hi === undefined) return setError(t('products.priceFormat'))
     if (lo != null && hi != null && lo > hi) return setError(t('products.priceOrder'))
-    setError(''); set({ minPriceCents: lo ?? undefined, maxPriceCents: hi ?? undefined })
+    setError('')
+    if ((lo ?? undefined) !== filters.minPriceCents || (hi ?? undefined) !== filters.maxPriceCents) set({ minPriceCents: lo ?? undefined, maxPriceCents: hi ?? undefined })
   }
+  // Typing: apply once the visitor pauses. The timer restarts with every keystroke.
+  useEffect(() => {
+    if (min === centsToInput(filters.minPriceCents) && max === centsToInput(filters.maxPriceCents)) return
+    const timer = setTimeout(() => apply(), PRICE_DELAY_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [min, max])
   const input = 'mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-outline bg-surface px-2.5 text-[15px] text-ink'
-  return <form onSubmit={apply} noValidate aria-labelledby={idPrefix + '-price'} className="m-0">
+  return <form onSubmit={(e: FormEvent) => { e.preventDefault(); apply() }} noValidate aria-labelledby={idPrefix + '-price'} className="m-0">
     <p id={idPrefix + '-price'} className={legend}>{t('products.price')}</p>
+    <div className="mb-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t('products.priceQuick')}>
+      {PRICE_PRESETS.map(([lo, hi]) => {
+        const active = filters.minPriceCents === lo && filters.maxPriceCents === hi
+        return <button key={`${lo}-${hi}`} type="button" aria-pressed={active} onClick={() => set(active ? { minPriceCents: undefined, maxPriceCents: undefined } : { minPriceCents: lo, maxPriceCents: hi })}
+          className={'btn-reset min-h-9 rounded-full border px-3 text-[13px] font-semibold ' + (active ? 'border-ink bg-ink text-surface' : 'border-outline bg-surface text-ink hover:border-ink')}>{priceLabel(lo, hi, locale)}</button>
+      })}
+    </div>
     <div className="flex items-end gap-2">
-      <label className="min-w-0 flex-1 text-[13px] text-muted">{t('products.min')}<input id={idPrefix + '-price-min'} inputMode="decimal" placeholder="0" value={min} onChange={(e) => setMin(e.target.value)} aria-invalid={!!error} className={input} /></label>
+      <label className="min-w-0 flex-1 text-[13px] text-muted">{t('products.min')}<input id={idPrefix + '-price-min'} inputMode="decimal" enterKeyHint="search" placeholder="0" value={min} onChange={(e) => setMin(e.target.value)} onBlur={() => apply()} aria-invalid={!!error} className={input} /></label>
       <span aria-hidden="true" className="pb-3 text-muted">–</span>
-      <label className="min-w-0 flex-1 text-[13px] text-muted">{t('products.max')}<input id={idPrefix + '-price-max'} inputMode="decimal" placeholder={t('products.any')} value={max} onChange={(e) => setMax(e.target.value)} aria-invalid={!!error} className={input} /></label>
+      <label className="min-w-0 flex-1 text-[13px] text-muted">{t('products.max')}<input id={idPrefix + '-price-max'} inputMode="decimal" enterKeyHint="search" placeholder={t('products.any')} value={max} onChange={(e) => setMax(e.target.value)} onBlur={() => apply()} aria-invalid={!!error} className={input} /></label>
     </div>
     <FieldError message={error} />
-    <button type="submit" className="vbx-btn-outline mt-2 min-h-11 w-full">{t('products.applyPrice')}</button>
   </form>
 }
 

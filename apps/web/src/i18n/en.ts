@@ -274,7 +274,6 @@ export const en = {
   'products.min': 'Min ($)',
   'products.max': 'Max ($)',
   'products.any': 'Any',
-  'products.applyPrice': 'Apply price',
   'products.priceFormat': 'Enter amounts like 25 or 25.50, up to $100,000.',
   'products.priceOrder': 'The maximum must be at least the minimum.',
   'products.filters': 'Filters',
@@ -845,6 +844,10 @@ export const en = {
   'recent.clear': 'Clear',
   'cart.savedTitle': 'Your saved items',
   'cart.topRated': 'Top rated by buyers',
+  'products.priceQuick': 'Quick price ranges',
+  'search.recent': 'Recent searches',
+  'search.clearRecent': 'Clear',
+  'search.browse': 'Browse categories',
 } as const
 
 export type MessageKey = keyof typeof en
