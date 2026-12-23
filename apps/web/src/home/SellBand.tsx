@@ -1,5 +1,6 @@
 'use client'
 import Image from 'next/image'
+import { imageSrcProps } from '../lib/mediaImage'
 import { href } from '../lib/router'
 import { eyebrow, pillPrimary } from './ui'
 import { WordReveal } from '../motion/WordReveal'
@@ -18,7 +19,7 @@ export function SellBand({ photo }: { photo: { src: string | null; alt: string }
   return <section aria-labelledby="sell-title" className="mx-auto mt-6 max-w-[1240px] px-4 md:mt-4 md:px-6">
     <div className="relative isolate flex flex-col overflow-hidden rounded-2xl bg-cream md:min-h-[340px] md:flex-row md:items-center">
       <div className="relative h-[200px] md:absolute md:inset-y-0 md:end-0 md:h-auto md:w-[45%]">
-        <Image src={img.src} alt={img.alt}
+        <Image {...imageSrcProps(img.src)} alt={img.alt}
           fill sizes="(min-width: 1280px) 560px, (min-width: 768px) 45vw, 100vw" className="object-cover object-[60%_45%] md:object-[58%_50%]" />
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-14 bg-[linear-gradient(to_bottom,transparent,var(--color-cream))] md:inset-y-0 md:start-0 md:end-auto md:h-auto md:w-[45%] md:bg-[linear-gradient(to_right,var(--color-cream)_0%,color-mix(in_srgb,var(--color-cream)_70%,transparent)_35%,transparent_100%)] md:rtl:bg-[linear-gradient(to_left,var(--color-cream)_0%,color-mix(in_srgb,var(--color-cream)_70%,transparent)_35%,transparent_100%)]" />
       </div>

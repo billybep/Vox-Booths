@@ -73,6 +73,18 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
   const turnstileSiteKey = e.TURNSTILE_SITE_KEY?.trim() || '', turnstileSecretKey = e.TURNSTILE_SECRET_KEY?.trim() || ''
   if (!!turnstileSiteKey !== !!turnstileSecretKey) problems.push('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together (or both left empty to turn CAPTCHA off)')
 
+  // Media storage (Cloudflare R2 or any S3). All or nothing: a half-filled set would save photos nobody can open.
+  const s3Vars = ['S3_BUCKET', 'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_PUBLIC_BASE_URL'] as const
+  const s3Set = s3Vars.filter((k) => e[k]?.trim())
+  if (s3Set.length && s3Set.length < s3Vars.length) problems.push(`Media storage needs all of ${s3Vars.join(', ')} (or none, to save files on the API's own disk). Missing: ${s3Vars.filter((k) => !e[k]?.trim()).join(', ')}`)
+  for (const [k, label] of [['S3_ENDPOINT', 'the bucket endpoint, like https://<account>.r2.cloudflarestorage.com'], ['S3_PUBLIC_BASE_URL', 'the public address of the bucket, like https://media.example.com or https://pub-….r2.dev']] as const) {
+    const raw = e[k]?.trim()
+    if (!raw) continue
+    let url: URL | null = null
+    try { url = new URL(raw) } catch { /* reported below */ }
+    if (!url || url.protocol !== 'https:' || url.search || url.hash) problems.push(`${k} must be ${label} (https, no query)`)
+  }
+
   if (problems.length) throw new Error('Unsafe API configuration:\n- ' + [...new Set(problems)].join('\n- '))
 
   const database = loadDatabaseConfig(e)
