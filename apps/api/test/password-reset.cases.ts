@@ -18,7 +18,7 @@ sql.unsafe = () => { throw new Error('Raw SQL is forbidden in this suite') }
 const forbidden = mock(async () => { throw new Error('External calls are forbidden in this suite') })
 mock.module('../src/lib/env', () => ({ env: { webUrl: 'http://web.test', refreshTtlSec: 60, cookieSameSite: 'Lax', cookieSecure: false, passwordResetEnabled: false } }))
 mock.module('../src/lib/db', () => ({ sql, uid: (p: string) => `${p}_fixture`, audit: mock(async () => {}), getSettings: async () => ({}), DEFAULT_SETTINGS: {}, textArray: (v: unknown) => v, j: (v: unknown) => v }))
-mock.module('../src/lib/services', () => ({ sendMail: mock(async () => {}), mailLayout: (_t: string, b: string) => b, stripe: forbidden, stripeEnabled: () => false, storeFile: forbidden, verifyStripeSignature: forbidden, UPLOAD_DIR: '' }))
+mock.module('../src/lib/services', () => ({ sendMail: mock(async () => {}), mailLayout: (_t: string, b: string) => b, stripe: forbidden, stripeEnabled: () => false, storeFile: forbidden, verifyStripeSignature: forbidden, verifyStripeWebhook: forbidden, UPLOAD_DIR: '' }))
 globalThis.fetch = forbidden as unknown as typeof fetch
 
 const { Router, ApiError } = await import('../src/lib/http')

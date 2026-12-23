@@ -85,18 +85,26 @@ export async function stripe(path: string, params: Record<string, any> = {}, met
     throw new StripeRequestError(true, controller.signal.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_CONNECTION_ERROR')
   } finally {clearTimeout(timeout)}
 }
-export async function verifyStripeSignature(payload: string, header: string | null) {
-  if (!env.stripeWebhookSecret || !header) return false
+/** Platform endpoint ("Your account" events) signature. */
+export async function verifyStripeSignature(payload: string, header: string | null, secret = env.stripeWebhookSecret) {
+  if (!secret || !header) return false
   const parts = header.split(',').map(p => p.trim())
   const timestamps = parts.filter(p => p.startsWith('t=')).map(p => p.slice(2))
   const signatures = parts.filter(p => p.startsWith('v1=')).map(p => p.slice(3)).filter(s => /^[0-9a-f]{64}$/i.test(s))
   if (timestamps.length !== 1 || !/^\d+$/.test(timestamps[0] || '') || !signatures.length) return false
   const t = timestamps[0]!, seconds = Number(t)
   if (!Number.isSafeInteger(seconds) || Math.abs(Date.now()/1000 - seconds) > 300) return false
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.stripeWebhookSecret), { name:'HMAC', hash:'SHA-256' }, false, ['verify'])
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name:'HMAC', hash:'SHA-256' }, false, ['verify'])
   const data = new TextEncoder().encode(`${t}.${payload}`)
   for (const sig of signatures) if (await crypto.subtle.verify('HMAC', key, Buffer.from(sig,'hex'), data)) return true
   return false
+}
+/** Which Stripe endpoint signed a delivery. Stripe sends connected-account events (a seller's `account.updated`) to a
+ *  separate "Connected accounts" endpoint with its own signing secret, STRIPE_CONNECT_WEBHOOK_SECRET (optional). */
+export async function verifyStripeWebhook(payload: string, header: string | null): Promise<'platform' | 'connect' | null> {
+  if (await verifyStripeSignature(payload, header)) return 'platform'
+  if (env.stripeConnectWebhookSecret && await verifyStripeSignature(payload, header, env.stripeConnectWebhookSecret)) return 'connect'
+  return null
 }
 
 // ---------------- Email (Resend) ----------------

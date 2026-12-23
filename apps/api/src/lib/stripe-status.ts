@@ -4,7 +4,7 @@ import type { StripeCall } from './stripe-tax'
 
 export type Check = { key: string; label: string; ok: boolean; detail: string }
 export interface StripeStatusEnv {
-  stripeSecretKey: string; stripeWebhookSecret: string; stripeTestPublishableKey: string; stripeTestAccountId: string
+  stripeSecretKey: string; stripeWebhookSecret: string; stripeConnectWebhookSecret?: string; stripeTestPublishableKey: string; stripeTestAccountId: string
   stripeTestCredentialDigest: string; paymentSafetyEnabled: boolean; premiumPriceId: string; taxEnabled: boolean
 }
 
@@ -19,6 +19,7 @@ export function configChecks(e: StripeStatusEnv, configVerified: boolean): Check
     { key: 'secretKey', label: 'Secret key (Railway)', ok: secret === 'test', detail: { test: 'Test mode key.', live: 'LIVE key: VoxBooths refuses it. Use the test key.', missing: 'Not set.', invalid: 'Not a Stripe secret key.' }[secret]! },
     { key: 'publishableKey', label: 'Publishable key', ok: pk === 'test', detail: { test: 'Test mode key.', live: 'LIVE key: use the pk_test_ key.', missing: 'Not set.', invalid: 'Not a Stripe publishable key.' }[pk]! },
     { key: 'webhookSecret', label: 'Webhook signing secret', ok: /^whsec_/.test(e.stripeWebhookSecret), detail: e.stripeWebhookSecret ? (/^whsec_/.test(e.stripeWebhookSecret) ? 'Set.' : 'Not a whsec_ value.') : 'Not set.' },
+    { key: 'connectWebhookSecret', label: 'Connected accounts webhook secret', ok: /^whsec_/.test(e.stripeConnectWebhookSecret || ''), detail: e.stripeConnectWebhookSecret ? (/^whsec_/.test(e.stripeConnectWebhookSecret) ? 'Set.' : 'Not a whsec_ value.') : 'Not set: seller payout status will not update after Stripe onboarding.' },
     { key: 'accountId', label: 'Expected account id', ok: /^acct_[A-Za-z0-9]+$/.test(e.stripeTestAccountId), detail: e.stripeTestAccountId || 'Not set.' },
     { key: 'configVerified', label: 'Test configuration verified', ok: configVerified, detail: configVerified ? 'Keys match the pinned digest.' : 'STRIPE_TEST_CREDENTIAL_DIGEST does not match the keys.' },
     { key: 'paymentSafety', label: 'Payments switched on', ok: e.paymentSafetyEnabled, detail: e.paymentSafetyEnabled ? 'PAYMENT_SAFETY_ENABLED=true.' : 'PAYMENT_SAFETY_ENABLED is off.' },

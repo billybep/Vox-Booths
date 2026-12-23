@@ -96,7 +96,7 @@ mock.module('../src/lib/db', () => ({
 mock.module('../src/lib/services', () => ({
   sendMail, mailLayout: (_title: string, body: string) => body,
   stripe: forbiddenExternal, stripeEnabled: () => false, storeFile: forbiddenExternal,
-  verifyStripeSignature: forbiddenExternal, UPLOAD_DIR: '',
+  verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',
 }))
 globalThis.fetch = forbiddenExternal as unknown as typeof fetch
 const { handle } = await import('../src/index')
