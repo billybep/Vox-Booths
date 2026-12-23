@@ -44,3 +44,25 @@ describe('MEDIA_URL_ALLOWLIST', () => {
     expect(() => loadEnv({ NODE_ENV: 'test', MEDIA_URL_ALLOWLIST: value })).toThrow('MEDIA_URL_ALLOWLIST entries must be exact https origins')
   })
 })
+
+describe('media storage configuration (Cloudflare R2 / S3)', () => {
+  const base = { NODE_ENV: 'test' }
+  const r2 = { S3_BUCKET: 'voxbooths-media', S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com', S3_ACCESS_KEY_ID: 'AKIDEXAMPLE', S3_SECRET_ACCESS_KEY: 'example-secret-value', S3_PUBLIC_BASE_URL: 'https://media.example.com/' }
+  test('none set: files stay on the API disk', () => {
+    expect(loadEnv(base).s3.bucket).toBe('')
+  })
+  test('all five set: accepted, public address without a trailing slash', () => {
+    const s3 = loadEnv({ ...base, ...r2 }).s3
+    expect(s3).toMatchObject({ bucket: 'voxbooths-media', endpoint: 'https://acc123.r2.cloudflarestorage.com', publicBaseUrl: 'https://media.example.com' })
+  })
+  test('a half-filled set is refused and names what is missing, never a value', () => {
+    let message = ''
+    try { loadEnv({ ...base, S3_BUCKET: 'voxbooths-media', S3_SECRET_ACCESS_KEY: 'example-secret-value' }) } catch (err) { message = String(err) }
+    expect(message).toContain('Missing: S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_PUBLIC_BASE_URL')
+    expect(message).not.toContain('example-secret-value')
+  })
+  test('endpoint and public address must be https', () => {
+    expect(() => loadEnv({ ...base, ...r2, S3_PUBLIC_BASE_URL: 'http://media.example.com' })).toThrow(/S3_PUBLIC_BASE_URL must be/)
+    expect(() => loadEnv({ ...base, ...r2, S3_ENDPOINT: 'acc123.r2.cloudflarestorage.com' })).toThrow(/S3_ENDPOINT must be/)
+  })
+})
