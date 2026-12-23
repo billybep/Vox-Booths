@@ -8,7 +8,7 @@ export function Stars({ value, size = 14, label = true, count }: { value: number
   const t = useT()
   if (value == null) return null
   const full = Math.round(value)
-  return <span className="vb-stars" aria-label={count != null ? t('stars.ratedCount', { value, count }) : t('stars.rated', { value })}>
+  return <span className="vb-stars" role="img" aria-label={count != null ? t('stars.ratedCount', { value, count }) : t('stars.rated', { value })}>
     {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} fill={i <= full ? 'currentColor' : 'none'} aria-hidden="true" />)}
     {label && <b>{Number(value).toFixed(1)}</b>}{count != null && <small>({count})</small>}
   </span>
