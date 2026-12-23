@@ -1,6 +1,7 @@
 'use client'
 // My Shop Dashboard › Overview. Every figure comes from GET /api/seller/dashboard; nothing is estimated here.
 import { useState, type ComponentType, type ReactNode } from 'react'
+import { SalesInsights } from '../components/SalesInsights'
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Circle, ClipboardList, Clock, CreditCard, DollarSign, ExternalLink, Heart, Link2, MessageCircle, Package, Plus, Repeat, Store, Truck, Users } from 'lucide-react'
 import { api } from '../api'
 import { useResource } from '../lib/useResource'
@@ -30,6 +31,7 @@ const STEP_COPY: Record<string, { label: string; detail: string; url: string }> 
   booth: { label: 'Personalize your booth', detail: 'Add your logo, cover photo, tagline and About the Maker story.', url: '/studio/booth' },
   verification: { label: 'Verify your identity', detail: 'Our team reviews your details.', url: '/studio/verification' },
   payouts: { label: 'Connect payouts', detail: 'Stripe sends your earnings to your bank.', url: '/studio/payouts' },
+  plan: { label: 'Choose your plan', detail: 'Stay on the free Starter Booth or upgrade to Premium Booth.', url: '/studio/plan' },
   product: { label: 'Publish your first product', detail: 'With at least 3 photos, a price and shipping details.', url: '/studio/products/new' },
   storeHours: { label: 'Set your store hours', detail: 'Buyers see when your booth is open.', url: '/studio/store-hours' },
   bazaarDay: { label: 'Claim a booth at a Bazaar Day', detail: 'Join the next live market day.', url: '/studio/bazaar-days' },
@@ -169,6 +171,7 @@ function OverviewView({ d, welcome }: { d: any; welcome: boolean }) {
 
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-6">
       <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+        {d.insights && <Panel title="Sales insights"><SalesInsights data={d.insights} productLink={(p) => '/studio/products/' + p.productId} /></Panel>}
         <Panel title="Recent orders" action={<PanelLink to="/studio/orders">Manage orders</PanelLink>}>
           {d.recentOrders.length ? <>
             {/* Tablet and desktop: table */}

@@ -3,7 +3,8 @@
 // number or buyer email) and refunds one shop order at a time with POST /api/admin/orders/:id/refunds
 // { vendorOrderId, amountCents, reason } (orders:refund). Totals, fees, payouts and refund limits come from the API.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, ExternalLink, Store, Truck } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Download, ExternalLink, Store, Truck } from 'lucide-react'
+import { ADMIN_ORDER_COLUMNS, adminOrderRows, csvFileName, downloadCsv, toCsv } from '../lib/csv'
 import { can, checkoutState, COMPLETED_VENDOR_STATUSES, OPEN_VENDOR_STATUSES } from '@voxbazaar/shared'
 import { api } from '../api'
 import { useResource, fieldErrors } from '../lib/useResource'
@@ -67,7 +68,10 @@ function OrdersPage() {
             <div role="group" aria-label="Filter orders" className="scroll-row -mx-4 flex gap-2 px-4 md:mx-0 md:px-0">
               {FILTERS.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="vbx-chip shrink-0">{l}<span className="text-xs font-medium opacity-75">{counts[k]}</span></button>)}
             </div>
-            <SearchField label="Search orders" value={input} onChange={setInput} placeholder="Order number or buyer email" className="md:max-w-md" />
+            <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+              <SearchField label="Search orders" value={input} onChange={setInput} placeholder="Order number or buyer email" className="md:max-w-md" />
+              {shown.length > 0 && <button type="button" className="vbx-btn-outline min-h-12" onClick={() => downloadCsv(csvFileName('marketplace-orders'), toCsv(adminOrderRows(shown), ADMIN_ORDER_COLUMNS))}><Download size={16} aria-hidden="true" /> Download CSV</button>}
+            </div>
           </div>
           <p aria-live="polite" className="m-0 mt-3 text-sm text-muted">{res.loading ? 'Searching…' : `${shown.length} of ${list.length} orders${q ? ` matching “${q}”` : ''}${list.length >= 200 ? ' (newest 200)' : ''}`}</p>
           {shown.length === 0 ? <p className="m-0 mt-3 rounded-xl bg-canvas px-4 py-6 text-center text-sm text-muted">{q ? 'No orders match this search. Try the full order number or email.' : list.length ? 'No orders in this view.' : 'No orders yet. They appear here after checkout.'}</p> : <>

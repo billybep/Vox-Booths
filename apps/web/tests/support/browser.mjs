@@ -75,8 +75,8 @@ export async function setupBrowserSuite() {
   const browser = await pw.chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
   const contexts = []
 
-  async function open(path, { width = 1440, height = 900, storage } = {}) {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 768, hasTouch: width < 1024 })
+  async function open(path, { width = 1440, height = 900, storage, colorScheme } = {}) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 768, hasTouch: width < 1024, ...(colorScheme ? { colorScheme } : {}) })
     contexts.push(context)
     if (offline) await context.route('**/*', async route => {
       const url = new URL(route.request().url())

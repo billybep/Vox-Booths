@@ -2,6 +2,7 @@
 // Marketplace Admin › Overview. Numbers come from GET /api/admin/stats; the seller and listing breakdowns
 // are counted from GET /api/admin/sellers and /api/admin/products, loaded only for roles allowed to read them.
 import type { ComponentType, ReactNode } from 'react'
+import { SalesInsights } from '../components/SalesInsights'
 import { ArrowRight, ChevronRight, ClipboardCheck, DollarSign, Flag, Package, Store, UserRoundCheck, Users } from 'lucide-react'
 import { can, STAFF_ROLE_LABEL } from '@voxbazaar/shared'
 import { api } from '../api'
@@ -61,6 +62,7 @@ export function AdminOverview() {
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-6">
           <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+            {s.insights && <Panel title="Sales insights"><SalesInsights data={s.insights} /></Panel>}
             <Panel title="Needs attention">
               {open.length ? <ul className="m-0 flex list-none flex-col p-0">
                 {open.map((q) => <li key={q.to}><a href={href(q.to)} className="flex min-h-14 items-center gap-3 border-b border-line text-sm no-underline last:border-0 hover:text-vb-link">

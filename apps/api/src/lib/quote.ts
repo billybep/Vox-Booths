@@ -6,8 +6,9 @@ import { shopSummary } from './catalog'
 export interface QuoteLine { productId: string; variant?: string | null; personalization?: string | null; quantity: number }
 export interface QuoteInput { items?: QuoteLine[]; destination?: { state?: string; zip?: string }; delivery?: Record<string, 'ship' | 'pickup'> }
 
-/** shippingOverrides: per-shop shipping from live rates (lib/live-rates.ts), never from the client body. */
-export async function buildQuote({ items = [], destination = {}, delivery = {} }: QuoteInput, tx: Tx = sql, shippingOverrides: Record<string, number> = {}) {
+/** shippingOverrides: per-shop shipping from live rates (lib/live-rates.ts), never from the client body.
+ *  taxOverrides: per-shop tax from Stripe Tax (lib/stripe-tax.ts); used only when every shop has one, else the state rates. */
+export async function buildQuote({ items = [], destination = {}, delivery = {} }: QuoteInput, tx: Tx = sql, shippingOverrides: Record<string, number> = {}, taxOverrides: Record<string, number> | null = null) {
   const settings = await getSettings(tx)
   const ids = [...new Set(items.map((i) => String(i.productId)))]
   const rows = ids.length ? await tx`
@@ -42,6 +43,7 @@ export async function buildQuote({ items = [], destination = {}, delivery = {} }
   }
 
   const rate = destination.state ? settings.fallbackTaxRates[destination.state] ?? 0.06 : null
+  const stripeTax = !!taxOverrides && [...groups.keys()].length > 0 && [...groups.keys()].every((k) => Number.isSafeInteger(taxOverrides[k]) && taxOverrides[k]! >= 0)
   const shops = [...groups.entries()].map(([shopId, lines]) => {
     const meta = shopsMeta.get(shopId), cfg = meta.shop_shipping
     const subtotalCents = lines.reduce((a, l) => a + l.lineCents, 0)
@@ -49,7 +51,7 @@ export async function buildQuote({ items = [], destination = {}, delivery = {} }
     const free = cfg.flatRateCents === 0 || (cfg.freeOverCents != null && subtotalCents >= cfg.freeOverCents)
     const live = method === 'ship' && !free && Number.isInteger(shippingOverrides[shopId])
     const shippingCents = method === 'pickup' || free ? 0 : live ? shippingOverrides[shopId]! : cfg.flatRateCents
-    const taxCents = rate == null ? 0 : Math.round((subtotalCents + shippingCents) * rate)
+    const taxCents = stripeTax ? taxOverrides![shopId]! : rate == null ? 0 : Math.round((subtotalCents + shippingCents) * rate)
     const processingDays = lines.reduce((m, l) => [Math.max(m[0], l.processingDays[0]), Math.max(m[1], l.processingDays[1])], [0, 0])
     const shop = shopSummary({ id: shopId, slug: meta.s_slug, name: meta.s_name, city: meta.s_city, state: meta.s_state, logo: meta.s_logo, brand_color: meta.s_brand_color, founding: meta.s_founding, shipping: cfg, verification_status: meta.s_verification_status })
     return { shopId, shop, items: lines, delivery: method, pickupAvailable: !!cfg.pickup, freeOverCents: cfg.freeOverCents, flatRateCents: cfg.flatRateCents,
@@ -58,5 +60,5 @@ export async function buildQuote({ items = [], destination = {}, delivery = {} }
   })
   const sum = (k: 'subtotalCents' | 'shippingCents' | 'taxCents' | 'totalCents') => shops.reduce((a, s) => a + s[k], 0)
   return { currency: 'USD', shops, errors, itemsCents: sum('subtotalCents'), shippingCents: sum('shippingCents'), taxCents: sum('taxCents'), totalCents: sum('totalCents'),
-    taxEstimated: rate == null, taxRegion: destination.state || null, platformFeeRate: settings.platformFeeRate }
+    taxEstimated: !stripeTax && rate == null, taxSource: (stripeTax ? 'stripe' : 'rates') as 'stripe' | 'rates', taxRegion: destination.state || null, platformFeeRate: settings.platformFeeRate }
 }

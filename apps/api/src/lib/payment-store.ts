@@ -34,6 +34,8 @@ export interface PaymentTransaction {
   updateAccount(id: string, status: string): Promise<boolean>
   /** New-seller payout hold: when this shop's transfers may be sent (ISO), or null for no hold. Optional for test stores. */
   payoutHoldUntil?(shopId: string): Promise<string | null>
+  /** Chargeback protection (migration 0024): true while the shop has an open or lost dispute. Optional for test stores. */
+  disputeHold?(shopId: string): Promise<boolean>
   audit(actor: string, action: string): Promise<void>
 }
 export interface RefundRow { id: string; order_id: string; vendor_order_id: string; amount_cents: number; reason: string; actor: string; provider_ref: string }
@@ -49,6 +51,15 @@ export interface PaymentStore {
 /** Lock order for all financial writers: parent order, vendor order(s), operation. */
 export class SqlPaymentTransaction implements PaymentTransaction {
   constructor(private raw: Tx) {}
+  async disputeHold(shopId: string) {
+    // Savepoint: before 0024 the table is missing, and that must not abort the surrounding transfer transaction.
+    try {
+      return await (this.raw as any).savepoint(async (sp: Tx) => {
+        const [r] = await sp`select 1 from seller_disputes where shop_id = ${shopId} and status in ('open', 'lost') limit 1`
+        return !!r
+      })
+    } catch (e: any) { if (e?.errno === '42P01' || e?.code === '42P01') return false; throw e }
+  }
   async payoutHoldUntil(shopId: string) {
     const [s] = await this.raw`select value from settings where key = 'payoutHold'`
     const setting = readPayoutHold(s?.value)

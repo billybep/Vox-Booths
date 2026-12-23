@@ -55,7 +55,7 @@ mock.module('../src/lib/db', () => ({
 mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbiddenExternal }))
 mock.module('../src/lib/services', () => ({
   stripe: forbiddenExternal, stripeEnabled: () => false, sendMail, mailLayout: (_t: string, body: string) => body,
-  storeFile: forbiddenExternal, verifyStripeSignature: forbiddenExternal, UPLOAD_DIR: '',
+  storeFile: forbiddenExternal, verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',
 }))
 globalThis.fetch = forbiddenExternal as unknown as typeof fetch
 const { handle } = await import('../src/index')

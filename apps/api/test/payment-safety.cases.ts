@@ -75,6 +75,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
     result = []
   } else if (text.startsWith('select u.email from shops')) {
     result = []
+  } else if (text.startsWith("select to_regclass('shipments')")) {
+    result = [{ labels: false }] // a database before migration 0022
   } else {
     throw new Error(`Unexpected fixture SQL: ${text}`)
   }
@@ -110,7 +112,7 @@ mock.module('../src/lib/db', () => ({ sql, uid: () => 'fixture-id', audit, getSe
 mock.module('../src/lib/quote', () => ({ buildQuote }))
 mock.module('../src/lib/services', () => ({
   stripe, stripeEnabled: () => !!config.stripeSecretKey, sendMail, mailLayout: (_title: string, body: string) => body,
-  storeFile: forbiddenExternal, verifyStripeSignature: forbiddenExternal, UPLOAD_DIR: '',
+  storeFile: forbiddenExternal, verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',
 }))
 // This route-contract suite mocks the durable service boundary. The actual service
 // and transaction/recovery behavior are exercised in durable-payments.cases.ts.

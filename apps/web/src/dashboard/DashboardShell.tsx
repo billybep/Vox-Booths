@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { BadgeCheck, CalendarDays, ClipboardCheck, Clock, CreditCard, DollarSign, ExternalLink, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, Radio, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
+import { BadgeCheck, CalendarDays, ClipboardCheck, Clock, CreditCard, DollarSign, ExternalLink, Gem, Flag, FolderKanban, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Menu, MessageCircle, Package, Radio, ScrollText, ShieldCheck, SlidersHorizontal, Star, Store, Tags, Truck, UserRound, UserRoundCheck, Users, X } from 'lucide-react'
 import { can, STAFF_ROLE_LABEL } from '@voxbazaar/shared'
 import { useSession } from '../state/session'
 import { href, navigate } from '../lib/router'
@@ -26,6 +26,7 @@ const sellerNavigation: NavGroup[] = [
   { title: 'Settings', items: [
     { label: 'Shipping', url: '/studio/shipping', icon: Truck },
     { label: 'Store hours', url: '/studio/store-hours', icon: Clock },
+    { label: 'Plan', url: '/studio/plan', icon: Gem },
     { label: 'Payouts', url: '/studio/payouts', icon: CreditCard },
     { label: 'Verification', url: '/studio/verification', icon: BadgeCheck },
     { label: 'Account', url: '/studio/settings', icon: UserRound },
@@ -35,6 +36,8 @@ export const adminNavigation: NavItem[] = [
   { label: 'Overview', url: '/admin', icon: LayoutDashboard, perm: 'stats:read' },
   { label: 'Sellers & verification', url: '/admin/sellers', icon: UserRoundCheck, perm: 'sellers:read' },
   { label: 'Orders & refunds', url: '/admin/orders', icon: ClipboardCheck, perm: 'orders:read' },
+  { label: 'Shipments', url: '/admin/shipments', icon: Truck, perm: 'orders:read' },
+  { label: 'Chargebacks', url: '/admin/disputes', icon: ShieldCheck, perm: 'orders:read' },
   { label: 'Listings', url: '/admin/products', icon: Package, perm: 'products:moderate' },
   { label: 'Reports & reviews', url: '/admin/reports', icon: Flag, perm: 'reports:manage' },
   { label: 'Users & staff', url: '/admin/users', icon: Users, perm: 'users:manage' },
@@ -42,6 +45,7 @@ export const adminNavigation: NavItem[] = [
   { label: 'Site images', url: '/admin/site-images', icon: ImageIcon, perm: 'settings:manage' },
   { label: 'Bazaar Days', url: '/admin/bazaar-days', icon: CalendarDays, perm: 'settings:manage' },
   { label: 'Finance', url: '/admin/finance', icon: DollarSign, perm: 'finance:read' },
+  { label: 'Stripe', url: '/admin/stripe', icon: CreditCard, perm: 'settings:manage' },
   { label: 'Settings', url: '/admin/settings', icon: SlidersHorizontal, perm: 'settings:manage' },
   { label: 'Audit log', url: '/admin/audit', icon: ScrollText, perm: 'audit:read' },
 ]
@@ -51,7 +55,7 @@ const ADMIN_GROUPS: [string, string[]][] = [
   ['Marketplace', ['/admin', '/admin/bazaar-days']],
   ['Sellers & catalog', ['/admin/sellers', '/admin/products', '/admin/reports', '/admin/categories']],
   ['Content management', ['/admin/site-images']],
-  ['Orders & money', ['/admin/orders', '/admin/finance']],
+  ['Orders & money', ['/admin/orders', '/admin/shipments', '/admin/disputes', '/admin/finance']],
   ['Administration', ['/admin/users', '/admin/settings', '/admin/audit']],
 ]
 
@@ -62,7 +66,7 @@ function Sidebar({ name, groups, isActive, onNavigate, onClose }: { name: string
   return <div className="flex h-full flex-col">
     <div className="flex items-center justify-between gap-2 px-5 pb-4 pt-5">
       <a href={href('/')} aria-label="VoxBooths marketplace home" className="flex items-center gap-2.5 no-underline">
-        <picture className="shrink-0"><source srcSet="/images/voxbooths-mark.webp" type="image/webp" /><img src="/images/voxbooths-mark.png" alt="" width={256} height={256} className="block h-10 w-10" /></picture>
+        <picture className="shrink-0"><source srcSet="/images/voxbooths-mark-96.webp 96w, /images/voxbooths-mark.webp 256w" sizes="40px" type="image/webp" /><img src="/images/voxbooths-mark.png" alt="" width={256} height={256} className="block h-10 w-10" /></picture>
         <span><b className="block font-display text-[19px] leading-none tracking-[-.04em] text-[light-dark(#102448,#ECEEF2)]">VoxBooths</b><small className="mt-1 block text-[11px] font-semibold uppercase tracking-[.1em] text-muted">{name}</small></span>
       </a>
       {onClose && <button type="button" onClick={onClose} aria-label="Close navigation" className="btn-reset grid size-11 place-items-center rounded-lg hover:bg-hover"><X size={21} /></button>}

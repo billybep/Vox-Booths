@@ -326,7 +326,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .vb-global-vendor-switch select { display: block; width: 100%; min-height: 42px; border: 1px solid light-dark(#bccce3, #313b4a); background: light-dark(white, #151515); border-radius: 9px; padding: 8px 11px; color: light-dark(#213d64, #b2d4ff); font-size: 12px; }
 .vb-global-vendor-switch small { font-size: 10px; line-height: 1.5; color: light-dark(#586d88, #96adca); }
 .vb-global-product-origin { font-size: 13px; color: light-dark(#59718b, #91abc7); margin-bottom: 10px; }
-.vb-commerce-muted { color: light-dark(#657387, #98a7bc); font-size: 12px; line-height: 1.6; margin: 8px 0 16px; }
+.vb-commerce-muted { color: light-dark(#5B6B80, #98a7bc); font-size: 12px; line-height: 1.6; margin: 8px 0 16px; }
 .vb-dash-form select,.vb-commerce-form select { max-width: 100%; }
 @media(max-width:740px) {
   .vb-global-filters { padding: 12px; }

@@ -20,11 +20,12 @@ const storeHours = JSON.parse(readFileSync(new URL('./store-hours.additive.json'
 const follows = JSON.parse(readFileSync(new URL('./follows.additive.json', import.meta.url), 'utf8'))
 const live = JSON.parse(readFileSync(new URL('./live.additive.json', import.meta.url), 'utf8'))
 const shipping = JSON.parse(readFileSync(new URL('./shipping.additive.json', import.meta.url), 'utf8'))
+const sellerSubscription = JSON.parse(readFileSync(new URL('./seller-subscription.additive.json', import.meta.url), 'utf8'))
 const sellerMoney = JSON.parse(readFileSync(new URL('./seller-money.additive.json', import.meta.url), 'utf8'))
 const sellerOnboarding = JSON.parse(readFileSync(new URL('./seller-onboarding.additive.json', import.meta.url), 'utf8'))
 const reviewPhotos = JSON.parse(readFileSync(new URL('./review-photos.additive.json', import.meta.url), 'utf8'))
 const boothBazaarDays = JSON.parse(readFileSync(new URL('./booth-bazaar-days.additive.json', import.meta.url), 'utf8'))
-const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes, ...live.routes, ...shipping.routes, ...reviewPhotos.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
+const routeMatchers = [...backendRoutes.routes, ...checkoutSafety.routes, ...staffMfa.routes, ...siteImages.routes, ...bazaarDays.routes, ...storeHours.routes, ...follows.routes, ...live.routes, ...shipping.routes, ...sellerSubscription.routes, ...reviewPhotos.routes].map((r) => { const [method, path] = r.split(' '); return { route: r, method, re: new RegExp('^' + path.replace(/:[^/]+/g, '[^/]+') + '$') } })
 const matchRoute = (method, path) => routeMatchers.find((r) => r.method === method && r.re.test(path))
 
 /** Every API call the web client makes: http.<verb>('path' + id) or `template/${id}`, plus the client's own refresh. */
@@ -50,8 +51,7 @@ describe('web client ↔ backend routes (contract)', () => {
   test('backend routes the web never calls are the known server-only ones', () => {
     const used = new Set(clientCalls().map((c) => { const [m, p] = c.split(' '); return matchRoute(m, p)?.route }))
     const unused = backendRoutes.routes.filter((r) => !used.has(r))
-    // The reset-request route remains a uniform 503 until approved mail delivery exists; no web control should call it.
-    assert.deepEqual(unused.sort(), ['GET /api/health', 'GET /uploads/:name', 'POST /api/auth/password-reset', 'POST /api/webhooks/stripe'], 'a new backend route may need UI support')
+    assert.deepEqual(unused.sort(), ['GET /api/health', 'GET /uploads/:name', 'POST /api/webhooks/stripe'], 'a new backend route may need UI support')
   })
 })
 

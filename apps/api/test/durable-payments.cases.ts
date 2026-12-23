@@ -74,7 +74,7 @@ const fakeFetch=mock(async(input:any,init:RequestInit={})=>{
   return transport(url,init)
 })
 globalThis.fetch=fakeFetch as unknown as typeof fetch
-const {verifyStripeSignature,stripe,StripeRequestError}=await import('../src/lib/services')
+const {verifyStripeSignature,verifyStripeWebhook,stripe,StripeRequestError}=await import('../src/lib/services')
 const {createSellerTransferService}=await import('../src/lib/transfers')
 const {createStripeWebhookProcessor}=await import('../src/lib/stripe-webhooks')
 const {refundVendorOrder}=await import('../src/routes/seller')
@@ -96,8 +96,8 @@ function event(type='payment_intent.succeeded',id='evt_fixture'){
   return {id,type,livemode:false,data:{object:{id:'pi_fixture',amount:1160,amount_received:1160,currency:'usd',latest_charge:'ch_fixture',metadata:{order_id:'order-fixture'},
     status:type.endsWith('succeeded')?'succeeded':type.endsWith('canceled')?'canceled':'requires_payment_method'}}}
 }
-async function signature(raw:string,t=String(Math.floor(Date.now()/1000))){
-  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(config.stripeWebhookSecret),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+async function signature(raw:string,t=String(Math.floor(Date.now()/1000)),secret=config.stripeWebhookSecret){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign'])
   const sig=Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(t+'.'+raw))).toString('hex')
   return `t=${t},v1=${sig}`
 }
@@ -105,7 +105,7 @@ async function deliver(e:any,processor=webhook){const raw=JSON.stringify(e);retu
 async function queue(){await store.transaction(async tx=>{const o=await tx.lockOrder('order-fixture');const vo=await tx.lockVendorOrder('vo-fixture');await transfers.enqueue(tx,vo,o.payment)})}
 const postCount=()=>requests.filter(r=>r.method==='POST'&&r.url.pathname==='/v1/transfers').length
 beforeEach(()=>{
-  store.reset();fixtures();config.paymentSafetyEnabled=true;config.stripeSecretKey='sk_test_unit_fixture';config.stripeWebhookSecret='whsec_unit_fixture';config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)
+  store.reset();fixtures();config.paymentSafetyEnabled=true;config.stripeSecretKey='sk_test_unit_fixture';config.stripeWebhookSecret='whsec_unit_fixture';config.stripeConnectWebhookSecret='';config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)
   rawCalls.length=0;providerTransfers.length=0;providerRefunds.length=0;requests.length=0;fakeFetch.mockClear();notify.mockClear();transport=defaultTransport
   accountState={id:'acct_fixture',payouts_enabled:true,capabilities:{transfers:'active'},requirements:{}}
   transfers=createSellerTransferService(store,stripe,()=>store.clock)
@@ -262,6 +262,39 @@ describe('durable webhook receipts and business transitions',()=>{
   })
 })
 
+describe('Connected accounts webhook endpoint (STRIPE_CONNECT_WEBHOOK_SECRET)',()=>{
+  const CONNECT='whsec_connect_unit_fixture'
+  const viaConnect=async(e:any)=>{const raw=JSON.stringify(e);const p=createStripeWebhookProcessor(store,verifyStripeWebhook,notify,()=>store.clock,stripe);return p(raw,await signature(raw,undefined,CONNECT))}
+  const account=(id='evt_connect_account')=>({id,type:'account.updated',livemode:false,account:'acct_fixture',data:{object:{id:'acct_fixture',payouts_enabled:true,capabilities:{transfers:'active'}}}})
+  beforeEach(()=>{store.data.accounts.get('shop-fixture').status='onboarding'})
+  test('the endpoint that signed a delivery is told apart; the Connect secret is refused while unset',async()=>{
+    const raw=JSON.stringify(account())
+    expect(await verifyStripeWebhook(raw,await signature(raw))).toBe('platform')
+    expect(await verifyStripeWebhook(raw,await signature(raw,undefined,CONNECT))).toBeNull()
+    await expect(viaConnect(account())).rejects.toMatchObject({status:400,code:'BAD_SIGNATURE'})
+    expect(store.data.accounts.get('shop-fixture').status).toBe('onboarding')
+    config.stripeConnectWebhookSecret=CONNECT
+    expect(await verifyStripeWebhook(raw,await signature(raw,undefined,CONNECT))).toBe('connect')
+    expect(await verifyStripeWebhook(raw,await signature(raw,undefined,'whsec_other'))).toBeNull()
+  })
+  test('a seller account.updated from the Connect endpoint activates payouts after re-reading the account',async()=>{
+    config.stripeConnectWebhookSecret=CONNECT
+    expect(await viaConnect(account())).toEqual({received:true})
+    expect(store.data.accounts.get('shop-fixture').status).toBe('active')
+    expect(requests.map(r=>`${r.method} ${r.url.pathname}`)).toEqual(['GET /v1/accounts/acct_fixture'])
+  })
+  test('the Connect endpoint cannot mark orders paid or carry platform events',async()=>{
+    config.stripeConnectWebhookSecret=CONNECT
+    const paid={...event('payment_intent.succeeded','evt_connect_paid'),account:'acct_fixture'}
+    expect(await viaConnect(paid)).toEqual({received:true})
+    expect(store.data.receipts.get('evt_connect_paid')?.outcome).toBe('ignored')
+    expect(store.data.orders.get('order-fixture').payment.status).toBe('requires_payment')
+    expect(notify).not.toHaveBeenCalled()
+    await expect(viaConnect({...event('payment_intent.succeeded','evt_connect_noacct')})).rejects.toMatchObject({status:400,code:'STRIPE_ACCOUNT_MISMATCH'})
+    expect(requests).toHaveLength(0)
+  })
+})
+
 
 describe('persistent seller transfer operations',()=>{
   test('one frozen operation yields one provider transfer and durable receipt',async()=>{
@@ -413,6 +446,16 @@ describe('persistent seller transfer operations',()=>{
     store.holds.set('shop-fixture',new Date(store.clock+86_400_000).toISOString())
     await transfers.recover(10)
     expect(store.data.operations.get('vo-fixture')!.last_error_code).not.toBe('PAYOUT_HOLD')
+  })
+  test('an open or lost chargeback holds the shop\'s transfer with its frozen amount until staff resolve it',async()=>{
+    fixtures('paid');await queue()
+    const frozen=structuredClone(store.data.operations.get('vo-fixture')!)
+    store.disputed.add('shop-fixture')
+    expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'});expect(postCount()).toBe(0)
+    expect(store.data.operations.get('vo-fixture')).toMatchObject({state:'pending',attempt_count:0,last_error_code:'DISPUTE_HOLD',amount_cents:frozen.amount_cents,idempotency_key:frozen.idempotency_key})
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'none'}]);expect(postCount()).toBe(0)
+    store.disputed.delete('shop-fixture')
+    expect(await transfers.recover(10)).toEqual([{vendorOrderId:'vo-fixture',action:'succeeded'}]);expect(postCount()).toBe(1)
   })
   test('legacy completed orders without an operation are never automatically paid',async()=>{
     fixtures('paid');expect(await transfers.process('vo-fixture')).toMatchObject({action:'none'})

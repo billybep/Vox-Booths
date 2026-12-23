@@ -69,6 +69,22 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
   const checkoutRateLimitPerIp = whole('CHECKOUT_RATE_LIMIT_PER_IP', 30, 0, 100000)
   const checkoutRateLimitPerIdentity = whole('CHECKOUT_RATE_LIMIT_PER_IDENTITY', 10, 0, 100000)
 
+  // CAPTCHA on sign-in and sign-up (Cloudflare Turnstile): both keys or neither, so the pages never ask for a check the API cannot verify.
+  const turnstileSiteKey = e.TURNSTILE_SITE_KEY?.trim() || '', turnstileSecretKey = e.TURNSTILE_SECRET_KEY?.trim() || ''
+  if (!!turnstileSiteKey !== !!turnstileSecretKey) problems.push('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together (or both left empty to turn CAPTCHA off)')
+
+  // Media storage (Cloudflare R2 or any S3). All or nothing: a half-filled set would save photos nobody can open.
+  const s3Vars = ['S3_BUCKET', 'S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'S3_PUBLIC_BASE_URL'] as const
+  const s3Set = s3Vars.filter((k) => e[k]?.trim())
+  if (s3Set.length && s3Set.length < s3Vars.length) problems.push(`Media storage needs all of ${s3Vars.join(', ')} (or none, to save files on the API's own disk). Missing: ${s3Vars.filter((k) => !e[k]?.trim()).join(', ')}`)
+  for (const [k, label] of [['S3_ENDPOINT', 'the bucket endpoint, like https://<account>.r2.cloudflarestorage.com'], ['S3_PUBLIC_BASE_URL', 'the public address of the bucket, like https://media.example.com or https://pub-….r2.dev']] as const) {
+    const raw = e[k]?.trim()
+    if (!raw) continue
+    let url: URL | null = null
+    try { url = new URL(raw) } catch { /* reported below */ }
+    if (!url || url.protocol !== 'https:' || url.search || url.hash) problems.push(`${k} must be ${label} (https, no query)`)
+  }
+
   if (problems.length) throw new Error('Unsafe API configuration:\n- ' + [...new Set(problems)].join('\n- '))
 
   const database = loadDatabaseConfig(e)
@@ -89,6 +105,7 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
     trustedProxyHops: trustedProxyHops!,
     stripeSecretKey: e.STRIPE_SECRET_KEY || '',
     stripeWebhookSecret: e.STRIPE_WEBHOOK_SECRET || '',
+    stripeConnectWebhookSecret: e.STRIPE_CONNECT_WEBHOOK_SECRET || '',
     stripeTestPublishableKey: e.STRIPE_TEST_PUBLISHABLE_KEY || '',
     stripeTestAccountId: e.STRIPE_TEST_ACCOUNT_ID || '',
     stripeTestCredentialDigest: e.STRIPE_TEST_CREDENTIAL_DIGEST || '',
@@ -98,6 +115,9 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
     checkoutReservationMinutes,
     checkoutRateLimitPerIp,
     checkoutRateLimitPerIdentity,
+    // Password-reset emails. Off until the mail worker (vb_mailer) and Resend are running: docs/PASSWORD_RESET_SETUP.md.
+    passwordResetEnabled: e.PASSWORD_RESET_ENABLED === 'true',
+    turnstile: { siteKey: turnstileSiteKey, secretKey: turnstileSecretKey },
     resendApiKey: e.RESEND_API_KEY || '',
     mailFrom: e.MAIL_FROM || 'VoxBooths <orders@voxbazaar.com>',
     s3: { bucket: e.S3_BUCKET || '', endpoint: e.S3_ENDPOINT || '', accessKeyId: e.S3_ACCESS_KEY_ID || '', secretAccessKey: e.S3_SECRET_ACCESS_KEY || '', publicBaseUrl: (e.S3_PUBLIC_BASE_URL || '').replace(/\/$/, '') },

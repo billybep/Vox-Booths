@@ -33,7 +33,7 @@ test('local pickup is appended, and the line never starts or ends with a separat
 
 test('the maker card renders the shared meta line instead of assembling it inline', () => {
   const cards = src('apps/web/src/components/Cards.tsx')
-  assert.match(cards, /shopMetaLine\(shop\)/)
+  assert.match(cards, /shopMetaLine\(shop[,)]/)
   // The old inline sentence, which could print `undefined`, is gone.
   assert.doesNotMatch(cards, /\{shop\.productCount\}/)
   assert.doesNotMatch(cards, /productCount === 1 \? 'item' : 'items'/)

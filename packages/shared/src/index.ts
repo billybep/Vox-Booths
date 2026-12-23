@@ -116,13 +116,14 @@ export const formatDate = (iso?: string | Date | null, opts: Intl.DateTimeFormat
  * `undefined`. The count in particular is only printed when the API sent one and it is above zero: /api/home used to
  * omit `productCount` entirely, which rendered as "Kitchen & dining · items".
  */
-export const shopMetaLine = (shop: { category?: string | null; productCount?: number | null; shipping?: { pickup?: boolean } | null }) => {
+/** `labels` lets a translated page supply its own item count and pickup words; English is the default. */
+export const shopMetaLine = (shop: { category?: string | null; productCount?: number | null; shipping?: { pickup?: boolean } | null }, labels?: { items: (count: number) => string; pickup: string }) => {
   const count = Number(shop?.productCount)
   return [
     // A booth category may be free text or a slug; categoryLabel handles both and never renders a slug.
     categoryLabel(shop?.category),
-    Number.isFinite(count) && count > 0 ? `${count} ${count === 1 ? 'item' : 'items'}` : '',
-    shop?.shipping?.pickup ? 'Local pickup' : '',
+    Number.isFinite(count) && count > 0 ? (labels ? labels.items(count) : `${count} ${count === 1 ? 'item' : 'items'}`) : '',
+    shop?.shipping?.pickup ? (labels ? labels.pickup : 'Local pickup') : '',
   ].filter(Boolean).join(' · ')
 }
 
@@ -191,3 +192,12 @@ export const cityLooksLikeState = (city?: string | null) => {
   if (ALLOWED_CITY_NAMES.has(value)) return false
   return Object.entries(US_STATES).some(([code, name]) => value === code.toLowerCase() || value === name.toLowerCase())
 }
+
+// ---- Seller plans (brief §3; apps/api/src/lib/subscriptions.ts). Prices are integer cents; the API checks Stripe's Price. ----
+export const SELLER_PLANS = {
+  starter: { name: 'Starter Booth', priceCents: 0, interval: null },
+  premium: { name: 'Premium Booth', priceCents: 1999, interval: 'month' },
+} as const
+export type SellerPlan = keyof typeof SELLER_PLANS
+/** Stripe statuses that keep Premium on (past_due is Stripe's retry window). */
+export const PREMIUM_ACTIVE_STATUSES = ['trialing', 'active', 'past_due'] as const

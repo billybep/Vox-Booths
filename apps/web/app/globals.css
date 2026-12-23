@@ -4,6 +4,8 @@
    Preflight is intentionally not imported (see CLAUDE.md). */
 @layer theme, base, legacy, components, utilities;
 
+@import "../src/fonts.css";
+
 @import "tailwindcss/theme.css" layer(theme);
 @import "../src/index.css" layer(legacy);
 @import "../src/dashboard/dashboard.css" layer(legacy);
@@ -132,14 +134,14 @@
     min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--color-vb-blue);
     background: var(--color-vb-blue); color: #fff; font-size: 15px; font-weight: 650; line-height: 1.2; cursor: pointer; text-decoration: none;
   }
-  .vbx-btn:hover { background: var(--color-vb-blue-hover); border-color: var(--color-vb-blue-hover); }
+  @media (hover: hover) { .vbx-btn:hover { background: var(--color-vb-blue-hover); border-color: var(--color-vb-blue-hover); } }
   .vbx-btn:disabled { opacity: .5; cursor: not-allowed; }
   .vbx-btn-outline {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--color-outline);
     background: var(--color-surface); color: var(--color-ink); font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; text-decoration: none;
   }
-  .vbx-btn-outline:hover { border-color: var(--color-vb-blue); color: var(--color-vb-link); }
+  @media (hover: hover) { .vbx-btn-outline:hover { border-color: var(--color-vb-blue); color: var(--color-vb-link); } }
   .vbx-chip {
     display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px;
     border: 1px solid var(--color-outline); background: var(--color-surface); color: var(--color-ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -159,12 +161,45 @@
   .vb-dialog, .vb-modal { animation: vb-dialog-grow var(--vb-duration-base) var(--vb-ease) both; }
 }
 
-/* Lenis smooth scroll (src/motion/SmoothScroll.tsx), from lenis/dist/lenis.css. While Lenis drives the page the
-   browser's own smooth scrolling must be off, or the two fight. */
-html.lenis, html.lenis body { height: auto; }
-html.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis [data-lenis-prevent] { overscroll-behavior: contain; }
-.lenis.lenis-smooth iframe { pointer-events: none; }
+/* Add to bag feedback (src/motion/useBump.ts): the header bag gives a small bounce, its count and the button's
+   "Added" tick pop in. One-off, under half a second, and off for reduced motion (rule below). */
+@keyframes vb-bump { 0% { transform: scale(1) } 30% { transform: scale(1.22) rotate(-8deg) } 60% { transform: scale(0.94) rotate(3deg) } 100% { transform: scale(1) } }
+@keyframes vb-pop { 0% { transform: scale(0.5); opacity: 0 } 60% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }
+@layer components {
+  .vb-bump { animation: vb-bump 450ms var(--vb-ease); }
+  .vb-pop { animation: vb-pop 320ms var(--vb-ease) both; }
+}
+@media (prefers-reduced-motion: reduce) { .vb-bump, .vb-pop { animation: none; } }
+
+/* Mini bag (src/components/BagDrawer.tsx): rises from the bottom on phones, slides in from the end side (right in
+   English, left in Arabic) from 640px. */
+@keyframes vb-drawer-up { from { transform: translateY(100%) } }
+@keyframes vb-drawer-in { from { transform: translateX(100%) } }
+@keyframes vb-drawer-in-rtl { from { transform: translateX(-100%) } }
+@layer components {
+  .vb-drawer-backdrop { animation: vb-dialog-fade var(--vb-duration-slow) var(--vb-ease) both; }
+  .vb-drawer { animation: vb-drawer-up var(--vb-duration-slow) var(--vb-ease) both; }
+  @media (min-width: 40rem) {
+    .vb-drawer { animation-name: vb-drawer-in; }
+    [dir="rtl"] .vb-drawer { animation-name: vb-drawer-in-rtl; }
+  }
+}
+
+/* Page transitions (src/motion/pageTransition.ts, View Transitions API). The page fades and rises a few pixels; the
+   header and phone tab bar are their own layers that stay put; a product card's photo glides to the product page
+   (vb-product-photo). Short on purpose: navigation must never feel slower. Off for reduced motion. */
+@keyframes vb-page-out { to { opacity: 0 } }
+@keyframes vb-page-in { from { opacity: 0; transform: translateY(8px) } }
+::view-transition-old(root) { animation: vb-page-out 140ms var(--vb-ease) both; }
+::view-transition-new(root) { animation: vb-page-in 220ms var(--vb-ease) 60ms both; }
+::view-transition-group(vb-header), ::view-transition-group(vb-tabbar) { animation: none; }
+::view-transition-old(vb-header), ::view-transition-old(vb-tabbar) { display: none; }
+::view-transition-new(vb-header), ::view-transition-new(vb-tabbar) { animation: none; }
+::view-transition-group(vb-product-photo) { animation-duration: 320ms; animation-timing-function: var(--vb-ease); }
+::view-transition-old(vb-product-photo), ::view-transition-new(vb-product-photo) { height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 
 /* Reduced motion: the single place for these rules (previously spread over index.css,
    app.css, dashboard.css, personalizedBooth.css and voxBazaarUX.css).
@@ -181,3 +216,52 @@ html.lenis.lenis-smooth { scroll-behavior: auto !important; }
   }
   .vb-spinner { animation-duration: 2.4s; animation-iteration-count: infinite; }
 }
+
+/* Touch feedback like iOS: no blue tap box (Android/Chrome highlight); instead a quick dim and a slight press-in
+   while the finger is down. Only on touch screens (no hover), so mouse users keep the hover styles. */
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  @media (hover: none) {
+    :where(a, button, [role="button"], summary, label[for]) {
+      -webkit-touch-callout: none;
+      transition: opacity 180ms ease-out, transform 180ms ease-out;
+    }
+    :where(a, button, [role="button"], summary):active:not(:disabled) {
+      opacity: 0.55;
+      transition-duration: 0ms;
+    }
+    :where(.vbx-btn, .vbx-btn-outline, .vbx-chip, nav[data-bottom-nav] a):active:not(:disabled) {
+      transform: scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(a, button, [role="button"], summary):active { transform: none !important; }
+  }
+}
+
+/* Arabic storefront (html lang="ar" dir="rtl", src/i18n). Unlayered on purpose: it must win over the legacy layer and the
+   utilities. Inter and Fraunces have no Arabic letters, so Arabic uses IBM Plex Sans Arabic (its Latin letters keep brand
+   and product names tidy). Letter-spacing is reset because spacing pulls joined Arabic letters apart. Sections kept in
+   English (My Shop Dashboard, Marketplace Admin) carry lang="en" and are untouched. */
+:lang(ar) {
+  /* Latin letters (brand, maker and product names) keep Inter and Fraunces; Arabic letters fall through to Plex. */
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Fraunces', 'IBM Plex Sans Arabic', Georgia, serif;
+  font-family: var(--font-sans);
+}
+:lang(ar) :where(h1, h2, h3, h4, .font-display, .font-sans, .vb-brand strong, .vb-promise-list span, .vb-plan strong, .vb-rating-summary strong, .vb-commerce-summary h3) {
+  font-family: var(--font-display);
+}
+/* Text wrapped inside a heading (<bdi> around a maker or event name, the word-reveal spans) keeps the heading's font:
+   without this the :lang(ar) rule above would give every inner element the body font. */
+:lang(ar) :where(h1, h2, h3, h4, .font-display) * {
+  font-family: inherit;
+}
+/* English islands inside an Arabic page (the dashboards) get the English fonts back: custom properties inherit. */
+:root:lang(ar) [lang="en"] {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  font-family: var(--font-sans);
+}
+:lang(ar), :lang(ar) * { letter-spacing: normal; }
+:lang(ar) :where(.uppercase) { text-transform: none; }

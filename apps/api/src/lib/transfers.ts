@@ -4,6 +4,7 @@ import { requirePaymentSafety, expectedStripeLivemode } from './payment-policy'
 import { paymentStore, type PaymentStore, type PaymentTransaction, type TransferOperation, type TransferState } from './payment-store'
 import { assertShopAccess, shopAllows } from './shop-policy'
 import { PAYOUT_HOLD_CODE, payoutHeld } from './payout-hold'
+import { DISPUTE_HOLD_CODE } from './disputes'
 
 const LEASE_MS = 120_000
 /**
@@ -67,6 +68,9 @@ export function createSellerTransferService(store: PaymentStore = paymentStore, 
         if (tx.payoutHoldUntil && payoutHeld(await tx.payoutHoldUntil(vo.shop_id), now())) {
           op.last_error_code = PAYOUT_HOLD_CODE; await tx.saveOperation(op); return null
         } // New-seller hold: stays pending with its frozen amount; transfer recovery sends it on its first run after the hold ends.
+        if (tx.disputeHold && await tx.disputeHold(vo.shop_id)) {
+          op.last_error_code = DISPUTE_HOLD_CODE; await tx.saveOperation(op); return null
+        } // Chargeback protection: held while the shop has an open or lost dispute; sent once staff resolve it.
         const refunds = await tx.refundTotal(id)
         const valid = complete(vo.status) && order.payment?.status === 'paid' && order.payment.provider === 'stripe' &&
           !order.payment.reconciliationRequired && !order.payment.refundReconciliationRequired && !order.payment.pendingRefund && refunds === 0 &&

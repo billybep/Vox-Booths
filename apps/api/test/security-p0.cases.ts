@@ -25,6 +25,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
     result = orders.has(values[0]) ? [vendorOrder(values[0])] : []
   } else if (text.startsWith('select * from refunds') || text.startsWith('select vendor_order_id, product_id from reviews')) {
     result = []
+  } else if (text.startsWith("select to_regclass('shipments')")) {
+    result = [{ labels: false }]
   } else if (text.startsWith('select id from orders where buyer_id =')) {
     result = [...orders.values()].filter(o => o.buyer_id === values[0] || (text.includes('or email =') && o.email === values[1])).map(o => ({ id: o.id }))
   } else if (text.startsWith('select id from orders')) {
@@ -65,6 +67,8 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
       o.buyer_id === u.id || (text.includes('or o.email = u.email') && o.email === u.email)).length }))
   } else if (text.startsWith('select count(*)::int as orders')) {
     result = [{ orders: orders.size, gmv: 10000 }]
+  } else if (text.startsWith('select vo.items, vo.subtotal_cents')) {
+    result = [] // sales insights rows (lib/analytics.ts); aggregate only
   } else if (text.includes('as fees from vendor_orders')) {
     result = [{ fees: 500 }]
   } else if (text.includes('as sellers, count(*)')) {
@@ -92,7 +96,7 @@ mock.module('../src/lib/db', () => ({
 mock.module('../src/lib/services', () => ({
   sendMail, mailLayout: (_title: string, body: string) => body,
   stripe: forbiddenExternal, stripeEnabled: () => false, storeFile: forbiddenExternal,
-  verifyStripeSignature: forbiddenExternal, UPLOAD_DIR: '',
+  verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',
 }))
 globalThis.fetch = forbiddenExternal as unknown as typeof fetch
 const { handle } = await import('../src/index')

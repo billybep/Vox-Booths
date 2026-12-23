@@ -1,25 +1,42 @@
 import { fail } from './http'
 import { cardIntentMatches } from './stripe-payment-profile'
-import { stripe, verifyStripeSignature } from './services'
+import { stripe, verifyStripeWebhook } from './services'
 import { expectedStripeLivemode, requirePaymentSafety } from './payment-policy'
 import { paymentStore, type PaymentStore, type WebhookReceipt } from './payment-store'
 import { releaseReservation } from './checkout-safety'
 import { notifyPaid } from '../routes/orders'
+import { DISPUTE_EVENTS } from './disputes'
 
 const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v
 const idOf = (v: any) => typeof v === 'string' ? v : v?.id
 
-export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe) {
+/** Seller plan events (lib/subscriptions.ts). Loaded lazily so the payment tests need no subscription store. */
+export type SubscriptionSync = (subscriptionId: string, eventAt: Date) => Promise<'applied' | 'stale' | 'ignored'>
+const defaultSubscriptionSync: SubscriptionSync = async (id, at) => (await (await import('../routes/subscriptions')).subscriptionServiceForWebhooks()).syncFromStripe(id, at)
+export const SUBSCRIPTION_EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted',
+  'customer.subscription.paused', 'customer.subscription.resumed', 'checkout.session.completed']
+
+/** Chargeback events (lib/disputes.ts, migration 0024). Loaded lazily, like the subscription sync. */
+export type DisputeSync = (dispute: any, livemode: boolean) => Promise<'applied' | 'ignored'>
+const defaultDisputeSync: DisputeSync = async (d, live) => (await import('../routes/disputes')).recordStripeDispute(d, live)
+
+/** true (a plain platform verifier, as in tests) counts as the platform endpoint. */
+type WebhookVerifier = (raw: string, signature: string | null) => Promise<'platform' | 'connect' | boolean | null>
+export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify: WebhookVerifier = verifyStripeWebhook, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync, syncDispute: DisputeSync = defaultDisputeSync) {
   return async (raw: string, signature: string | null) => {
     requirePaymentSafety()
-    if (!await verify(raw, signature)) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
+    const source = await verify(raw, signature)
+    if (!source) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
+    // Connected-accounts endpoint: only a seller account's own events, and only account.updated is acted on.
+    const viaConnect = source === 'connect'
     const event = JSON.parse(raw), obj = event.data?.object
     if (typeof event.id !== 'string' || !event.id.startsWith('evt_') || event.id.length > 255 || typeof event.type !== 'string' ||
         typeof obj?.id !== 'string' || obj.id.length > 255 || typeof event.livemode !== 'boolean') fail(400, 'INVALID_STRIPE_EVENT', 'Invalid Stripe event')
     if (event.livemode !== expectedStripeLivemode()) fail(400, 'STRIPE_MODE_MISMATCH', 'Event environment does not match payment configuration.')
     const paymentEvent = ['payment_intent.succeeded', 'payment_intent.payment_failed', 'payment_intent.canceled'].includes(event.type)
-    if (paymentEvent && event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform payment event.')
+    if (viaConnect && (typeof event.account !== 'string' || !event.account.startsWith('acct_'))) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a connected account event.')
+    if (paymentEvent && event.account != null && !viaConnect) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform payment event.')
     if (event.type === 'account.updated' && event.account != null && event.account !== obj.id) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Account event identity does not match.')
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(canonical(event))))).toString('hex')
     const receipt: WebhookReceipt = { event_id: event.id, event_type: event.type, object_id: obj.id,
@@ -30,6 +47,7 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         if (!prior || prior.payload_sha256 !== hash) fail(409, 'STRIPE_EVENT_CONFLICT', 'Event identity requires review.')
         return null
       }
+      if (viaConnect && event.type !== 'account.updated') { await tx.receiptOutcome(event.id, 'ignored'); return null }
       if (paymentEvent) {
         const orderId = obj.metadata?.order_id
         if (typeof orderId !== 'string' || !obj.id.startsWith('pi_')) fail(400, 'INVALID_STRIPE_EVENT', 'Payment identity is missing.')
@@ -103,6 +121,17 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         if (current.metadata?.shop_id != null && current.metadata.shop_id !== account.shop_id) fail(409, 'STRIPE_ACCOUNT_MISMATCH', 'Account association requires review.')
         const status = current.payouts_enabled && current.capabilities?.transfers === 'active' && !current.requirements?.disabled_reason ? 'active' : 'onboarding'
         await tx.updateAccount(obj.id, status)
+      } else if (SUBSCRIPTION_EVENTS.includes(event.type)) {
+        // Seller plan billing on the platform account. The subscription is re-fetched from Stripe before it is stored.
+        if (event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform subscription event.')
+        const subscriptionId = event.type === 'checkout.session.completed' ? (obj.mode === 'subscription' ? idOf(obj.subscription) : null) : obj.id
+        const created = Number.isSafeInteger(event.created) ? new Date(event.created * 1000) : new Date(now())
+        const outcome = typeof subscriptionId === 'string' ? await syncSubscription(subscriptionId, created) : 'ignored'
+        if (outcome !== 'applied') await tx.receiptOutcome(event.id, 'ignored')
+      } else if (DISPUTE_EVENTS.includes(event.type)) {
+        // A chargeback on a platform charge: record each shop order's share and hold its seller's transfers.
+        if (event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform dispute event.')
+        if (await syncDispute(obj, event.livemode) !== 'applied') await tx.receiptOutcome(event.id, 'ignored')
       } else await tx.receiptOutcome(event.id, 'ignored')
       return null
     })

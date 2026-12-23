@@ -11,11 +11,13 @@ test('EMPTY_CTA uses the official UI terms', () => {
   for (const banned of ['Vendor Studio', 'Admin Dashboard', 'Create Bazaar Booth', 'Vendor Orders']) assert(!ui.includes(banned), banned)
 })
 test('bag and checkout share one empty bag view with Shop All', () => {
-  assert.match(src('views/Cart.tsx'), /<EmptyState icon=\{ShoppingBag\} title="Your bag is empty" body="[^"]+" cta=\{EMPTY_CTA\.shopAll\} \/>/)
+  assert.match(src('views/Cart.tsx'), /<EmptyState icon=\{ShoppingBag\} title=\{t\('cart\.empty'\)\} body=\{t\('cart\.emptyBody'\)\} cta=\{EMPTY_CTA\.shopAll\} \/>/)
+  assert.match(src('i18n/en.ts'), /'cart\.empty': 'Your bag is empty'/)
   assert.match(src('views/Checkout.tsx'), /if \(!cart\.items\.length\) return <div className="vb-container vb-page"><EmptyBag \/><\/div>/)
 })
 test('no orders yet: buyers get Shop All, sellers get the dashboard Products page', () => {
-  assert.match(src('views/Account.tsx'), /title="No orders yet"[^>]*cta=\{EMPTY_CTA\.shopAll\}/)
+  assert.match(src('views/Account.tsx'), /title=\{t\('acct\.noOrders'\)\}[^>]*cta=\{EMPTY_CTA\.shopAll\}/)
+  assert.match(src('i18n/en.ts'), /'acct\.noOrders': 'No orders yet'/)
   for (const f of ['seller/Overview.tsx', 'seller/Orders.tsx']) assert.match(src(f), /title="No orders yet" body="[^"]*Your Booth[^"]*" cta=\{EMPTY_CTA\.dashboardProducts\}/, f)
   assert.match(src('components/ui.tsx'), /dashboardProducts: \{ label: 'Go to Products', href: '\/studio\/products' \}/)
 })
@@ -23,7 +25,8 @@ test('no orders yet: buyers get Shop All, sellers get the dashboard Products pag
 // empty state live on the Shop Local Makers page only.
 test('no makers in a state: state name, Open Your Shop and Shop All, on Shop Local Makers', () => {
   const shop = src('views/Shop.tsx')
-  assert.match(shop, /title=\{`No makers in \$\{STATES\[state\] \|\| state\} yet`\}/)
+  assert.match(shop, /title=\{t\('local\.noneTitle', \{ state: STATES\[state\] \|\| state \}\)\}/)
+  assert.match(src('i18n/en.ts'), /'local\.noneTitle': 'No makers in \{state\} yet'/)
   assert.match(shop, /cta=\{EMPTY_CTA\.openYourShop\} secondary=\{EMPTY_CTA\.shopAll\}/)
   assert.match(shop, /<NoLocalMakers state=\{state\} \/>/)
   assert.doesNotMatch(src('views/Home.tsx'), /Are you one\?/)
@@ -33,7 +36,8 @@ test('Virginia, the pilot state, talks about the Northern Virginia pilot instead
   // "No makers in Virginia yet". The pilot state gets its own message, linked to the Founding Makers offer.
   const shop = src('views/Shop.tsx')
   assert.match(shop, /export const PILOT_STATE = 'VA'/)
-  assert.match(shop, /if \(state === PILOT_STATE\) return <EmptyState[^>]*title="Our pilot starts in Northern Virginia"/)
+  assert.match(shop, /if \(state === PILOT_STATE\) return <EmptyState[^>]*title=\{t\('local\.pilotTitle'\)\}/)
+  assert.match(src('i18n/en.ts'), /'local\.pilotTitle': 'Our pilot starts in Northern Virginia'/)
   assert.match(shop, /cta=\{\{ \.\.\.EMPTY_CTA\.openYourShop, href: '\/sell#founding' \}\}/)
   assert.match(src('views/Sell.tsx'), /id="founding"/)
 })

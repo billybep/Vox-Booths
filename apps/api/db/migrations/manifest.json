@@ -108,5 +108,15 @@
     "id": "0022",
     "name": "0022_shipping_shippo.sql",
     "sha256": "fd3be65b81694aea6552f7f84bfa644b21ef949d05ec72b3cc90e9c83488bd16"
+  },
+  {
+    "id": "0023",
+    "name": "0023_seller_subscriptions.sql",
+    "sha256": "8596aa404ee8df31ed36352debb85bf6a356411d7f481877fdef7aa4afdba371"
+  },
+  {
+    "id": "0024",
+    "name": "0024_seller_disputes.sql",
+    "sha256": "4ef6e25aafeab9bfddf4a34e3e6e01cbbd3453fd124068ddb00d77ea8992bfb6"
   }
 ]

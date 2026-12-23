@@ -1,5 +1,5 @@
-import type { Metadata } from 'next'
+import { localMetadata } from '../../../src/i18n/metadata'
 import type { ReactNode } from 'react'
 
-export const metadata: Metadata = { title: 'Meet the Makers', description: 'Meet the independent makers and small businesses behind every VoxBooths booth.' }
+export const generateMetadata = localMetadata('meta.makers', 'meta.makersDesc')
 export default function Layout({ children }: { children: ReactNode }) { return children }

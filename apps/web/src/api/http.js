@@ -16,12 +16,19 @@ export const httpApi = {
     },
     login: (body) => authenticate('/api/auth/login', body),
     register: (body) => authenticate('/api/auth/register', body),
+    // Whether sign-in needs the security check (Turnstile) and its public site key. Older APIs without the route: off.
+    captcha: () => http.get('/api/auth/captcha', { auth: false }),
+    // Whether reset emails can be requested ({ available }). Older APIs without the GET route: treated as unavailable.
+    passwordResetStatus: () => http.get('/api/auth/password-reset', { auth: false }),
+    requestPasswordReset: (body) => http.post('/api/auth/password-reset', body, { auth: false }),
     logout: () => logoutSession(),
     confirmPasswordReset: (body) => http.post('/api/auth/password-reset/confirm', body, { auth: false }),
   },
   catalog: {
     categories: () => http.get('/api/categories'),
-    products: (query) => http.list('/api/products', { query }).then((r) => ({ items: r.data, total: r.meta?.total ?? r.data.length })),
+    products: (query) => http.list('/api/products', { query }).then((r) => ({ items: r.data, total: r.meta?.total ?? r.data.length, didYouMean: r.meta?.didYouMean ?? null })),
+    // Type-ahead for the header search (routes/catalog.ts): a few products, shops and categories.
+    suggest: (q) => http.get('/api/search/suggest', { query: { q } }),
     product: (slug) => http.get('/api/products/' + encodeURIComponent(slug)),
     shops: (query) => http.get('/api/shops', { query }),
     shop: (slug) => http.get('/api/shops/' + encodeURIComponent(slug)),
@@ -111,6 +118,11 @@ export const httpApi = {
     shipping: () => http.get('/api/seller/shipping'),
     updateShipping: (body) => http.put('/api/seller/shipping', body),
     // Shipping with Shippo (apps/api/src/routes/shipping.ts; tests/contract/shipping.additive.json). kind: 'ship-from' | 'return'.
+    // Seller plan: Starter (free) or Premium $19.99/month via Stripe Billing (apps/api/src/routes/subscriptions.ts).
+    subscription: () => http.get('/api/seller/subscription'),
+    chooseStarter: () => http.post('/api/seller/subscription/starter', {}),
+    subscriptionCheckout: () => http.post('/api/seller/subscription/checkout', {}),
+    subscriptionPortal: () => http.post('/api/seller/subscription/portal', {}),
     shippingSetup: () => http.get('/api/seller/shipping/setup'),
     saveShippingAddress: (kind, body) => http.put('/api/seller/shipping/addresses/' + kind, body),
     deleteShippingAddress: (kind) => http.del('/api/seller/shipping/addresses/' + kind),
@@ -126,6 +138,7 @@ export const httpApi = {
     storeHours: () => http.get('/api/seller/store-hours'),
     updateStoreHours: (body) => http.put('/api/seller/store-hours', body),
     payouts: () => http.get('/api/seller/payouts'),
+    disputes: () => http.get('/api/seller/disputes'),
     startPayoutOnboarding: () => http.post('/api/seller/payouts/onboarding'),
     verification: () => http.get('/api/seller/verification'),
     submitVerification: (body) => http.put('/api/seller/verification', body),
@@ -154,6 +167,10 @@ export const httpApi = {
     addCategory: (body) => http.post('/api/admin/categories', body),
     updateCategory: (slug, body) => http.patch('/api/admin/categories/' + slug, body),
     finance: (query) => http.get('/api/admin/finance', { query }),
+    stripeStatus: () => http.get('/api/admin/stripe/status'),
+    shipments: (query) => http.get('/api/admin/shipments', { query }),
+    disputes: (query) => http.get('/api/admin/disputes', { query }),
+    resolveDispute: (id, body) => http.patch(`/api/admin/disputes/${encodeURIComponent(id)}`, body),
     settings: () => http.get('/api/admin/settings'),
     saveSettings: (body) => http.put('/api/admin/settings', body),
     // Marketplace Admin › Site images, plus image edits on listings and shops (see apps/api/src/routes/site-images.ts).

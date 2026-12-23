@@ -1,0 +1,22 @@
+-- Reverse of 0024. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Drops seller_disputes and seller_dispute_history with their triggers,
+-- functions and grants. Refused while any dispute is still open or lost (not yet recovered or written off): those rows
+-- are what holds the shops' transfers, and the platform would lose track of money owed.
+-- DATA LOSS: dispute records exist only in these tables (Stripe keeps its own). Deploy an API without
+-- routes/disputes.ts first, or dispute webhooks answer 503 and Stripe retries them.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0024' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0024 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.seller_disputes WHERE status IN ('open', 'lost')) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: a dispute is still open or lost; resolve it first';
+  END IF;
+END
+$pre$;
+REVOKE ALL ON TABLE voxbazaar.seller_disputes, voxbazaar.seller_dispute_history FROM vb_app;
+DROP TABLE voxbazaar.seller_dispute_history;
+DROP TABLE voxbazaar.seller_disputes;
+DROP FUNCTION voxbazaar.seller_disputes_check();
+DROP FUNCTION voxbazaar.seller_disputes_record();
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0024';

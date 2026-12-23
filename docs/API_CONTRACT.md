@@ -36,12 +36,14 @@ Both implementations must behave identically. When the backend changes a rule, c
 ### Auth
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| POST | `/api/auth/register` | `{ fullName, email, password }` → `{ user, accessToken }` |
-| POST | `/api/auth/login` | `{ email, password }` → `{ user, accessToken }` |
+| POST | `/api/auth/register` | `{ fullName, email, password, captchaToken? }` → `{ user, accessToken }` |
+| POST | `/api/auth/login` | `{ email, password, captchaToken? }` → `{ user, accessToken }` |
+| GET | `/api/auth/captcha` | Public. `{ provider: 'turnstile' \| null, siteKey }`: whether sign-in and sign-up need the security check (see *Sign-in security check* below) |
 | POST | `/api/auth/refresh` | cookie → `{ accessToken }` |
 | POST | `/api/auth/logout` | clears cookie |
 | GET | `/api/auth/me` | → `user` `{ id, email, fullName, role, shopId }` |
-| POST | `/api/auth/password-reset` | `{ email }` → always 200 (no account enumeration) |
+| GET | `/api/auth/password-reset` | Public. `{ available }`: whether reset emails can be requested (`PASSWORD_RESET_ENABLED`) |
+| POST | `/api/auth/password-reset` | `{ email, captchaToken? }` → `{ requested: true }` for every valid email (no account enumeration). Off: 503 `PASSWORD_RESET_UNAVAILABLE` before any lookup. 422 for a malformed email, 429 after 5 per 10 minutes per address; the database also caps 3 links per account per hour |
 
 ### Catalog (public)
 | Method | Path | Notes |
@@ -143,7 +145,8 @@ on Categories, Listings and Sellers & verification). Files go through `POST /api
 | PUT | `/api/admin/products/:id/images` | `products:moderate`. `{ images: string[1..8], updatedAt }`; 409 `CONFLICT` if the seller changed the listing since. |
 | PUT | `/api/admin/shops/:id/images` | `sellers:review`. `{ logo?, cover? }`; `''` clears one. |
 | PATCH | `/api/admin/categories/:slug` | `image` is now validated: an own upload, `''`, or the current value. |
-| GET | `/api/home` | Adds `images: { [slotKey]: SiteImage }` (replaced slots only; slots: `site.logo`, `home.hero`, `home.sellerInvite`). `/api/home` and `/api/categories` send `Cache-Control: no-cache`. |
+| GET | `/api/home` | Adds `images: { [slotKey]: SiteImage }` (replaced slots only; slots: `site.logo`, `home.hero`, `home.hero2`, `home.catPersonalized`, `home.sellerInvite`). `/api/home` and `/api/categories` send `Cache-Control: no-cache`. |
+| GET | `/api/home` | Adds `proof: { makers, listings, states, reviewCount, averageRating \| null, reviews[] }` (`apps/api/src/lib/home-proof.ts`): approved shops, live listings, distinct states of approved shops, published reviews and their average (one decimal). `reviews`: at most 3 newest published, verified-purchase reviews of 4+ stars with at least 20 characters, on live listings of approved shops: `{ id, authorName ("First L."), rating, body (≤ 220 chars), createdAt, product { slug, title, image }, shop { slug, name } }`. |
 
 Uploaded files are never deleted or overwritten: each upload has its own name and is served `immutable`, so a replaced
 image can never be shown from a stale browser or CDN cache, and old references (orders, cached pages) keep working.
@@ -562,3 +565,86 @@ Additive fields: `GET /api/seller/orders` adds `shipment` (the label that isn't 
 `GET /api/seller/payouts` adds `labelCostCents` to each order, `money.weeks[].labelCents` and `money.totals.labelCents`
 (earnings and payout buckets are after labels; `availableCents` and `pendingCents` too); `GET /api/admin/finance` adds
 `labelCostsCents` (payable and pending are after labels).
+
+### Tracking
+
+Carrier updates reach VoxBooths two ways: Shippo's webhook and a reconcile job that re-checks labels with no update for
+6 hours (up to 60 days after purchase). Both re-fetch the label from Shippo and apply it with `apply_tracking_status`
+(0022): the first `in_transit` or `delivered` moves the vendor order to `shipped` (the buyer gets the shipped email),
+and `delivered` moves it to `delivered`, which queues the seller transfer. Runbook: `docs/SHIPPO_RUNBOOK.md`.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/webhooks/shippo?token=…` | Shippo only. 404 without `SHIPPO_WEBHOOK_TOKEN`; 401 on a wrong token (compared in constant time). Stores the event type and object id (no payload) once per reported state and answers `{ received: true, stored }`; `stored: false` for a repeat, an event type it doesn't use, or before 0022 |
+| `GET /api/admin/shipments?status=&q=` | `orders:read`. `{ available, shipments: [{ id, vendorOrderId, orderId, shop: { id, name }, status, statusSource, carrierStatus, carrier, service, trackingNumber, trackingUrl, labelCostCents, purchasedAt, updatedAt, lastCheckedAt }], inbox: { pending, failed, gaveUp } }`, newest change first, at most 200. `status` is one of `label_purchased`, `in_transit`, `delivered`, `returned`, `failure`, `void_requested`, `voided` (else 422); `q` matches the tracking or order number. Before 0022: `available: false` and empty lists |
+
+Additive field: `GET /api/orders/:id` (and the order in `GET /api/orders`) adds `shipment` to each vendor order:
+`{ carrier, service, trackingNumber, trackingUrl, status, estimatedDelivery }` for the label that isn't voided, or
+null (no label, pickup, or before 0022). `estimatedDelivery` is null for now.
+
+## Seller plan (Starter / Premium Booth)
+
+Premium Booth is $19.99/month through Stripe Billing (test mode only; schema 0023). The price lives in Stripe
+(`STRIPE_PREMIUM_PRICE_ID`) and the API refuses checkout unless that price is USD 1999 cents, monthly. Status comes only
+from Stripe webhooks (`customer.subscription.*`, `checkout.session.completed` in subscription mode), re-fetched from Stripe.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/seller/subscription` | `{ available, plan: 'starter'\|'premium'\|null, chosen, status, priceCents, interval, currentPeriodEnd, cancelAtPeriodEnd, canManage }`. Before 0023 or without Stripe: `available: false` |
+| `POST /api/seller/subscription/starter` | Records the free plan. 409 `SUBSCRIPTION_ACTIVE` while Premium is live |
+| `POST /api/seller/subscription/checkout` | `{ url }` of a Stripe Checkout session. 503 `SUBSCRIPTIONS_UNAVAILABLE`, `SUBSCRIPTION_PRICE_MISMATCH`; 409 `SUBSCRIPTION_EXISTS` |
+| `POST /api/seller/subscription/portal` | `{ url }` of the Stripe billing portal. 409 `NO_BILLING_ACCOUNT` |
+
+## Sales tax with Stripe Tax (flag) and wallets
+
+`POST /api/checkout/quote` and `POST /api/orders` keep the same fields. The quote adds `taxSource: 'stripe' | 'rates'`.
+With `STRIPE_TAX_ENABLED=1` and Stripe test mode configured, the API asks Stripe Tax for each shop (one Tax Calculation
+per vendor order, integer cents, tax exclusive, US address with ZIP). If any shop's answer is missing or odd, or Stripe
+fails or times out, the whole quote uses the per-state rates as before (`taxSource: 'rates'`). A Stripe-taxed order keeps
+`payment.taxSource` and `payment.taxCalculationIds` (per shop) for later tax reporting.
+
+Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts them and the Payment Element shows them
+(`wallets: auto`) on supported browsers once the storefront domain is registered with Stripe:
+`bun run stripe:wallet-domain <domain>` in `apps/api` (test mode only; prints the Apple Pay and Google Pay status).
+
+## Marketplace Admin › Stripe check
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
+
+## Smarter search
+
+`GET /api/products?q=` keeps its fields. With `q`:
+- no `sort` means `relevance` (title matches first, then tags, shop name, description); `sort=relevance` asks for it explicitly;
+- when the words match nothing, the API retries once with the closest words from live listings (typo tolerance) and
+  returns those results with `meta.didYouMean: "corrected words"`; otherwise `meta.didYouMean` is `null`.
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/search/suggest?q=` | Public. Under 2 characters: empty lists. `{ query, products: [{ slug, title, image, fromPriceCents, shopName }] (≤5), shops: [{ slug, name, city, state, logo }] (≤3), categories: [{ slug, name }] (≤3) }` |
+
+## Sales insights
+
+Additive `insights` on `GET /api/seller/dashboard` (own shop only) and `GET /api/admin/stats` (`stats:read`), from paid
+vendor orders that were not cancelled or refunded; integer cents:
+`{ weekly: [{ weekStart (Monday, UTC), orders, salesCents }] (8 weeks), last30: { orders, salesCents }, prev30: { … },
+averageOrderCents | null, topProducts: [{ productId, slug, title, units, salesCents }] (≤5, last 30 days) }`.
+The admin version adds `topShops: [{ shopId, name, orders, salesCents }]` (≤5, last 30 days).
+
+## Chargebacks (seller disputes, migration 0024)
+
+Stripe Connect with separate charges and transfers: a buyer's chargeback is taken from the platform balance. The API records each shop order's share (`apps/api/src/lib/disputes.ts`, `routes/disputes.ts`) and holds that shop's transfers while a dispute is `open` or `lost` (transfer `last_error_code` `DISPUTE_HOLD`, amount frozen, sent by transfer recovery once resolved). Nothing here moves money; staff reverse the seller's transfer in the Stripe Dashboard and record it.
+
+- Stripe webhook: `charge.dispute.created|updated|closed|funds_withdrawn|funds_reinstated` (platform events only). Before 0024 the webhook answers 503 `DISPUTES_UNAVAILABLE` so Stripe retries.
+- `GET /api/admin/disputes?status=open|won|lost|recovered|written_off` (orders:read) → `{ available, disputes: [{ id, stripeDisputeId, orderId, vendorOrderId, shop {id, name}, amountCents, transferredCents, recoveryCents, reason, status, note, resolvedBy, resolvedAt, createdAt, updatedAt }], totals { toRecoverCents, open, lost } }`. Newest 200.
+- `PATCH /api/admin/disputes/:id` (orders:refund) `{ status: 'recovered' | 'written_off', note }` → the dispute. Only from `lost` (409 `INVALID_TRANSITION`); `written_off` needs a note (422); 503 before 0024.
+- `GET /api/seller/disputes` (seller) → `{ available, payoutsHeld, disputes: [{ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt }] }`. The shop's own rows only; no Stripe ids or staff notes.
+- `recoveryCents` = least(share, amount already transferred to the seller). All amounts are integer cents.
+
+## Sign-in security check (Cloudflare Turnstile, off by default)
+
+- Turned on in the API only, by setting both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (one without the other refuses to start). The web pages ask `GET /api/auth/captcha` and show the widget only when `provider` is `turnstile`. Setup: `docs/CAPTCHA_SETUP.md`.
+- When on, `POST /api/auth/login` and `POST /api/auth/register` need `captchaToken` (the widget's token). A missing, expired, reused or forged token: **422** `CAPTCHA_FAILED`, `details: [{ field: 'captchaToken' }]`, checked after the per-IP limit and before any account lookup. Tokens are single use, so clients get a new one after every failed attempt.
+- If Cloudflare cannot be reached (timeout, 5xx) or the secret is wrong, sign-in stays open and the API logs `captcha_unavailable` / `captcha_misconfigured`; the per-IP limit and per-account lockout still apply.
+- Mobile: when the check is on, the Expo app must send `captchaToken` too (Turnstile works in a WebView). Keep it off until the app does.

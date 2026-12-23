@@ -12,9 +12,10 @@ import { handle3b, reset3b, openReports3b } from './admin-data.mjs'
 import { handleBazaarDays, resetBazaarDays, shopBazaarDays } from './bazaar-days.mjs'
 import { handleFollows, resetFollows } from './follows.mjs'
 import { handleLive, resetLive, setLive, liveRings } from './live.mjs'
-import { handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
+import { buyerShipment, handleAdminShipments, handleLabels, handleShipping, labelFields, liveQuoteFor, orderRateCheck, resetShipping, setShipping, shippingState } from './shipping.mjs'
 // Synthetic catalog owned by the tests (regenerate with snapshot-catalog.mjs); the API's seed is never imported here.
 import catalog from './catalog.json' with { type: 'json' }
+import { SITE_IMAGE_SLOTS } from '../../../../../packages/shared/src/site-images.ts'
 
 const { SHOPS, PRODUCTS: SEED_PRODUCTS, CATEGORIES, US_STATES } = catalog
 
@@ -71,10 +72,25 @@ const listing = (p) => { const s = shopOf(p.shopId); return { ...p, processingDa
   freeShipping: s.shipping.flatRateCents === 0 || (s.shipping.freeOverCents != null && fromPrice(p) >= s.shipping.freeOverCents), shop: summary(s) } }
 const cats = () => CATEGORIES.map((c) => ({ ...c, active: true, productCount: PRODUCTS.filter((p) => p.category === c.slug).length }))
 
+const fxInsights = (shops) => { const mon = new Date(); mon.setUTCHours(0, 0, 0, 0); mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7))
+  const weekly = Array.from({ length: 8 }, (_, i) => ({ weekStart: new Date(mon.getTime() - (7 - i) * 7 * 86400e3).toISOString().slice(0, 10), orders: i % 3, salesCents: (i % 3) * 2450 }))
+  return { weekly, last30: { orders: 4, salesCents: 9800 }, prev30: { orders: 2, salesCents: 4900 }, averageOrderCents: 2450,
+    topProducts: [{ productId: 'prd_fx_mug', slug: 'speckled-stoneware-mug', title: 'Speckled Stoneware Mug, 14 oz', units: 3, salesCents: 7350 }],
+    ...(shops ? { topShops: [{ shopId: 'shp_fx', name: 'Blue Ridge Clayworks', orders: 4, salesCents: 9800 }] } : {}) } }
+
 function products(q) {
   let list = PRODUCTS.map(listing)
-  if (q.get('q')) { const t = q.get('q').toLowerCase(); list = list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t)) }
+  // Typo tolerance like lib/search.ts, reduced to one fixture word: "ceramc" → "ceramic".
+  let didYouMean = null
+  if (q.get('q')) {
+    const match = (t) => list.filter((p) => (p.title + ' ' + p.description + ' ' + p.shop.name).toLowerCase().includes(t))
+    const t = q.get('q').toLowerCase(), hits = match(t)
+    if (!hits.length && t === 'ceramc') { didYouMean = 'ceramic'; list = match('ceramic') } else list = hits
+  }
   if (q.get('category')) list = list.filter((p) => p.category === q.get('category'))
+  // ?ids= lists these slugs only, like the API (recently viewed, saved items).
+  const ids = (q.get('ids') || '').split(',').filter(Boolean)
+  if (ids.length) list = list.filter((p) => ids.includes(p.slug))
   if (q.get('state')) list = list.filter((p) => p.shop.state === q.get('state'))
   for (const t of (q.get('tags') || '').split(',').filter(Boolean)) list = list.filter((p) => t === 'pickup' ? p.shop.pickup : t === 'free-shipping' ? p.freeShipping : t === 'in-stock' ? p.stock !== 0 : t === 'on-sale' ? p.salePriceCents != null : t === 'personalized' ? !!p.personalization : p.tags.includes(t))
   const min = q.get('minPriceCents'), max = q.get('maxPriceCents')
@@ -83,7 +99,7 @@ function products(q) {
   const sort = q.get('sort') || 'newest'
   list.sort((a, b) => sort === 'price-asc' ? a.fromPriceCents - b.fromPriceCents : sort === 'price-desc' ? b.fromPriceCents - a.fromPriceCents : b.createdAt.localeCompare(a.createdAt))
   const limit = Math.min(60, Math.max(1, Number(q.get('limit')) || 24)), page = Math.max(1, Number(q.get('page')) || 1)
-  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit } }]
+  return [200, { data: list.slice((page - 1) * limit, page * limit), meta: { total: list.length, page, limit, ...(q.get('q') ? { didYouMean } : {}) } }]
 }
 
 function quote(body) {
@@ -144,17 +160,34 @@ const stripKey = ({ _accessKey, ...o }) => o
 const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, productTitle: p.title, shopId: p.shopId, authorName: 'Sample R.', rating: 5,
   body: 'Sample review with photos.', reply: null, createdAt: '2026-11-20T15:00:00.000Z', photos: [PRODUCTS[3].images[0], PRODUCTS[4].images[0]], verifiedPurchase: true, ...extra })
 
+// GET /api/home → proof (apps/api/src/lib/home-proof.ts). Counts come from the fixture catalog. TEST FIXTURE ONLY:
+// the busy scenario adds sample reviews (marked "Sample") so the band's review cards can be tested.
+const fxProofCounts = () => {
+  const live = SHOPS.filter((s) => s.status === 'approved')
+  return { makers: live.length, listings: PRODUCTS.filter((p) => p.status === 'published' && live.some((s) => s.id === p.shopId)).length, states: new Set(live.map((s) => s.state.toUpperCase())).size }
+}
+const FX_PROOF_REVIEWS = [
+  { id: 'rvw_fx_proof1', authorName: 'Sample A.', rating: 5, body: 'Sample review: the glaze is even nicer in person and it arrived very well packed.', createdAt: '2026-12-18T15:00:00.000Z', p: 0 },
+  { id: 'rvw_fx_proof2', authorName: 'Sample B.', rating: 5, body: 'Sample review: lovely work, and the maker answered my question the same day.', createdAt: '2026-12-15T15:00:00.000Z', p: 3 },
+  { id: 'rvw_fx_proof3', authorName: 'Sample C.', rating: 4, body: 'Sample review: a little smaller than I expected, but beautifully made.', createdAt: '2026-12-10T15:00:00.000Z', p: 7 },
+]
+
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
-  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext
+  const fxProof = () => ({ ...fxProofCounts(), ...(scenario === 'busy'
+    ? { reviewCount: 12, averageRating: 4.8, reviews: FX_PROOF_REVIEWS.map(({ p, ...r }) => { const pr = PRODUCTS[p], sh = SHOPS.find((s) => s.id === pr.shopId); return { ...r, product: { slug: pr.slug, title: pr.title, image: pr.images?.[0] ?? null }, shop: { slug: sh.slug, name: sh.name } } }) }
+    : { reviewCount: 0, averageRating: null, reviews: [] }) })
+  let captchaKey = null, resetAvailable = false
+  let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext, disputeEdits
   const access = new Map(), refresh = new Map(), requests = []
   const stats = { refresh: 0, refreshReuse: 0, refreshRejected: 0, logins: 0, logouts: 0 }
   let seq = 0
+  const fxPlan = () => ({ available: true, plan: planEdit, chosen: !!planEdit, status: 'none', priceCents: 1999, interval: 'month', currentPeriodEnd: null, cancelAtPeriodEnd: false, canManage: false })
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
   const reset = (s = 'seed') => {
-    scenario = s; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null
+    scenario = s; disputeEdits = {}; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
     reviewsPosted = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
@@ -195,7 +228,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   }
   const dashboard = () => {
     const base = { shop: currentShop(), verification: { status: 'verified' }, payouts: { status: payoutOverride || 'active' }, stats: { salesCents: 0, payoutCents: 0, openOrders: 0, published: 6, products: 6, ratingAvg: null, ratingCount: 0 },
-      recentOrders: [], unreadThreads: 0, lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
+      recentOrders: [], unreadThreads: 0, insights: fxInsights(false), lowStock: sellerProducts().filter((p) => p.stock != null && p.stock <= 3).map((p) => ({ id: p.id, title: p.title, stock: p.stock })) }
     // Like lib/seller-onboarding.ts: the checklist, today and audience are decided by the API.
     const steps = (done) => { const list = Object.entries(done).map(([key, d]) => (key === 'booth' ? { key, done: d, missing: d ? [] : ['tagline', 'story'] } : { key, done: d })); const n = list.filter((x) => x.done).length
       return { steps: list, done: n, total: list.length, next: list.find((x) => !x.done)?.key ?? null } }
@@ -240,7 +273,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const adminStats = (user) => {
     const sel = adminSellers(), busy = scenario === 'busy', canOrders = ['super_admin', 'support'].includes(user?.staffRole)
     return { sellers: sel.filter((x) => x.status === 'approved').length, pendingSellers: sel.filter((x) => x.status === 'pending').length, products: adminProducts().filter((p) => p.status === 'published').length,
-      orders: busy ? 2 : 0, gmvCents: busy ? 14900 : 0, feesCents: busy ? 745 : 0, openReports: openReports3b(), buyers: busy ? 2 : 1, recentOrders: busy && canOrders ? BUYER_ORDERS.slice(0, 2).map(stripKey) : [] }
+      orders: busy ? 2 : 0, gmvCents: busy ? 14900 : 0, feesCents: busy ? 745 : 0, openReports: openReports3b(), buyers: busy ? 2 : 1, insights: fxInsights(true), recentOrders: busy && canOrders ? BUYER_ORDERS.slice(0, 2).map(stripKey) : [] }
   }
 
   // ---- Sessions: access tokens in memory, single-use refresh tokens in an httpOnly cookie (like the API) ----
@@ -269,6 +302,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
     const unauthenticated = () => send(err(401, 'UNAUTHENTICATED', 'Please sign in to continue.'))
 
     // ---- Auth ----
+    // Like routes/auth.ts: the security check (Turnstile) is off until a site key is configured; then sign-in and sign-up need a passing token.
+    if (key === 'GET /api/auth/captcha') return send(ok({ provider: captchaKey ? 'turnstile' : null, siteKey: captchaKey }))
+    if (captchaKey && (key === 'POST /api/auth/login' || key === 'POST /api/auth/register') && body.captchaToken !== 'fixture-captcha-pass')
+      return send(err(422, 'CAPTCHA_FAILED', 'Please complete the security check and try again.', [{ field: 'captchaToken', message: 'Complete the security check' }]))
     if (key === 'POST /api/auth/login') {
       const email = String(body.email || '').trim().toLowerCase(), a = ACCOUNTS[email]
       if (!a || body.password !== FIXTURE_PASSWORD) return send(err(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.'))
@@ -314,7 +351,14 @@ export function startFixtureApi({ port = 4000 } = {}) {
       return send(ok({ signedOut: true }), { 'Set-Cookie': refreshCookie('', 0) })
     }
     if (key === 'GET /api/auth/me') return user ? send(ok(user)) : unauthenticated()
-    if (key === 'POST /api/auth/password-reset') return send(ok({ sent: true }))
+    // Like routes/auth.ts: off by default (uniform 503); when on, the same answer for every valid email.
+    if (key === 'GET /api/auth/password-reset') return send(ok({ available: resetAvailable }))
+    if (key === 'POST /api/auth/password-reset') {
+      if (!resetAvailable) return send(err(503, 'PASSWORD_RESET_UNAVAILABLE', 'Password reset is temporarily unavailable. Please try again later.'))
+      if (captchaKey && body.captchaToken !== 'fixture-captcha-pass') return send(err(422, 'CAPTCHA_FAILED', 'Please complete the security check and try again.', [{ field: 'captchaToken', message: 'Complete the security check' }]))
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email || '').trim())) return send(invalid([{ field: 'email', message: 'Enter a valid email address' }]))
+      return send(ok({ requested: true }))
+    }
     // Signed-in areas answer 401 without a valid access token, so the client's refresh-and-retry path runs.
     if (!user && !path.startsWith('/api/admin/mfa/') && (/^\/api\/(seller|admin)\//.test(path) || key === 'GET /api/orders' || key === 'GET /api/messages/threads')) return unauthenticated()
 
@@ -324,7 +368,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (om && req.method === 'GET') {
       const o = BUYER_ORDERS.find((x) => x.id === decodeURIComponent(om[1])); if (!o) return send(err(404, 'NOT_FOUND', 'Order not found'))
       const staff = ['super_admin', 'support'].includes(user?.staffRole)
-      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
+      const withReviews = { ...o, vendorOrders: o.vendorOrders.map((v) => ({ ...v, shipment: buyerShipment(v.id), reviewedProductIds: [...v.reviewedProductIds, ...reviewsPosted.filter((r) => r.vendorOrderId === v.id).map((r) => r.productId)] })) }
       if (staff || (o.buyerId && user?.id === o.buyerId) || (q.get('key') && q.get('key') === o._accessKey)) return send(ok(stripKey(withReviews)))
       return send(err(403, 'FORBIDDEN', 'You do not have access to this order.'))
     }
@@ -365,6 +409,35 @@ export function startFixtureApi({ port = 4000 } = {}) {
     }
     // Seller shipping setup (apps/api/src/routes/shipping.ts); Shippo off unless a test calls api.setShipping().
     { const sh = handleShipping(req.method, url, body, user); if (sh) return send(sh) }
+    // Chargebacks (apps/api/src/routes/disputes.ts, schema 0024). The busy scenario has one lost and one open dispute on the sample shop.
+    { const all = () => scenario !== 'busy' ? [] : [
+        { id: 'sdp_fx_lost', stripeDisputeId: 'dp_fx1', orderId: 'ord_fx_1001', vendorOrderId: BUSY_SELLER_ORDERS[0].id, shop: { id: blue.id, name: blue.name }, amountCents: 4200, transferredCents: 3990, recoveryCents: 3990, reason: 'fraudulent', status: 'lost', note: '', resolvedBy: null, resolvedAt: null, createdAt: '2026-12-10T10:00:00.000Z', updatedAt: '2026-12-12T10:00:00.000Z' },
+        { id: 'sdp_fx_open', stripeDisputeId: 'dp_fx2', orderId: 'ord_fx_1002', vendorOrderId: BUSY_SELLER_ORDERS[1].id, shop: { id: blue.id, name: blue.name }, amountCents: 2800, transferredCents: 0, recoveryCents: 0, reason: 'product_not_received', status: 'open', note: '', resolvedBy: null, resolvedAt: null, createdAt: '2026-12-14T10:00:00.000Z', updatedAt: '2026-12-14T10:00:00.000Z' },
+      ].map((d) => ({ ...d, ...(disputeEdits[d.id] || {}) }))
+      if (req.method === 'GET' && url.pathname === '/api/admin/disputes') {
+        if (!user || user.role !== 'admin') return send(err(403, 'FORBIDDEN', 'Staff only.'))
+        const st = url.searchParams.get('status'), list = all()
+        const lost = list.filter((d) => d.status === 'lost')
+        return send(ok({ available: true, disputes: st ? list.filter((d) => d.status === st) : list, totals: { toRecoverCents: lost.reduce((a, d) => a + d.recoveryCents, 0), open: list.filter((d) => d.status === 'open').length, lost: lost.length } }))
+      }
+      const m = url.pathname.match(/^\/api\/admin\/disputes\/([^/]+)$/)
+      if (req.method === 'PATCH' && m) {
+        if (!user || user.role !== 'admin') return send(err(403, 'FORBIDDEN', 'Staff only.'))
+        const d = all().find((x) => x.id === m[1]); if (!d) return send(err(404, 'NOT_FOUND', 'Dispute not found'))
+        if (!['recovered', 'written_off'].includes(body?.status)) return send(err(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'status', message: 'Choose recovered or written off' }]))
+        if (body.status === 'written_off' && !String(body.note || '').trim()) return send(err(422, 'VALIDATION_ERROR', 'Please check the highlighted fields.', [{ field: 'note', message: 'Say why this amount is written off' }]))
+        if (d.status !== 'lost') return send(err(409, 'INVALID_TRANSITION', 'Only a lost dispute can be resolved.'))
+        disputeEdits[d.id] = { status: body.status, note: String(body.note || '').trim(), resolvedBy: user.email, resolvedAt: '2026-12-17T10:00:00.000Z' }
+        return send(ok(all().find((x) => x.id === d.id)))
+      }
+      if (req.method === 'GET' && url.pathname === '/api/seller/disputes') {
+        if (!user || user.role !== 'seller') return send(err(403, 'FORBIDDEN', 'Sellers only.'))
+        const list = all()
+        return send(ok({ available: true, payoutsHeld: list.some((d) => d.status === 'open' || d.status === 'lost'), disputes: list.map(({ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt }) => ({ id, vendorOrderId, amountCents, recoveryCents, reason, status, createdAt })) }))
+      }
+    }
+    // Marketplace Admin › Shipments (apps/api/src/routes/admin-shipments.ts).
+    { const as = handleAdminShipments(req.method, url, user); if (as) return send(as) }
     // Shipping labels (apps/api/src/routes/labels.ts); the PDF is a tiny fake document.
     { const lb = handleLabels(req.method, url, body, user, (id) => (user?.role === 'seller' ? sellerOrders().find((o) => o.id === id) || null : null))
       if (lb?.pdf) { res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' }); return res.end('%PDF-1.4 fixture label\n%%EOF') }
@@ -507,6 +580,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
       shopEdit = { ...(shopEdit || {}), name: body.name, slug, tagline: body.tagline, category: body.category, story: body.story, city: body.city, state: body.state, brandColor: body.brandColor, logo: body.logo, cover: body.cover, instagram: body.instagram, website: body.website, policies: body.policies }
       return send(ok(currentShop()))
     }
+    // Seller plan (apps/api/src/routes/subscriptions.ts): Stripe is "configured" here; checkout returns a fake Stripe URL.
+    if (key === 'POST /api/seller/subscription/starter') { planEdit = 'starter'; return send(ok(fxPlan())) }
+    if (key === 'POST /api/seller/subscription/checkout') return send(ok({ url: 'https://checkout.stripe.com/c/pay/cs_test_fixture' }))
+    if (key === 'POST /api/seller/subscription/portal') return send(err(409, 'NO_BILLING_ACCOUNT', 'No billing account yet.'))
     if (key === 'POST /api/seller/payouts/onboarding') { payoutOverride = 'active'; return send(ok({ url: null })) }
     const pm = path.match(/^\/api\/seller\/(products|orders)(?:\/([^/]+))?$/)
     if (pm && req.method !== 'GET') {
@@ -565,8 +642,10 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (key === 'GET /api/products') return send(products(q))
     const routes = {
       'GET /api/categories': () => cats(),
-      'GET /api/home': () => ({ banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '' }, featuredShops: SHOPS.filter((s) => s.founding).map(publicShop), featuredProducts: [], states: US_STATES, images: {} }),
+      'GET /api/home': () => ({ banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '' }, featuredShops: SHOPS.filter((s) => s.founding).map(publicShop), featuredProducts: [], states: US_STATES, images: {}, proof: fxProof() }),
       'GET /api/site-images': () => ({ images: {} }),
+      // Marketplace Admin › Site images: every slot, none replaced (same shape as the API's slotView).
+      'GET /api/admin/site-images': () => SITE_IMAGE_SLOTS.map((s) => ({ key: s.key, section: s.section, label: s.label, description: s.description, aspect: s.aspect, aspectLabel: s.aspectLabel, minWidth: s.minWidth, variantWidths: s.variantWidths, fallback: s.fallback, image: null })),
       'GET /api/shops': () => SHOPS.filter((s) => !q.get('state') || s.state === q.get('state')).map(publicShop),
       'POST /api/checkout/quote': () => quote(body),
       'GET /api/messages/threads': () => [],
@@ -575,6 +654,11 @@ export function startFixtureApi({ port = 4000 } = {}) {
       'GET /api/seller/shop': () => currentShop(),
       'GET /api/seller/orders': () => sellerOrders(),
       'GET /api/seller/shipping': () => currentShipping(),
+      'GET /api/search/suggest': () => { const t = (q.get('q') || '').toLowerCase(); return { query: q.get('q') || '', products: t.length < 2 ? [] : PRODUCTS.filter((p) => p.title.toLowerCase().includes(t)).slice(0, 5).map((p) => ({ slug: p.slug, title: p.title, image: p.images?.[0] || '', fromPriceCents: p.priceCents, shopName: '' })),
+        shops: t.length < 2 ? [] : SHOPS.filter((s) => s.name.toLowerCase().includes(t)).slice(0, 3).map((s) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: '' })), categories: [] } },
+      'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
+        checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
+      'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.
       'GET /api/store-hours/today': () => SHOPS.slice(0, 4).map((s, i) => ({ shop: { id: s.id, slug: s.slug, name: s.name, city: s.city, state: s.state, logo: s.logo || null },
@@ -607,8 +691,12 @@ export function startFixtureApi({ port = 4000 } = {}) {
     ready: listening,
     get url() { return port === 0 ? `http://127.0.0.1:${listeningPort}` : `http://localhost:${port}` },
     close: () => Promise.all(servers.map((s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r) }))),
-    reset: (s) => { reset(s); noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
+    reset: (s) => { reset(s); captchaKey = null; resetAvailable = false; noLocation.clear(); role = null; access.clear(); refresh.clear(); requests.length = 0; for (const k in stats) stats[k] = 0 },
     setRole: (r) => { role = r || null },
+    /** Test hook: turn the sign-in security check on with this public site key (null turns it off; reset turns it off). */
+    setCaptcha: (siteKey) => { captchaKey = siteKey || null },
+    /** Test hook: password-reset emails available (reset turns it off). */
+    setPasswordReset: (on) => { resetAvailable = !!on },
     /** The next request matching method + path prefix fails with this error; apply=true lets it take effect first. */
     failNext: (method, pathPrefix, status, code, message, apply = false) => failNext.push({ method, path: pathPrefix, status, code, message, apply }),
     sell: (id) => { const list = sellerList(); sellerEdits = list.map((x) => (x.id === id ? { ...x, stock: Math.max(0, (x.stock ?? 1) - 1) } : x)); bump(id); return sellerEdits.find((x) => x.id === id) },

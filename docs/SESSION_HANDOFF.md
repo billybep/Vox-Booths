@@ -1,6 +1,6 @@
 # VoxBooths: session handoff
 
-Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-14 (after #153, listing photo rule).
+Read this at the start of any new Claude Code session, then follow it. Last updated: 2026-12-15 (Shippo tracking; deploy copy at `billybep/Vox-Booths`).
 
 ## 1. Identity (binding)
 
@@ -16,8 +16,12 @@ Read this at the start of any new Claude Code session, then follow it. Last upda
 
 ## 2. Branch workflow (binding)
 
+**Development happens here, in `flienschyF/Vox-Booths`** (feature PRs to `dev`, releases to `main` on the owner's
+instruction). `billybep/Vox-Booths` is a copy connected to Netlify and Railway; the owner copies released work there by
+hand. Don't push to it from this repo's sessions.
+
 ```
-feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  auto deploy
+feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  ──▶  copied to billybep/Vox-Booths  ──▶  deploy
 ```
 
 - `main` auto-deploys: web to Netlify, API to Railway. Every merge to `main` costs Netlify credits.
@@ -28,7 +32,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 3. Repo and tooling notes
 
-- Repo: `flienschyF/Vox-Booths`. Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
+- Repo: `flienschyF/Vox-Booths` (deploy copy: `billybep/Vox-Booths`). Rules: see `CLAUDE.md` (money in cents, backend-only pricing, no home address, official UI terms).
 - Cloud sessions use a shallow clone. Fetch branches by name:
   ```
   git fetch origin +dev:refs/remotes/origin/dev
@@ -45,8 +49,9 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 
 ## 4. Database (Supabase dev, schema `voxbazaar`)
 
-- Applied migrations: **0001–0021**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14; 0019 (review photos) on 2026-12-14; 0020 (Bazaar Day details) and 0021 (live booths and push) on 2026-12-15 (UTC), by the database team, with all verification checks passing (sha256, columns, tables, `vb_app` grants via `has_column_privilege`, no grants to anon/authenticated/PUBLIC, no SET or INHERIT membership of `postgres` in `vb_owner`).
-- Pending: **0022** (`0022_shipping_shippo`, PR #168): shipping tables for Shippo (addresses, parcel presets, rate quotes, shipments, tracking history, webhook inbox), three `vendor_orders` columns and four label/tracking functions. No API route uses it yet, so it can be applied any time. Rehearsed with `docs/database/audit/tools/verify-shipping.sh` (54/54 plus 7/7 reverse). Instructions: `docs/database/DB_TASKS_MAXWEL_0022.md`.
+- Applied migrations: **0001–0024**. 0015–0016 (Bazaar Day) were applied on 2026-12-10; 0017 (store hours) on 2026-12-13; 0018 (follows and reminders) on 2026-12-14; 0019 (review photos) on 2026-12-14; 0020 (Bazaar Day details), 0021 (live booths and push) and 0022 (shipping with Shippo) on 2026-12-15 (UTC); 0023 (seller subscriptions) on 2026-12-16 (UTC); 0024 (seller disputes) on 2026-12-18 (UTC), rehearsed on PG 17.11 with verify-disputes.sh 26/0 + 6/0; by the database team, with all verification checks passing (sha256, columns, tables, `vb_app` grants via `has_column_privilege`, no grants to anon/authenticated/PUBLIC, no SET or INHERIT membership of `postgres` in `vb_owner`).
+- 0022 (`0022_shipping_shippo`, PR #168) rehearsal by the database team on PG 17.11 at `dev` 5d30216: `verify-shipping.sh` 77/77 integration plus 7/7 reverse; step-3 checks passed (6 tables, `vendor_orders` defaults 0/'flat'/null, no existing order changed, both payout checks, function grants t,t,t,t,f, address grants t,f). Pending: none. Note: `verify-shipping.sh` has no `VBX_PG_IMAGE` (Docker) mode yet.
+- 0023 (`0023_seller_subscriptions`, PR #175) rehearsal by the database team on PG 17.11 at `dev` 3f0a75f: `verify-subscriptions.sh` 26/26 integration plus 6/6 reverse (run with the #150 Docker block; the script has no `VBX_PG_IMAGE` mode yet). Step-3 checks passed: 2 tables, `vb_app` grants t,t,f,f,f, anon/authenticated f,f,f,f, both tables empty, `postgres` cannot act as `vb_owner`. sha256 matches `manifest.json`.
 - Instructions for the database team (Maxwel, who has his own access) for 0019, 0020 and 0021: `docs/database/DB_TASKS_MAXWEL_0019_0020.md`.
 - 0018 was rehearsed first on a disposable Postgres 16 cluster (`docs/database/audit/tools/verify-follows.sh`, 22/22).
 - Never touch the database without the owner's approval. The method:
@@ -77,7 +82,36 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Scheduled featured slots (`featuredSchedule` setting, no migration) | Merged to `dev` (#161) |
 | Quick Open Your Shop (shop name + account; city and state before approval) | Merged to `dev` (#162) |
 | Live booths (LiveKit), doorbell and web push "live now" (migration 0021, applied 2026-12-15; `/studio/live`, booth room, Following alerts) | Merged to `dev` (#164). Needs `LIVEKIT_*` and `VAPID_*` on Railway, otherwise the features stay off |
-| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 written (PR #168, not applied). Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): merged (#170). Labels (rates, buy, PDF through the API, void; transfer = payout − label cost; My Orders, Money and finance show it): PR #171. Next: tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo step 2: server-only client (`apps/api/src/lib/shippo.ts`, test-token guard, no routes yet) | Merged to `dev` (#167). Migration 0022 (PR #168) applied 2026-12-15. Seller shipping setup (ship-from and return address, package sizes, live-rates switch): merged (#169). Live carrier rates at checkout (per-shop service choice, stored 20-minute quotes, flat-rate fallback, 409 `SHIPPING_RATE_EXPIRED`/`_CHANGED`): merged (#170). Labels (rates, buy, PDF through the API, void; transfer = payout − label cost; My Orders, Money and finance show it): merged (#171), released to `main` (#172). Next: tracking webhook (`docs/SHIPPO_INTEGRATION_PLAN.md` §7) |
+| Shippo tracking: webhook `POST /api/webhooks/shippo?token=`, event processor, reconcile job, buyer "Track package", Marketplace Admin › Shipments (`GET /api/admin/shipments`); runbook `docs/SHIPPO_RUNBOOK.md`; no migration | Merged (#174). Off without `SHIPPO_API_TOKEN` and `SHIPPO_WEBHOOK_TOKEN` |
+| Seller plan: Starter (free) or Premium Booth $19.99/month with Stripe Billing (Checkout, billing portal, subscription webhooks, onboarding step "Choose your plan", `/studio/plan`); migration 0023 (applied 2026-12-16) | Merged (#175). Off without `STRIPE_PREMIUM_PRICE_ID` and Stripe test keys; before 0023 the page reads as unavailable |
+| Stripe Tax behind `STRIPE_TAX_ENABLED` (per-shop Tax Calculations, fallback to the state rates, `taxSource` in the quote); Apple Pay / Google Pay through the Payment Element (`wallets: auto`) plus `bun run stripe:wallet-domain <domain>`; no migration | Merged (#176) |
+| Marketplace Admin › Stripe check (`/admin/stripe`, `GET /api/admin/stripe/status`): right account, test mode, Connect, Premium price, Stripe Tax, wallet domains; no keys shown; no migration | Merged (#177) |
+| Scheduler (`bun run scheduler`, a separate Railway service: expire checkouts, recover transfers and refunds, payment monitor) and operator alerts (`ALERT_WEBHOOK_URL`, Slack/Discord); runbook `docs/OPERATIONS_RUNBOOK.md`; no migration | Merged (#184) |
+| Smarter search: typo tolerance (`meta.didYouMean`), best-match order for searches, header type-ahead (`GET /api/search/suggest`); no migration | Merged (#186) |
+| Sales insights on My Shop Dashboard and Marketplace Admin (weekly sales, last 30 vs previous 30 days, average order, top products, top makers); `insights` field; no migration | #187 |
+| Order CSV download on My Shop Dashboard › Orders (orders shown) and Marketplace Admin › Orders (one row per shop order); built in the browser from data the API already returns, amounts formatted from cents, formula cells neutralised; no API change, no migration | #189 |
+| Security hardening: bounded per-IP login/register/reset limiter with `Retry-After` (on top of the database per-account lockout), security headers on every API response (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `no-store` on `/api/auth/*`), HSTS on the web; no migration | #191 |
+| Chargeback protection (migration **0024**, applied 2026-12-18): Stripe `charge.dispute.*` webhooks record each shop order's share of a dispute and what can be recovered; that shop's transfers are held (`DISPUTE_HOLD`) while a dispute is open or lost; Marketplace Admin › Chargebacks (`/admin/disputes`) marks lost ones recovered or written off; sellers see a notice on Payouts. Recovery itself (transfer reversal) is manual in the Stripe Dashboard for now. DB task: `docs/database/DB_TASKS_MAXWEL_0024.md` | #193 |
+| Sign-in security check: Cloudflare Turnstile CAPTCHA on sign-in and sign-up, off until the API has `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` (new owner uses their own Cloudflare account, see `docs/CAPTCHA_SETUP.md`); `GET /api/auth/captcha`, 422 `CAPTCHA_FAILED`; stays open if Cloudflare is down; no migration | #197 |
+| Forgot password works again: `POST /api/auth/password-reset` calls `request_password_reset` (0009/0011) behind `PASSWORD_RESET_ENABLED` (default off = the old uniform 503); `GET /api/auth/password-reset` → `{available}`; per-IP limit 5/10 min + Turnstile when on; Forgot password page form with neutral confirmation; My Shop Dashboard › Account links to it. Needs the mail worker service and Resend: `docs/PASSWORD_RESET_SETUP.md`, DB task `docs/database/DB_TASKS_MAXWEL_PASSWORD_RESET.md`; no migration | #200 |
+| Copy refresh: Open Your Shop names Premium Booth from `SELLER_PLANS` (chosen in My Shop Dashboard › Plan) instead of the old "Pro tools coming soon / waitlist" note; Plan page wording when Premium is not configured; Seller policy says when payouts are sent and when they are held (new shops, open chargebacks); no API change | #201 |
+| Arabic language part 1: `vb_lang` cookie (English default, never auto-switched), language menu in header / phone menu / footer, header-footer-menus-tab bar translated and RTL, dashboards stay English (`EnglishOnly`), Plex Sans Arabic only for Arabic; page bodies in parts 2–4; no API change, no migration | #203 |
+| Arabic language part 2: home, Shop All, product page, product/shop cards and reviews translated and RTL; Arabic plurals (`t.n`), `t.rich`, maker-written text keeps its own direction (`<bdi>`, `dir="auto"`), prices isolated LTR; API values unchanged; no API change, no migration | #204 |
+| Arabic language part 3: booth page, Meet the Makers, Shop Local Makers, Bazaar Days, follow, doorbell, live viewer and notifications panel; date helpers and `shopMetaLine` take optional locale/labels (English default, dashboards and mobile unchanged); headings reveal as one piece in RTL; no API change, no migration | #205 |
+| Arabic language part 4: bag, checkout, order page, account, sign-in/register/reset, Help (Arabic says English is binding), Open Your Shop, 404, page titles (`localMetadata`); buyer-visible API messages translated by exact English text (`src/i18n/apiText.ts`), codes and values unchanged; Stripe and Turnstile get the reader's language; Remind me hides after a Bazaar Day starts; no API change, no migration | #206 |
+| Header fix: the desktop search box sits in a size container of the leftover space, so it never covers the main nav (English desktop shows the search icon, Arabic and tablet keep the box); admin featured-schedule e2e uses dates relative to today | #208 |
+| Cleanup: removes `apps/web/hdr/*.png`, check screenshots committed by mistake in #208 | #210 |
+| Page speed: self-hosted fonts (`src/fonts.css`, `public/fonts`, same family names, Latin preloaded), 1x logo/mark files, accurate hero `sizes`, AVIF; Netlify CDN caches public storefront HTML 60 s per `vb_lang` (never account/bag/checkout/orders/auth/dashboards); Arabic heading inner text keeps the heading font | #211 |
+| Motion: View Transitions page fade (header and tab bar stay; card photo glides to the product page; 600 ms cap; off without the API or with reduced motion), add-to-bag bump/pop and "Added" tick (`src/motion/useBump.ts`), Lenis removed for native scrolling; `Providers.tsx` | #213 |
+| Hero: photos change every 6 s on their own (no pause control; still automatic after arrows/swipe; held on hover/focus and hidden tab; off for reduced motion; counter announced only on manual change); new Site images slot `home.hero2` (hero photo 2), no DB change | #215 |
+| Hero slideshow no longer pauses on hover/focus (pointer usually rests on the large hero); still off for hidden tab and reduced motion | #216 |
+| Mini bag dialog after Add to bag (`BagDrawer.tsx`, side panel / phone bottom sheet); Recently viewed (`state/recent.tsx`, slugs only, fresh data via `/api/products?ids=`) on product, home and empty bag; empty bag shows saved, recently viewed, top rated | #218 |
+| Empty header search shows recent searches (`lib/recentSearches.ts`, this browser) and category chips; Shop All price filter applies on its own (debounce, blur, Enter) with quick ranges, no Apply button; skipped view transitions handled | #220 |
+| Shop All Load more below lg (?page=N = pages 1..N, list kept, focus to first new card); home category row = browse entries incl. Personalized Gifts with listing-photo fallback + slot `home.catPersonalized`; Open Your Shop two plan cards (Premium promises nothing unbuilt); `/api/home` `proof` (real counts, verified 4+ reviews, floors) shown as Loved by buyers | #222 |
+| Accessibility pass (axe, 14 pages, light/dark, desktop/phone: 0 findings): hidden h2 before result cards, sign-in title is h1, `Stars` role=img, AA contrast for Open Your Shop notes, Bazaar Days eyebrow and dark booth kickers (`readableAccentDark`) | #224 |
+| Stripe Connected accounts webhook: optional `STRIPE_CONNECT_WEBHOOK_SECRET` for the second Stripe endpoint (`account.updated` from sellers); Connect-signed deliveries only update seller account status, anything else is ignored; Marketplace Admin › Stripe shows whether it is set; not in the digest; no migration | #226 |
+| Media storage on Cloudflare R2: `S3_*` all or nothing at startup, `NEXT_PUBLIC_MEDIA_BASE_URL` adds the bucket host to next/image (`imageSrcProps` passes other hosts through unoptimized), setup guide `docs/MEDIA_STORAGE_R2.md`; no DB change. Live API currently saves photos on Railway's disk, which is wiped on deploy without a volume at `/app/apps/api/uploads` | #228 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |
