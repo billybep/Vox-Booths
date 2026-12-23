@@ -19,8 +19,8 @@ export function useRoute() {
 }
 
 export const href = (path) => path
-export const navigate = (path, { replace = false } = {}) => {
-  if (routerRef) replace ? routerRef.replace(path) : pageTransition(() => routerRef.push(path))
+export const navigate = (path, { replace = false, scroll = true } = {}) => {
+  if (routerRef) replace ? routerRef.replace(path, { scroll }) : pageTransition(() => routerRef.push(path))
   else if (typeof window !== 'undefined') replace ? window.location.replace(path) : (window.location.href = path)
 }
 

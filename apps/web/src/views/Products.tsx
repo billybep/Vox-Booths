@@ -14,6 +14,18 @@ import { flipRtl, useLocale, useT, type MessageKey } from '../i18n'
 
 const STATES = US_STATES as Record<string, string>
 const PAGE_SIZE = 24
+// Phones and tablets (below Tailwind's lg, 64rem) get a Load more button; desktop keeps page links. Baymard's listing
+// research: Load more lets people browse further than page links, and the count + bar tells them how far they are.
+const LOAD_MORE_QUERY = '(max-width: 63.98rem)'
+function useLoadMoreLayout() {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia(LOAD_MORE_QUERY), update = () => setOn(mq.matches)
+    update(); mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  return on
+}
 // Facets the API supports (GET /api/products?tags=…). Price is a separate range filter below; rating filters need API
 // support first (decision 10) and are deliberately not shown.
 const GROUPS: { title: MessageKey; options: [string, MessageKey][] }[] = [
@@ -131,6 +143,18 @@ function FilterSheet({ open, onClose, total, children }: { open: boolean; onClos
   </div>
 }
 
+function LoadMore({ shown, total, busy, href: next, onMore }: { shown: number; total: number | null; busy: boolean; href: string; onMore: () => void }) {
+  const t = useT()
+  if (!total || shown === 0) return null
+  const pct = Math.min(100, Math.round((shown / total) * 100))
+  return <div className="mt-10 flex flex-col items-center gap-3" data-load-more>
+    <p className="m-0 text-sm text-muted" aria-live="polite">{t.rich('products.viewedOf', { shown: <b className="font-semibold text-ink">{shown}</b>, items: t.n('unit.items', total) })}</p>
+    <div aria-hidden="true" className="h-1 w-48 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-ink transition-[width] duration-300" style={{ width: pct + '%' }} /></div>
+    {shown < total && <a href={href(next)} onClick={(e) => { e.preventDefault(); if (!busy) onMore() }} aria-disabled={busy || undefined}
+      className={'vbx-btn-outline mt-1 min-h-12 min-w-[min(100%,18rem)] justify-center ' + (busy ? 'opacity-60' : '')}>{busy ? t('products.loadingMore') : t('products.loadMore')}</a>}
+  </div>
+}
+
 function Pagination({ page, pages, linkFor }: { page: number; pages: number; linkFor: (p: number) => string }) {
   const t = useT()
   if (pages <= 1) return null
@@ -159,6 +183,17 @@ export function Products({ params }: { params: URLSearchParams }) {
   const linkFor = (page: number) => withQuery('/products', { ...filters, page: page > 1 ? page : undefined })
   const categories = useResource<any[]>(() => api.catalog.categories(), [])
   const result = useResource<{ items: any[]; total: number; didYouMean?: string | null }>(() => api.catalog.products({ ...filters, tags: filters.tags.join(','), limit: PAGE_SIZE }), [params.toString()])
+  // With Load more, ?page=N means "pages 1 to N": the earlier pages load too, so Back and a shared link show the same list.
+  const loadMore = useLoadMoreLayout()
+  // Load more hands the cards already on screen to the next render, so pages 1..N-1 are not fetched again and the list
+  // never shrinks (the scroll position stays put). A fresh visit to ?page=N fetches them.
+  const listKey = withQuery('/products', { ...filters, page: undefined })
+  const carry = useRef<{ key: string; items: any[] } | null>(null)
+  const earlier = useResource<any[]>(() => loadMore && filters.page > 1
+    ? carry.current?.key === listKey && carry.current.items.length === (filters.page - 1) * PAGE_SIZE ? carry.current.items
+    : Promise.all(Array.from({ length: filters.page - 1 }, (_, i) => api.catalog.products({ ...filters, tags: filters.tags.join(','), page: i + 1, limit: PAGE_SIZE }))).then((rs: any[]) => rs.flatMap((r) => r.items))
+    : [], [params.toString(), loadMore])
+  const firstNew = useRef<number | null>(null)
   const cats = categories.data || []
   const catName = filters.category ? categoryLabel(filters.category, cats) : ''
   const title = filters.q ? t('products.resultsFor', { q: filters.q }) : filters.state && !catName ? t('products.madeIn', { state: STATES[filters.state] }) : catName || t(filters.tags.length === 1 && filters.tags[0] === 'personalized' ? 'products.personalized' : 'products.title')
@@ -173,6 +208,15 @@ export function Products({ params }: { params: URLSearchParams }) {
     ...(filters.minPriceCents != null || filters.maxPriceCents != null ? [{ key: 'price', label: priceLabel(filters.minPriceCents, filters.maxPriceCents, locale), clear: { minPriceCents: undefined, maxPriceCents: undefined } }] : []),
   ]
   const filterCount = active.filter((a) => a.key !== 'q').length
+  // While page N loads, result still holds the previous page: show only the cards already loaded, never twice.
+  const shown = loadMore && filters.page > 1 ? [...(earlier.data || []), ...(result.loading || earlier.loading ? [] : result.data?.items || [])] : (result.data?.items || [])
+  // After Load more, keyboard and screen reader users land on the first new card instead of staying on the button.
+  useEffect(() => {
+    if (firstNew.current == null || result.loading || earlier.loading || shown.length <= firstNew.current) return
+    const card = document.querySelector<HTMLElement>(`main li[data-index="${firstNew.current}"] a`)
+    firstNew.current = null
+    card?.focus({ preventScroll: true })
+  }, [shown.length, result.loading, earlier.loading])
 
   return <div className="vb-shell pb-16 pt-6 md:pt-8">
     <p className="m-0 mb-2 text-[11px] font-bold uppercase tracking-[.14em] text-vb-blue-text">{t('nav.discoverShop')}</p>
@@ -215,10 +259,11 @@ export function Products({ params }: { params: URLSearchParams }) {
             ? <Skeleton variant="grid" count={8} className="lg:grid-cols-3 xl:grid-cols-4" label={t('products.loading')} />
             : result.error ? <ErrorState error={result.error} onRetry={result.reload} />
             : result.data!.items.length
-              ? <ProductGrid className={'lg:grid-cols-3 xl:grid-cols-4 ' + (result.loading ? 'opacity-60' : '')}>{result.data!.items.map((p, i) => <li key={p.id}><ProductCard product={p} eager={i < 4} /></li>)}</ProductGrid>
+              ? <ProductGrid className={'lg:grid-cols-3 xl:grid-cols-4 ' + (result.loading ? 'opacity-60' : '')}>{shown.map((p, i) => <li key={p.id} data-index={i}><ProductCard product={p} eager={i < 4} /></li>)}</ProductGrid>
               : <EmptyState title={t('products.emptyTitle')} body={t('products.emptyBody')} action={<button className="vb-button" onClick={() => navigate('/products')}>{t('products.clearFilters')}</button>} />}
         </div>
-        <Pagination page={filters.page} pages={pages} linkFor={linkFor} />
+        {loadMore ? <LoadMore shown={shown.length} total={total} busy={result.loading || earlier.loading} href={linkFor(filters.page + 1)} onMore={() => { firstNew.current = shown.length; carry.current = { key: listKey, items: shown }; navigate(linkFor(filters.page + 1), { replace: true, scroll: false }) }} />
+          : <Pagination page={filters.page} pages={pages} linkFor={linkFor} />}
       </div>
     </div>
 

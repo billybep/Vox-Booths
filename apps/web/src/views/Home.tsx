@@ -22,6 +22,7 @@ import { NewMakersRow } from '../home/NewMakersRow'
 import { SellBand } from '../home/SellBand'
 import { NewsletterBand } from '../home/NewsletterBand'
 import { RecentlyViewedRow } from '../home/RecentlyViewedRow'
+import { LovedByBuyers } from '../home/LovedByBuyers'
 import { EmptyNote, HomeHeading, HomeSection, ScrollRow } from '../home/ui'
 import { WordReveal } from '../motion/WordReveal'
 import { TextArrow, flipRtl, useT } from '../i18n'
@@ -103,7 +104,7 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
           <h2 id="cat-title" className="m-0 text-[13px] font-semibold uppercase tracking-[.12em] text-navy md:text-[15px]">{t('nav.byCategory')}</h2>
           <a href={href('/products')} className="hidden min-h-11 items-center text-[14px] font-semibold text-navy no-underline hover:text-vb-blue-text md:inline-flex">{t('common.viewAll')}&nbsp;<TextArrow /></a>
         </div>
-        {categories.data ? (categories.data.length ? <CategoryCircles categories={categories.data} /> : <EmptyNote>{t('home.categoriesSoon')}</EmptyNote>) : <Skeletons count={4} className="md:grid-cols-6" />}
+        {categories.data ? (categories.data.length ? <CategoryCircles categories={categories.data} personalizedImage={siteImage(images, 'home.catPersonalized').src} /> : <EmptyNote>{t('home.categoriesSoon')}</EmptyNote>) : <Skeletons count={4} className="md:grid-cols-6" />}
       </section>
 
       <section aria-label={t('home.fresh')} className="mx-auto max-w-[1240px] px-4 pb-2 pt-[26px] md:px-6 md:py-10">
@@ -129,6 +130,7 @@ export function Home({ initialImages = null }: { initialImages?: Record<string, 
       </section>}
     </>}
 
+    <LovedByBuyers proof={home.data?.proof} />
     <SellBand photo={siteImage(images, 'home.sellerInvite')} />
     <NewsletterBand />
   </div>
