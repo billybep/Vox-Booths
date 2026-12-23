@@ -110,7 +110,7 @@ async function stripe(path: string, params: any = {}, method = 'POST', options: 
 const sendMail = mock(async () => {})
 mock.module('../src/lib/services', () => ({
   stripe, stripeEnabled: () => true, sendMail, mailLayout: (_t: string, b: string) => b,
-  verifyStripeSignature: async () => true, storeFile: async () => { throw new Error('forbidden') }, UPLOAD_DIR: '',
+  verifyStripeSignature: async () => true, verifyStripeWebhook: async () => 'platform', storeFile: async () => { throw new Error('forbidden') }, UPLOAD_DIR: '',
 }))
 globalThis.fetch = (async () => { throw new Error('Network access is forbidden in checkout-safety tests') }) as unknown as typeof fetch
 

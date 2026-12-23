@@ -39,6 +39,15 @@ Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (pu
   `charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated` (Marketplace Admin › Chargebacks; needs migration 0024).
 - Copy the signing secret (`whsec_…`) into Railway `STRIPE_WEBHOOK_SECRET`.
 
+**Second endpoint for sellers (Connected accounts).** Stripe sends a seller's own account events from a separate
+endpoint with its own signing secret. Without it, a seller's payout status stays "onboarding" after they finish Stripe
+onboarding.
+
+- Add endpoint → listen to events on **Connected accounts**, same URL: `https://<railway backend>/api/webhooks/stripe`
+- Event: `account.updated`
+- Copy its signing secret into Railway `STRIPE_CONNECT_WEBHOOK_SECRET` (not part of the digest; no recompute needed).
+- Events from this endpoint can only update seller account status; anything else it sends is recorded and ignored.
+
 ## 4. Premium Booth plan ($19.99/month)
 
 Product catalog → Add product "Premium Booth", recurring price **USD 19.99 monthly**. Put its id (`price_…`) in Railway

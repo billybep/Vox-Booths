@@ -93,6 +93,7 @@ export function loadEnv(e: Record<string, string | undefined> = process.env) {
     trustedProxyHops: trustedProxyHops!,
     stripeSecretKey: e.STRIPE_SECRET_KEY || '',
     stripeWebhookSecret: e.STRIPE_WEBHOOK_SECRET || '',
+    stripeConnectWebhookSecret: e.STRIPE_CONNECT_WEBHOOK_SECRET || '',
     stripeTestPublishableKey: e.STRIPE_TEST_PUBLISHABLE_KEY || '',
     stripeTestAccountId: e.STRIPE_TEST_ACCOUNT_ID || '',
     stripeTestCredentialDigest: e.STRIPE_TEST_CREDENTIAL_DIGEST || '',

@@ -1,6 +1,6 @@
 import { fail } from './http'
 import { cardIntentMatches } from './stripe-payment-profile'
-import { stripe, verifyStripeSignature } from './services'
+import { stripe, verifyStripeWebhook } from './services'
 import { expectedStripeLivemode, requirePaymentSafety } from './payment-policy'
 import { paymentStore, type PaymentStore, type WebhookReceipt } from './payment-store'
 import { releaseReservation } from './checkout-safety'
@@ -21,16 +21,22 @@ export const SUBSCRIPTION_EVENTS = ['customer.subscription.created', 'customer.s
 export type DisputeSync = (dispute: any, livemode: boolean) => Promise<'applied' | 'ignored'>
 const defaultDisputeSync: DisputeSync = async (d, live) => (await import('../routes/disputes')).recordStripeDispute(d, live)
 
-export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify = verifyStripeSignature, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync, syncDispute: DisputeSync = defaultDisputeSync) {
+/** true (a plain platform verifier, as in tests) counts as the platform endpoint. */
+type WebhookVerifier = (raw: string, signature: string | null) => Promise<'platform' | 'connect' | boolean | null>
+export function createStripeWebhookProcessor(store: PaymentStore = paymentStore, verify: WebhookVerifier = verifyStripeWebhook, notify = notifyPaid, now = () => Date.now(), request = stripe, syncSubscription: SubscriptionSync = defaultSubscriptionSync, syncDispute: DisputeSync = defaultDisputeSync) {
   return async (raw: string, signature: string | null) => {
     requirePaymentSafety()
-    if (!await verify(raw, signature)) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
+    const source = await verify(raw, signature)
+    if (!source) fail(400, 'BAD_SIGNATURE', 'Invalid signature')
+    // Connected-accounts endpoint: only a seller account's own events, and only account.updated is acted on.
+    const viaConnect = source === 'connect'
     const event = JSON.parse(raw), obj = event.data?.object
     if (typeof event.id !== 'string' || !event.id.startsWith('evt_') || event.id.length > 255 || typeof event.type !== 'string' ||
         typeof obj?.id !== 'string' || obj.id.length > 255 || typeof event.livemode !== 'boolean') fail(400, 'INVALID_STRIPE_EVENT', 'Invalid Stripe event')
     if (event.livemode !== expectedStripeLivemode()) fail(400, 'STRIPE_MODE_MISMATCH', 'Event environment does not match payment configuration.')
     const paymentEvent = ['payment_intent.succeeded', 'payment_intent.payment_failed', 'payment_intent.canceled'].includes(event.type)
-    if (paymentEvent && event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform payment event.')
+    if (viaConnect && (typeof event.account !== 'string' || !event.account.startsWith('acct_'))) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a connected account event.')
+    if (paymentEvent && event.account != null && !viaConnect) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform payment event.')
     if (event.type === 'account.updated' && event.account != null && event.account !== obj.id) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Account event identity does not match.')
     const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(canonical(event))))).toString('hex')
     const receipt: WebhookReceipt = { event_id: event.id, event_type: event.type, object_id: obj.id,
@@ -41,6 +47,7 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         if (!prior || prior.payload_sha256 !== hash) fail(409, 'STRIPE_EVENT_CONFLICT', 'Event identity requires review.')
         return null
       }
+      if (viaConnect && event.type !== 'account.updated') { await tx.receiptOutcome(event.id, 'ignored'); return null }
       if (paymentEvent) {
         const orderId = obj.metadata?.order_id
         if (typeof orderId !== 'string' || !obj.id.startsWith('pi_')) fail(400, 'INVALID_STRIPE_EVENT', 'Payment identity is missing.')

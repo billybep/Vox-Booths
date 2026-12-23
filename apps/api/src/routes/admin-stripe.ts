@@ -10,7 +10,7 @@ const realDeps = (): Promise<AdminStripeDeps> => (cached ??= (async () => {
   const [{ env }, { requirePermission }, { stripe }, { assertStripeTestConfig }, { readStripeTaxFlag }] = await Promise.all([
     import('../lib/env'), import('../lib/auth'), import('../lib/services'), import('../lib/stripe-test-config'), import('../lib/stripe-tax')])
   return {
-    env: () => ({ stripeSecretKey: env.stripeSecretKey || '', stripeWebhookSecret: env.stripeWebhookSecret || '', stripeTestPublishableKey: env.stripeTestPublishableKey || '',
+    env: () => ({ stripeSecretKey: env.stripeSecretKey || '', stripeWebhookSecret: env.stripeWebhookSecret || '', stripeConnectWebhookSecret: env.stripeConnectWebhookSecret || '', stripeTestPublishableKey: env.stripeTestPublishableKey || '',
       stripeTestAccountId: env.stripeTestAccountId || '', stripeTestCredentialDigest: env.stripeTestCredentialDigest || '', paymentSafetyEnabled: env.paymentSafetyEnabled === true,
       premiumPriceId: (process.env.STRIPE_PREMIUM_PRICE_ID || '').trim(), taxEnabled: readStripeTaxFlag() }),
     verified: () => { try { assertStripeTestConfig(env as any); return true } catch { return false } },
