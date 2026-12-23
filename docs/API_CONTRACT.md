@@ -145,7 +145,8 @@ on Categories, Listings and Sellers & verification). Files go through `POST /api
 | PUT | `/api/admin/products/:id/images` | `products:moderate`. `{ images: string[1..8], updatedAt }`; 409 `CONFLICT` if the seller changed the listing since. |
 | PUT | `/api/admin/shops/:id/images` | `sellers:review`. `{ logo?, cover? }`; `''` clears one. |
 | PATCH | `/api/admin/categories/:slug` | `image` is now validated: an own upload, `''`, or the current value. |
-| GET | `/api/home` | Adds `images: { [slotKey]: SiteImage }` (replaced slots only; slots: `site.logo`, `home.hero`, `home.sellerInvite`). `/api/home` and `/api/categories` send `Cache-Control: no-cache`. |
+| GET | `/api/home` | Adds `images: { [slotKey]: SiteImage }` (replaced slots only; slots: `site.logo`, `home.hero`, `home.hero2`, `home.catPersonalized`, `home.sellerInvite`). `/api/home` and `/api/categories` send `Cache-Control: no-cache`. |
+| GET | `/api/home` | Adds `proof: { makers, listings, states, reviewCount, averageRating \| null, reviews[] }` (`apps/api/src/lib/home-proof.ts`): approved shops, live listings, distinct states of approved shops, published reviews and their average (one decimal). `reviews`: at most 3 newest published, verified-purchase reviews of 4+ stars with at least 20 characters, on live listings of approved shops: `{ id, authorName ("First L."), rating, body (≤ 220 chars), createdAt, product { slug, title, image }, shop { slug, name } }`. |
 
 Uploaded files are never deleted or overwritten: each upload has its own name and is served `immutable`, so a replaced
 image can never be shown from a stale browser or CDN cache, and old references (orders, cached pages) keep working.

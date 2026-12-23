@@ -10,6 +10,7 @@ import { getSiteImages } from './site-images'
 import { shopBazaarDays } from '../lib/shop-bazaar-days'
 import { reviewPhotos } from '../lib/review-photos'
 import { readFeaturedSchedule, activeFeatured, mergeFeatured } from '../lib/featured-schedule'
+import { homeProof } from '../lib/home-proof'
 
 const LIVE = sql`p.status = 'published' and s.status = 'approved'`
 
@@ -148,7 +149,8 @@ export function catalogRoutes(r: Router) {
     const scheduledProducts = productIds.length ? (await sql`${LISTING_SELECT()} where ${LIVE} and p.id in ${sql(productIds)}`).map(toListing) : []
     const featuredShops = mergeFeatured(shopIds, scheduledShops, standingShops)
     const featuredProducts = mergeFeatured(productIds, scheduledProducts, standingProducts)
-    return { banner: st.homeBanner, featuredShops, featuredProducts, states: US_STATES, images: await getSiteImages() }
+    // proof: real counts and the newest verified reviews for the home page's "Loved by buyers" band (lib/home-proof.ts).
+    return { banner: st.homeBanner, featuredShops, featuredProducts, states: US_STATES, images: await getSiteImages(), proof: await homeProof() }
   })
 }
 

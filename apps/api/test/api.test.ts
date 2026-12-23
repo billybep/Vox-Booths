@@ -104,6 +104,15 @@ describe('catalog', () => {
     expect((await call('GET', '/api/products/nope')).status).toBe(404)
     const home = await call('GET', '/api/home')
     expect(home.data.featuredShops.length).toBeGreaterThan(0)
+    // Social proof is real data: counts match the catalog, and quotes are verified, 4+ stars, with short names.
+    const proof = home.data.proof
+    const makers = await call('GET', '/api/shops')
+    expect(proof.makers).toBe(Array.isArray(makers.data) ? makers.data.length : makers.data.items.length)
+    expect(proof.listings).toBe((await call('GET', '/api/products?limit=1')).meta.total)
+    expect(proof.states).toBeGreaterThan(0)
+    expect(proof.reviews.length).toBeLessThanOrEqual(3)
+    for (const r of proof.reviews) { expect(r.rating).toBeGreaterThanOrEqual(4); expect(r.authorName).toMatch(/^\S+( \S\.)?$/) }
+    if (proof.reviewCount === 0) expect(proof.averageRating).toBeNull()
   })
 })
 

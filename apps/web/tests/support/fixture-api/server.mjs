@@ -160,9 +160,24 @@ const stripKey = ({ _accessKey, ...o }) => o
 const fxReview = (p, extra = {}) => ({ id: 'rvw_fx_photos', productId: p.id, productTitle: p.title, shopId: p.shopId, authorName: 'Sample R.', rating: 5,
   body: 'Sample review with photos.', reply: null, createdAt: '2026-11-20T15:00:00.000Z', photos: [PRODUCTS[3].images[0], PRODUCTS[4].images[0]], verifiedPurchase: true, ...extra })
 
+// GET /api/home → proof (apps/api/src/lib/home-proof.ts). Counts come from the fixture catalog. TEST FIXTURE ONLY:
+// the busy scenario adds sample reviews (marked "Sample") so the band's review cards can be tested.
+const fxProofCounts = () => {
+  const live = SHOPS.filter((s) => s.status === 'approved')
+  return { makers: live.length, listings: PRODUCTS.filter((p) => p.status === 'published' && live.some((s) => s.id === p.shopId)).length, states: new Set(live.map((s) => s.state.toUpperCase())).size }
+}
+const FX_PROOF_REVIEWS = [
+  { id: 'rvw_fx_proof1', authorName: 'Sample A.', rating: 5, body: 'Sample review: the glaze is even nicer in person and it arrived very well packed.', createdAt: '2026-12-18T15:00:00.000Z', p: 0 },
+  { id: 'rvw_fx_proof2', authorName: 'Sample B.', rating: 5, body: 'Sample review: lovely work, and the maker answered my question the same day.', createdAt: '2026-12-15T15:00:00.000Z', p: 3 },
+  { id: 'rvw_fx_proof3', authorName: 'Sample C.', rating: 4, body: 'Sample review: a little smaller than I expected, but beautifully made.', createdAt: '2026-12-10T15:00:00.000Z', p: 7 },
+]
+
 export function startFixtureApi({ port = 4000 } = {}) {
   // ---- Mutable state, reset per scenario ----
   let reviewsPosted = []
+  const fxProof = () => ({ ...fxProofCounts(), ...(scenario === 'busy'
+    ? { reviewCount: 12, averageRating: 4.8, reviews: FX_PROOF_REVIEWS.map(({ p, ...r }) => { const pr = PRODUCTS[p], sh = SHOPS.find((s) => s.id === pr.shopId); return { ...r, product: { slug: pr.slug, title: pr.title, image: pr.images?.[0] ?? null }, shop: { slug: sh.slug, name: sh.name } } }) }
+    : { reviewCount: 0, averageRating: null, reviews: [] }) })
   let captchaKey = null, resetAvailable = false
   let scenario, role, sellerEdits, versions, noVersion, lastProductBody, orderEdits, shopEdit, shippingEdit, storeHoursEdit, planEdit, payoutOverride, adminShopEdits, adminProductEdits, failNext, disputeEdits
   const access = new Map(), refresh = new Map(), requests = []
@@ -627,7 +642,7 @@ export function startFixtureApi({ port = 4000 } = {}) {
     if (key === 'GET /api/products') return send(products(q))
     const routes = {
       'GET /api/categories': () => cats(),
-      'GET /api/home': () => ({ banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '' }, featuredShops: SHOPS.filter((s) => s.founding).map(publicShop), featuredProducts: [], states: US_STATES, images: {} }),
+      'GET /api/home': () => ({ banner: { enabled: false, title: '', body: '', linkText: '', linkUrl: '' }, featuredShops: SHOPS.filter((s) => s.founding).map(publicShop), featuredProducts: [], states: US_STATES, images: {}, proof: fxProof() }),
       'GET /api/site-images': () => ({ images: {} }),
       // Marketplace Admin › Site images: every slot, none replaced (same shape as the API's slotView).
       'GET /api/admin/site-images': () => SITE_IMAGE_SLOTS.map((s) => ({ key: s.key, section: s.section, label: s.label, description: s.description, aspect: s.aspect, aspectLabel: s.aspectLabel, minWidth: s.minWidth, variantWidths: s.variantWidths, fallback: s.fallback, image: null })),
