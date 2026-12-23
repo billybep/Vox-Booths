@@ -2,6 +2,13 @@
 // cookie is first-party on every domain (staging *.vercel.app included).
 const API_URL = (process.env.API_URL || 'http://localhost:4000').replace(/\/+$/, '')
 
+// Public address of the media bucket (Cloudflare R2), set at build time on Netlify; empty while photos stay on the API's
+// disk. src/lib/mediaImage.ts (imageSrcProps) decides which photos next/image may resize, by the same origin.
+const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_BASE_URL || ''
+const mediaPatterns = (() => {
+  try { const u = new URL(MEDIA_BASE); return u.protocol === 'https:' ? [{ protocol: 'https', hostname: u.hostname, ...(u.port ? { port: u.port } : {}), pathname: '/**' }] : [] } catch { return [] }
+})()
+
 // Public storefront pages are the same for every visitor except for the language (vb_lang cookie): sign-in, the bag
 // and saved items load in the browser after the page. So Netlify's CDN may keep the HTML for 60 s (the same freshness
 // as the API data the server fetches, src/lib/server-api.js) and serve an older copy while it renders a new one in the
@@ -21,7 +28,7 @@ const nextConfig = {
   transpilePackages: ['@voxbazaar/shared'],
   poweredByHeader: false,
   // AVIF first (about 20-30% smaller than WebP for the same look), WebP for browsers without AVIF.
-  images: { formats: ['image/avif', 'image/webp'] },
+  images: { formats: ['image/avif', 'image/webp'], remotePatterns: mediaPatterns },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${API_URL}/api/:path*` },
