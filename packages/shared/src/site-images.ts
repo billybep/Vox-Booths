@@ -49,6 +49,11 @@ export const SITE_IMAGE_SLOTS: readonly SiteImageSlot[] = [
     fallback: { src: '/images/hero/handmade-local-market.webp', alt: 'Shoppers walking between maker booths under a “Handmade & Local” sign in a sunlit market hall' },
   },
   {
+    key: 'home.catPersonalized', section: 'Home page', label: 'Personalized Gifts category photo',
+    description: 'The round photo for Personalized Gifts in the “Shop by category” row on the home page. The other categories take their photo from Marketplace Admin › Categories. Without an upload the row shows the photo of the newest personalizable listing. Keep the subject in the centre: the photo is cropped to a circle.',
+    aspect: 1, aspectLabel: '1:1 (cropped to a circle)', minWidth: 400, variantWidths: [], fallback: { src: null, alt: '' },
+  },
+  {
     key: 'home.sellerInvite', section: 'Home page', label: '“Open your booth. Sell live.” band',
     description: 'The maker-at-work photo in the cream “For makers” band near the bottom of the home page. It fades into the cream on its left edge (top on phones), so keep the subject in the right half. Without an upload the built-in placeholder photo is shown.',
     aspect: 4 / 3, aspectLabel: '4:3', minWidth: 800, variantWidths: [],

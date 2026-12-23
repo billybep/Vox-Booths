@@ -11,10 +11,12 @@ const cards = () => src('components/Cards.tsx')
 test('there is one category tile image component, and Home\'s round category row never shows a bare gray box', () => {
   assert.match(cards(), /export function CategoryTileImage/)
   // The editorial homepage (docs/DESIGN_BRIEF.md) shows categories as round images in CategoryCircles.
-  assert.match(src('views/Home.tsx'), /<CategoryCircles categories=\{categories\.data\} \/>/)
+  assert.match(src('views/Home.tsx'), /<CategoryCircles categories=\{categories\.data\} personalizedImage=\{siteImage\(images, 'home\.catPersonalized'\)\.src\} \/>/)
   const circles = src('home/CategoryCircles.tsx')
-  assert.match(circles, /<Media src=\{c\.image\}[^>]*fallback=\{/, 'a category without a photo gets a styled fallback')
-  assert.match(circles, /\{c\.name\}/, 'every tile is named')
+  // Admin photo first, then the newest listing photo in that entry, then the styled fallback.
+  assert.match(circles, /<Media src=\{e\.image \|\| photos\.data\?\.\[e\.key\] \|\| null\}[^>]*fallback=\{/, 'a category without a photo gets a styled fallback')
+  assert.match(circles, /\{e\.name\}/, 'every tile is named')
+  assert.match(circles, /browseEntries\(categories\)/, 'the same entries as the category bar, Personalized Gifts included')
   assert.doesNotMatch(circles, /bg-gray|#(?:ccc|ddd|eee)\b/i)
 })
 
