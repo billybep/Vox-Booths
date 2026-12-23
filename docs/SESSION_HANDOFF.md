@@ -107,6 +107,7 @@ feature/<name>  ──PR──▶  dev  ──one PR when ready──▶  main  
 | Hero: photos change every 6 s on their own (no pause control; still automatic after arrows/swipe; held on hover/focus and hidden tab; off for reduced motion; counter announced only on manual change); new Site images slot `home.hero2` (hero photo 2), no DB change | #215 |
 | Hero slideshow no longer pauses on hover/focus (pointer usually rests on the large hero); still off for hidden tab and reduced motion | #216 |
 | Mini bag dialog after Add to bag (`BagDrawer.tsx`, side panel / phone bottom sheet); Recently viewed (`state/recent.tsx`, slugs only, fresh data via `/api/products?ids=`) on product, home and empty bag; empty bag shows saved, recently viewed, top rated | #218 |
+| Empty header search shows recent searches (`lib/recentSearches.ts`, this browser) and category chips; Shop All price filter applies on its own (debounce, blur, Enter) with quick ranges, no Apply button; skipped view transitions handled | #220 |
 | Netlify account switch checklist | Merged to `dev` (#140, `docs/NETLIFY_ACCOUNT_SWITCH.md`) |
 | API (Railway) | Up to date with `main` (`/api/bazaar-days` returns 200) |
 | Web (old Netlify account) | Out of credits and behind `main` (`/bazaar-days` returns 404). The owner is moving the web to a **new Netlify account** with one production deploy |

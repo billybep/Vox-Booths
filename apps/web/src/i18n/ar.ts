@@ -262,7 +262,6 @@ export const ar: Record<MessageKey, string> = {
   'products.min': 'الأدنى ($)',
   'products.max': 'الأقصى ($)',
   'products.any': 'أي',
-  'products.applyPrice': 'تطبيق السعر',
   'products.priceFormat': 'أدخل مبالغ مثل 25 أو 25.50، بحد أقصى 100,000 دولار.',
   'products.priceOrder': 'يجب ألا يقل الحد الأقصى عن الحد الأدنى.',
   'products.filters': 'التصفية',
@@ -832,4 +831,8 @@ export const ar: Record<MessageKey, string> = {
   'recent.clear': 'مسح',
   'cart.savedTitle': 'العناصر المحفوظة',
   'cart.topRated': 'الأعلى تقييمًا من المشترين',
+  'products.priceQuick': 'نطاقات سعر سريعة',
+  'search.recent': 'عمليات البحث الأخيرة',
+  'search.clearRecent': 'مسح',
+  'search.browse': 'تصفح الفئات',
 }

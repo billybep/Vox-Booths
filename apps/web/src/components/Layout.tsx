@@ -1,6 +1,6 @@
 'use client'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, ChevronDown, Heart, Home, LayoutGrid, LogOut, Menu, Radio, Search, ShoppingBag, UserRound, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, Heart, History, Home, LayoutGrid, LogOut, Menu, Radio, Search, ShoppingBag, UserRound, X } from 'lucide-react'
 import { api } from '../api'
 import { browseEntries, browseHref } from '../lib/browse'
 import { useResource } from '../lib/useResource'
@@ -13,6 +13,7 @@ import { formatCents } from '../lib/format'
 import { useT, type MessageKey } from '../i18n'
 import { LanguageMenu, LanguageOptions } from './LanguageSwitcher'
 import { useBump } from '../motion/useBump'
+import { addRecentSearch, clearRecentSearches, readRecentSearches } from '../lib/recentSearches'
 
 interface Category { slug: string; name: string }
 
@@ -77,8 +78,12 @@ function useSuggestions(value: string) {
   return data
 }
 
-function SearchForm({ id, value, onChange, onSubmit, className = '' }: { id: string; value: string; onChange: (v: string) => void; onSubmit: (e: FormEvent) => void; className?: string }) {
+function SearchForm({ id, value, onChange, onSubmit, categories = [], className = '' }: { id: string; value: string; onChange: (v: string) => void; onSubmit: (e: FormEvent) => void; categories?: Category[]; className?: string }) {
   const [open, setOpen] = useState(false), t = useT()
+  // Before two letters are typed: the visitor's recent searches (this browser) and the categories as shortcuts.
+  const [recent, setRecent] = useState<string[]>([]), input = useRef<HTMLInputElement>(null)
+  const opened = () => { setRecent(readRecentSearches()); setOpen(true) }
+  const starting = open && value.trim().length < 2 && (recent.length > 0 || categories.length > 0)
   const data = useSuggestions(open ? value : '')
   const links = data ? [
     ...data.products.map((p) => ({ key: 'p' + p.slug, path: '/product/' + p.slug, label: p.title, hint: `${p.shopName} · ${formatCents(p.fromPriceCents)}`, image: p.image })),
@@ -91,11 +96,29 @@ function SearchForm({ id, value, onChange, onSubmit, className = '' }: { id: str
     <form role="search" onSubmit={(e) => { setOpen(false); onSubmit(e) }} className="flex h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-full border border-outline bg-surface ps-4 pe-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-vb-blue">
       <label className="vb-sr-only" htmlFor={id}>{t('search.label')}</label>
       <Search size={18} aria-hidden="true" className="shrink-0 text-muted" />
-      <input id={id} value={value} onChange={(e) => { onChange(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} type="search" enterKeyHint="search" autoComplete="off"
-        aria-autocomplete="list" aria-controls={id + '-suggest'} aria-expanded={shown}
+      <input ref={input} id={id} value={value} onChange={(e) => { onChange(e.target.value); setOpen(true) }} onFocus={opened} onClick={() => { if (!open) opened() }} type="search" enterKeyHint="search" autoComplete="off"
+        aria-autocomplete="list" aria-controls={id + (starting ? '-start' : '-suggest')} aria-expanded={shown || starting}
         placeholder={t('search.placeholder')} className="h-full min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-[light-dark(#5B6B80,#8790A0)] md:text-sm" />
       <button type="submit" aria-label={t('search.submit')} className="btn-reset grid size-9 shrink-0 place-items-center rounded-full text-ink hover:bg-cream"><ArrowRight size={18} className="rtl:-scale-x-100" /></button>
     </form>
+    {starting && <div id={id + '-start'} className="absolute inset-x-0 top-[calc(100%+6px)] z-40 max-h-[70vh] overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-[0_12px_32px_rgba(11,26,48,.16)] md:min-w-[320px]" data-search-start>
+      {recent.length > 0 && <div className="mb-3">
+        <div className="mb-1 flex items-center justify-between gap-2 ps-1">
+          <p className="m-0 text-xs font-bold uppercase tracking-[.08em] text-muted">{t('search.recent')}</p>
+          <button type="button" onClick={() => { clearRecentSearches(); setRecent([]); input.current?.focus() }} className="btn-reset min-h-9 px-1.5 text-xs font-semibold text-vb-link hover:underline">{t('search.clearRecent')}</button>
+        </div>
+        <ul aria-label={t('search.recent')} className="m-0 list-none p-0">{recent.map((q) => <li key={q}>
+          <a href={href('/products?q=' + encodeURIComponent(q))} onClick={() => { addRecentSearch(q); onChange(q); setOpen(false) }} className="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm text-ink no-underline hover:bg-cream focus:bg-cream">
+            <History size={16} aria-hidden="true" className="shrink-0 text-muted" /><span className="truncate" dir="auto">{q}</span>
+          </a></li>)}</ul>
+      </div>}
+      {categories.length > 0 && <div>
+        <p className="m-0 mb-2 ps-1 text-xs font-bold uppercase tracking-[.08em] text-muted">{t('search.browse')}</p>
+        <ul aria-label={t('search.browse')} className="m-0 flex list-none flex-wrap gap-1.5 p-0">{browseEntries(categories).map((e) => <li key={e.key}>
+          <a href={href(browseHref(e))} onClick={() => setOpen(false)} className="inline-flex min-h-9 items-center rounded-full border border-outline px-3 text-[13px] font-semibold text-ink no-underline hover:border-ink focus:border-ink">{e.name}</a>
+        </li>)}</ul>
+      </div>}
+    </div>}
     {shown && <ul id={id + '-suggest'} aria-label={t('search.suggestions')} className="absolute inset-x-0 top-[calc(100%+6px)] z-40 m-0 max-h-[70vh] list-none overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 shadow-[0_12px_32px_rgba(11,26,48,.16)] md:min-w-[320px]">
       {links.map((l) => <li key={l.key}><a href={href(l.path)} onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-1.5 text-ink no-underline hover:bg-cream focus:bg-cream">
         {l.image ? <img src={l.image} alt="" className="size-9 shrink-0 rounded-lg object-cover" /> : <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-cream"><Search size={15} /></span>}
@@ -228,7 +251,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
   useEffect(() => { setMenu(false); setPhoneSearch(false) }, [pathname])
   useEffect(() => { if (phoneSearch) document.getElementById('header-search-phone')?.focus() }, [phoneSearch])
 
-  const submit = (e: FormEvent) => { e.preventDefault(); navigate('/products?q=' + encodeURIComponent(search.trim())) }
+  const submit = (e: FormEvent) => { e.preventDefault(); addRecentSearch(search); navigate('/products?q=' + encodeURIComponent(search.trim())) }
   const closeMenu = useCallback(() => setMenu(false), [])
   const focusMenuButton = useCallback(() => menuButton.current?.focus(), [])
   const ws = workspaceLink(user)
@@ -252,7 +275,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
         {/* The search box takes only the space left over (a size container), so it can never cover the main nav:
             when less than 8.5rem is left (long labels, a long account button) it becomes the search icon instead. */}
         <div className="@container flex min-w-0 flex-1 items-center justify-end">
-          <SearchForm id="header-search" value={search} onChange={setSearch} onSubmit={submit} className="hidden w-full max-w-[320px] md:@min-[8.5rem]:flex xl:max-w-[260px]" />
+          <SearchForm id="header-search" value={search} onChange={setSearch} onSubmit={submit} categories={categories.data || []} className="hidden w-full max-w-[320px] md:@min-[8.5rem]:flex xl:max-w-[260px]" />
           <button type="button" className={'btn-reset ' + iconLink + ' md:@min-[8.5rem]:hidden'} aria-label={t('header.openSearch')} aria-expanded={phoneSearch} aria-controls="phone-search" onClick={() => setPhoneSearch((v) => !v)}><Search size={20} /></button>
         </div>
         <div className="flex shrink-0 items-center gap-0.5 lg:gap-1.5">
@@ -264,7 +287,7 @@ export function Header({ pathname, params }: { pathname: string; params: URLSear
           <a className="hidden min-h-11 shrink-0 items-center rounded-full bg-fill px-5 text-[13.5px] font-semibold whitespace-nowrap text-on-fill no-underline hover:bg-fill-hover lg:inline-flex" href={href(ws.path)}>{t(ws.label)}</a>
         </div>
       </div>
-      {phoneSearch && <div id="phone-search" className="vb-shell pb-2.5"><SearchForm id="header-search-phone" value={search} onChange={setSearch} onSubmit={submit} /></div>}
+      {phoneSearch && <div id="phone-search" className="vb-shell pb-2.5"><SearchForm id="header-search-phone" value={search} onChange={setSearch} onSubmit={submit} categories={categories.data || []} /></div>}
       {/* Below 1280px the main nav sits in this second row, before the categories; from 1280px it is in the top row. */}
       <nav aria-label={t('nav.byCategory')} className="hidden border-t border-line-warm md:block">
         <div className="vb-shell scroll-row flex items-center gap-6">
