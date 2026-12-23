@@ -152,7 +152,7 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     assert.match(await text(page.locator('.vb-field-error').first()), /[\u0600-\u06FF]/)
 
     await page.goto(suite.url + '/login', { waitUntil: 'networkidle' })
-    assert.equal(await text(page.locator('.vx-auth-heading h2')), 'مرحبًا بعودتك')
+    assert.equal(await text(page.locator('.vx-auth-heading h1')), 'مرحبًا بعودتك')
     assert.equal(await page.locator('html').getAttribute('dir'), 'rtl')
 
     await page.goto(suite.url + '/help/terms', { waitUntil: 'networkidle' })

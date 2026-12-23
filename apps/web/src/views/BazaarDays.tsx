@@ -37,7 +37,7 @@ export function BazaarDaysPage() {
   const btn = 'btn-reset inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-surface text-ink hover:border-vb-blue'
   return <div className="vb-shell pb-12 pt-4 md:pt-8">
     <header className="mb-6 max-w-[720px]">
-      <p className="m-0 mb-2 text-[13px] font-semibold uppercase tracking-wide text-vb-blue">{t('nav.bazaarDays')}</p>
+      <p className="m-0 mb-2 text-[13px] font-semibold uppercase tracking-wide text-vb-blue-text">{t('nav.bazaarDays')}</p>
       <h1 className="m-0 mb-3 font-display text-[30px] font-normal leading-tight text-ink md:text-[40px]"><WordReveal text={t('days.title')} /></h1>
       <p className="m-0 text-[16px] leading-relaxed text-muted">{t('days.intro')}</p>
     </header>

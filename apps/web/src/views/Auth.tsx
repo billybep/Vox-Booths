@@ -28,7 +28,8 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
         <div className="vx-auth-brand"><Brand /></div>
         <div className="vx-auth-aside-content">
           <span className="vx-eyebrow">{t('auth.eyebrow')}</span>
-          <h1>{t('auth.asideTitle')}</h1>
+          {/* The form's title is the page's h1: phones hide this panel, and the page still needs one. */}
+          <h2>{t('auth.asideTitle')}</h2>
           <p>{t('auth.asideBody')}</p>
         </div>
         <span className="vx-auth-caption">{t('auth.caption')}</span>
@@ -38,7 +39,7 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle: st
         <div className="vx-auth-mobile-brand"><Brand /></div>
         <a href={href('/')} className="vx-back-link"><span className="inline-block rtl:-scale-x-100">←</span> {t('auth.back')}</a>
         <div className="vx-auth-form-wrap">
-          <div className="vx-auth-heading"><span className="vx-eyebrow">{t('auth.account')}</span><h2>{title}</h2><p>{subtitle}</p></div>
+          <div className="vx-auth-heading"><span className="vx-eyebrow">{t('auth.account')}</span><h1>{title}</h1><p>{subtitle}</p></div>
           {children}
         </div>
       </section>
