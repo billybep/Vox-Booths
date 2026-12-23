@@ -29,26 +29,36 @@ describe('buyer marketplace (mock-backed)', { skip: suite.skip }, () => {
   test('price filter: dollars in the UI, integer cents in the URL and the API (desktop sidebar and phone sheet)', async () => {
     const desktop = await open('/products', { width: 1280, height: 900 })
     await hydrated(desktop.page, '#side-price-min')
-    await desktop.page.fill('#side-price-min', '20'); await desktop.page.fill('#side-price-max', '45.5')
     api.clearRequests()
-    await desktop.page.click('aside button:has-text("Apply price")')
-    await until(() => new URL(desktop.page.url()).searchParams.get('minPriceCents') === '2000', 8000)
+    // No Apply button: the range applies once typing pauses.
+    await desktop.page.fill('#side-price-min', '20'); await desktop.page.fill('#side-price-max', '4')
+    await desktop.page.waitForTimeout(150) // the minimum applies when the field is left; the maximum being typed stays
+    await desktop.page.locator('#side-price-max').pressSequentially('5.5')
+    await until(() => { const u = new URL(desktop.page.url()).searchParams; return u.get('minPriceCents') === '2000' && u.get('maxPriceCents') === '4550' }, 8000)
     assert.equal(new URL(desktop.page.url()).searchParams.get('maxPriceCents'), '4550')
     await desktop.page.waitForLoadState('networkidle')
-    const call = api.requests((r) => r.path === '/api/products').at(-1)
+    const call = api.requests((r) => r.path === '/api/products' && r.query.maxPriceCents).at(-1)
     assert.equal(call?.query.minPriceCents, '2000'); assert.equal(call?.query.maxPriceCents, '4550')
     assert.ok((await text(desktop.page.locator('main'))).includes('$20.00 – $45.50'), 'active filter chip')
     const prices = await desktop.page.locator('main a[href^="/product/"]').count()
     const expected = (await (await fetch(api.url + '/api/products?minPriceCents=2000&maxPriceCents=4550&limit=60')).json()).meta.total
     assert.equal(prices, Math.min(expected, 24), 'cards match the API count for the range')
-    await desktop.page.fill('#side-price-min', 'abc'); await desktop.page.click('aside button:has-text("Apply price")')
+    await desktop.page.fill('#side-price-min', 'abc')
     assert.match(await desktop.page.locator('aside [role=alert]').innerText(), /Enter amounts like 25/)
+    assert.equal(new URL(desktop.page.url()).searchParams.get('minPriceCents'), '2000', 'an invalid amount leaves the filter as it was')
+    // Quick ranges apply at once, show as pressed, and a second press clears them.
+    await desktop.page.click('aside button[aria-pressed]:has-text("$50.00 – $100.00")')
+    await until(() => new URL(desktop.page.url()).searchParams.get('minPriceCents') === '5000', 8000)
+    assert.equal(new URL(desktop.page.url()).searchParams.get('maxPriceCents'), '10000')
+    assert.equal(await desktop.page.locator('aside button[aria-pressed=true]').innerText(), '$50.00 – $100.00')
+    await desktop.page.click('aside button[aria-pressed=true]')
+    await until(() => !new URL(desktop.page.url()).searchParams.has('minPriceCents'), 8000)
 
     const phone = await open('/products', { width: 390, height: 844 })
     const filtersButton = 'main button[aria-haspopup="dialog"]'
     await hydrated(phone.page, filtersButton)
     await phone.page.click(filtersButton); await phone.page.waitForSelector('[role=dialog] #sheet-price-max')
-    await phone.page.fill('#sheet-price-max', '30'); await phone.page.click('[role=dialog] button:has-text("Apply price")')
+    await phone.page.fill('#sheet-price-max', '30')
     await until(() => new URL(phone.page.url()).searchParams.get('maxPriceCents') === '3000', 8000)
     assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow on phone')
   })

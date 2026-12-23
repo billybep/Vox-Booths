@@ -10,7 +10,7 @@ import { useRoute } from '../lib/router'
 const PHOTO = 'vb-product-photo'
 const MAX_WAIT_MS = 600
 
-type ViewTransitionDoc = Document & { startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void> } }
+type ViewTransitionDoc = Document & { startViewTransition?: (update: () => Promise<void>) => { finished: Promise<void>; ready: Promise<void> } }
 
 let finish: (() => void) | null = null
 let named: HTMLElement[] = []
@@ -51,7 +51,10 @@ export function pageTransition(go: () => void, photo: HTMLElement | null = null)
     go()
     setTimeout(done, MAX_WAIT_MS)
   }))
-  transition.finished.finally(clearNames)
+  // A second navigation skips the running transition; the browser then rejects `ready`. Nothing to report: the page
+  // still navigates normally.
+  transition.ready.catch(() => {})
+  transition.finished.catch(() => {}).finally(clearNames)
 }
 
 /** Mount once (Providers): tells a running transition that the new route has rendered. */
