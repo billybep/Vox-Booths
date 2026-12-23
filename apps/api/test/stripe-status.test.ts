@@ -48,6 +48,15 @@ describe('stripe status', () => {
     const text = JSON.stringify(res.data)
     for (const s of [SECRET, PK, WH]) expect(text).not.toContain(s)
   })
+  test('the Connected accounts webhook secret is reported, never echoed, and does not gate test payments', async () => {
+    const CW = 'whsec_' + 'c'.repeat(24)
+    expect(configChecks(env(), true).find((c) => c.key === 'connectWebhookSecret')).toMatchObject({ ok: false, detail: expect.stringContaining('seller payout status') })
+    const set = configChecks(env({ stripeConnectWebhookSecret: CW }), true)
+    expect(set.find((c) => c.key === 'connectWebhookSecret')).toMatchObject({ ok: true, detail: 'Set.' })
+    expect(JSON.stringify(set)).not.toContain(CW)
+    const res: any = await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => {} })
+    expect(res.data.ready).toBe(true)
+  })
   test('a key from another account is not ready', async () => {
     const res: any = await call({ env: () => env(), verified: () => true, stripe: stripeFake('acct_OTHER').stripe, authorize: async () => {} })
     expect(res.data.ready).toBe(false)

@@ -10,7 +10,7 @@ const stripeFixture:any={paymentSafetyEnabled:true,stripeSecretKey:'sk_test_m3_f
 mock.module('../src/lib/env',()=>({env:stripeFixture}))
 mock.module('../src/lib/payment-store', () => ({ paymentStore: store }))
 mock.module('../src/lib/db', () => ({ sql: () => { throw new Error('Database access forbidden') }, uid: () => crypto.randomUUID(), audit: async () => {} }))
-mock.module('../src/lib/services', () => ({ stripe: async () => { providerCalls++; throw new Error('Provider access forbidden') }, verifyStripeSignature: async () => signatureValid }))
+mock.module('../src/lib/services', () => ({ stripe: async () => { providerCalls++; throw new Error('Provider access forbidden') }, verifyStripeSignature: async () => signatureValid, verifyStripeWebhook: async () => signatureValid ? 'platform' : null }))
 mock.module('../src/routes/orders', () => ({ notifyPaid: async () => { throw new Error('Notification must be injected') } }))
 globalThis.fetch = (async () => { throw new Error('Network access forbidden') }) as any
 const { createStripeWebhookProcessor } = await import('../src/lib/stripe-webhooks')

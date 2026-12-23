@@ -34,7 +34,7 @@ const storeFile = mock(async (_f: File, key: string) => `https://api.example.tes
 mock.module('../src/lib/env', () => ({ env: config }))
 mock.module('../src/lib/db', () => ({ sql, uid: (p: string) => `${p}_fixture`, audit: mock(async () => {}), getSettings: async () => ({}), DEFAULT_SETTINGS: {}, textArray: (v: unknown) => v, j: (v: unknown) => v }))
 mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbidden }))
-mock.module('../src/lib/services', () => ({ stripe: forbidden, stripeEnabled: () => false, sendMail: mock(async () => {}), mailLayout: (_t: string, b: string) => b, storeFile, verifyStripeSignature: forbidden, UPLOAD_DIR: '' }))
+mock.module('../src/lib/services', () => ({ stripe: forbidden, stripeEnabled: () => false, sendMail: mock(async () => {}), mailLayout: (_t: string, b: string) => b, storeFile, verifyStripeSignature: forbidden, verifyStripeWebhook: forbidden, UPLOAD_DIR: '' }))
 globalThis.fetch = forbidden as unknown as typeof fetch
 const { handle } = await import('../src/index')
 const { signAccess } = await import('../src/lib/auth')

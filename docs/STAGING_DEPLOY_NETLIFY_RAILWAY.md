@@ -88,6 +88,7 @@ Enter these in the Railway dashboard. Secrets are typed by you and never committ
 | `ALLOW_UNPAID_TEST_ORDERS` | `false` | Ignored outside local anyway, but set it explicitly |
 | `STRIPE_SECRET_KEY` | **leave empty** | Checkout then answers 503, which is what the smoke test expects |
 | `STRIPE_WEBHOOK_SECRET` | **leave empty** | |
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | **leave empty** | Second Stripe endpoint (Connected accounts, `account.updated`); see `docs/STRIPE_SETUP.md` §3 |
 | `PAYMENT_SAFETY_ENABLED` | `false` | |
 | `CONNECT_ONBOARDING_SAFETY_ENABLED` | `false` | |
 | `PAYMENT_MONITOR_ENABLED` | `false` | |
