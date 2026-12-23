@@ -54,6 +54,7 @@ describe('mini bag and recently viewed (mock-backed)', { skip: suite.skip }, () 
     await visit(page, 'leather-key-fob')
     assert.deepEqual(await shelves(page), [], 'the product on screen is not listed')
     await visit(page, 'hammered-brass-pour-over-stand')
+    await page.locator('[data-shelf="Recently viewed"] li').first().waitFor({ state: 'attached' }) // the listing loads after mount
     assert.deepEqual(await shelves(page), ['Recently viewed:1'])
     await page.goto(suite.url + '/'); await page.locator('[data-shelf="Recently viewed"] li').nth(1).waitFor({ state: 'attached' })
     const titles = await page.locator('[data-shelf="Recently viewed"] li h3').allTextContents()

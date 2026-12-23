@@ -857,4 +857,6 @@ export const ar: Record<MessageKey, string> = {
   'proof.recent': 'أحدث التقييمات',
   'proof.buyer': 'مشترٍ موثّق',
   'proof.on': 'عن {product} من {shop}',
+  'makers.listHeading': 'الصانعون',
+  'products.listHeading': 'المنتجات',
 }

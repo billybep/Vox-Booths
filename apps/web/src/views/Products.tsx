@@ -254,6 +254,8 @@ export function Products({ params }: { params: URLSearchParams }) {
           {t.rich('products.didYouMean', { suggestion: <b className="text-ink">{t('common.quoted', { text: result.data.didYouMean })}</b>, q: t('common.quoted', { text: filters.q }) })}{' '}
           <button type="button" onClick={() => set({ q: result.data!.didYouMean! })} className="btn-reset font-semibold text-vb-link underline">{t('products.searchFor', { q: t('common.quoted', { text: result.data.didYouMean }) })}</button>
         </p>}
+        {/* Hidden heading for the results, so the cards' h3 titles follow an h2 (screen reader heading navigation). */}
+        <h2 className="vb-sr-only">{t('products.listHeading')}</h2>
         <div className="mt-5">
           {result.loading && !result.data
             ? <Skeleton variant="grid" count={8} className="lg:grid-cols-3 xl:grid-cols-4" label={t('products.loading')} />

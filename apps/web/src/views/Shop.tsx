@@ -29,6 +29,17 @@ export function readableAccent(hex: string | null | undefined) {
   for (let i = 0; i < 20 && 1.05 / (lum() + 0.05) < 4.5; i++) [r, g, b] = [r, g, b].map((c) => Math.round(c * 0.9))
   return '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')
 }
+/** The same brand colour for small text on the dark theme's surfaces (#0A0B0D page, #131417 cards): lightened toward
+ *  white until it reaches 4.5:1 against the lighter of the two (WCAG AA). */
+export function readableAccentDark(hex: string | null | undefined) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '')
+  let [r, g, b] = m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : [27, 99, 224]
+  const lin = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+  const lum = () => [r, g, b].map(lin).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0)
+  const card = [0x13, 0x14, 0x17].map(lin).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0)
+  for (let i = 0; i < 30 && (lum() + 0.05) / (card + 0.05) < 4.5; i++) [r, g, b] = [r, g, b].map((c) => Math.round(c + (255 - c) * 0.12))
+  return '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')
+}
 /** UTC so server and browser render the same month (no hydration mismatch). */
 const memberSince = (iso?: string, locale = 'en-US') => (iso ? new Date(iso).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null)
 
@@ -77,7 +88,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
   const follow = useFollow(shop.slug, shop.name)
   const live = useBoothLive(shop.slug)
   const [bellNote, setBellNote] = useState('')
-  const accent = readableAccent(shop.brandColor)
+  const accent = readableAccent(shop.brandColor), accentDark = readableAccentDark(shop.brandColor)
   const site = safeLink(shop.website), insta = safeLink(shop.instagram)
   const s = shop.shipping || {}
   const since = memberSince(shop.createdAt, locale)
@@ -103,7 +114,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
   const sectionTitle = 'm-0 font-display text-[24px] leading-tight md:text-[28px]'
   const kicker = 'm-0 mb-2 text-[11px] font-bold uppercase tracking-[.13em]'
 
-  return <div className="pb-16" style={{ ['--booth-accent' as string]: accent }}>
+  return <div className="pb-16" style={{ ['--booth-accent' as string]: accent, ['--booth-accent-text' as string]: `light-dark(${accent}, ${accentDark})` }}>
     <div className="vb-shell pt-4 md:pt-6">
       <Breadcrumbs items={[{ name: t('nav.meetMakers'), path: '/makers' }, { name: shop.name }]} />
 
@@ -118,7 +129,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
           <Media src={shop.logo} alt={t('shop.logo', { name: shop.name })} eager className="size-full" fallback={<span aria-hidden="true" className="grid size-full place-items-center bg-[var(--booth-accent)] font-display text-3xl font-semibold text-white">{shop.name[0]}</span>} />
         </div>
         <div className="min-w-0 md:pt-4">
-          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent)]'}><Store size={13} aria-hidden="true" /> {t(shop.founding ? 'card.founding' : 'shop.independent')}{live.live && <a href="#live" className="ms-1 no-underline"><LiveBadge /></a>}</p>
+          <p className={kicker + ' flex items-center gap-1.5 text-[var(--booth-accent-text)]'}><Store size={13} aria-hidden="true" /> {t(shop.founding ? 'card.founding' : 'shop.independent')}{live.live && <a href="#live" className="ms-1 no-underline"><LiveBadge /></a>}</p>
           <h1 className="m-0 font-display text-[30px] font-semibold leading-[1.1] tracking-[-.02em] [text-wrap:balance] md:text-[40px]"><bdi><WordReveal text={shop.name} /></bdi></h1>
           {shop.tagline && <p className="m-0 mt-2 max-w-[44rem] text-[16px] leading-relaxed text-ink-soft rtl:text-right" dir="auto">{shop.tagline}</p>}
           <ul className="m-0 mt-3 flex list-none flex-wrap items-center gap-x-4 gap-y-2 p-0 text-[13px] text-muted [&_.vb-stars]:m-0">
@@ -195,7 +206,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
     <section id="about" className="mt-14 scroll-mt-32 border-y border-line bg-surface py-10 md:py-14" aria-labelledby="about-title">
       <div className="vb-shell grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-14">
         <div className="min-w-0">
-          <p className={kicker + ' text-[var(--booth-accent)]'}>{t('shop.behind')}</p>
+          <p className={kicker + ' text-[var(--booth-accent-text)]'}>{t('shop.behind')}</p>
           <h2 id="about-title" className={sectionTitle}><WordReveal text={t('shop.navAbout')} /></h2>
           <p className="m-0 mt-4 max-w-[40rem] whitespace-pre-line text-[16px] leading-relaxed text-ink-soft rtl:text-right" dir={shop.story ? 'auto' : undefined}>{shop.story || t('shop.storyFallback', { name: shop.name, city: shop.city, state: shop.stateName || shop.state })}</p>
           <dl className="m-0 mt-6 grid max-w-[40rem] grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
@@ -215,7 +226,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
 
     {/* Policies */}
     <section id="policies" className="vb-shell mt-12 scroll-mt-32" aria-labelledby="policies-title">
-      <p className={kicker + ' text-[var(--booth-accent)]'}>{t('shop.confidence')}</p>
+      <p className={kicker + ' text-[var(--booth-accent-text)]'}>{t('shop.confidence')}</p>
       <h2 id="policies-title" className={sectionTitle}><WordReveal text={t('shop.policies')} /></h2>
       <ul className="m-0 mt-6 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -236,7 +247,7 @@ function ShopView({ shop, products = [], reviews = [], bazaarDays = [] }: { shop
 
     {/* Reviews */}
     <section id="reviews" className="vb-shell mt-12 scroll-mt-32" aria-labelledby="reviews-title">
-      <p className={kicker + ' text-[var(--booth-accent)]'}>{t('product.verifiedPurchases')}</p>
+      <p className={kicker + ' text-[var(--booth-accent-text)]'}>{t('product.verifiedPurchases')}</p>
       <h2 id="reviews-title" className={sectionTitle}>{shop.ratingCount ? t('product.reviewsN', { count: shop.ratingCount }) : t('product.reviews')}</h2>
       {shop.ratingCount > 0 && <div className="mt-3 flex items-center gap-2 [&_.vb-stars]:m-0"><Stars value={shop.ratingAvg} size={18} /><span className="text-sm text-muted">{t('shop.reviewRule')}</span></div>}
       <div className="mt-4"><ReviewList reviews={reviews} showProduct empty={t('shop.reviewsEmpty', { name: shop.name })} /></div>
@@ -253,6 +264,8 @@ export function Makers({ params }: { params: URLSearchParams }) {
     <PageIntro eyebrow={t('nav.meetMakers')} title={t('makers.title')} description={t('makers.body')} />
     <div className="vb-results-line"><span>{res.data ? t.n('unit.shops', res.data.length) : ' '}</span>
       <label>{t('makers.state')} <select value={state} onChange={(e) => navigate(withQuery('/makers', { state: e.target.value }), { replace: true })}><option value="">{t('makers.allStates')}</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label></div>
+    {/* Hidden heading for the list, so the cards' h3 titles follow an h2 (screen reader heading navigation). */}
+    <h2 className="vb-sr-only">{t('makers.listHeading')}</h2>
     {res.loading ? <LoadingGrid count={6} /> : res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : res.data?.length ? <div className="vb-booth-grid">{res.data.map((s, i) => <ShopCard key={s.id} shop={s} eager={i < 3} />)}</div>
       : <EmptyState icon={Store} title={t('makers.emptyTitle')} body={t('makers.emptyBody')} action={<a className="vb-button" href={href('/sell')}>{t('nav.openShop')}</a>} />}
   </div>

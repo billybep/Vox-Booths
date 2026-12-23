@@ -870,6 +870,8 @@ export const en = {
   'proof.recent': 'Recent reviews',
   'proof.buyer': 'A verified buyer',
   'proof.on': 'on {product} from {shop}',
+  'makers.listHeading': 'Makers',
+  'products.listHeading': 'Products',
 } as const
 
 export type MessageKey = keyof typeof en
