@@ -33,7 +33,7 @@ const forbidden = mock(async () => { throw new Error('External calls are forbidd
 const storeFile = mock(async (_f: File, key: string) => `https://api.example.test/uploads/${key.replace(/\//g, '_')}`)
 mock.module('../src/lib/env', () => ({ env: config }))
 mock.module('../src/lib/db', () => ({ sql, uid: (p: string) => `${p}_fixture`, audit: mock(async () => {}), getSettings: async () => ({}), DEFAULT_SETTINGS: {}, textArray: (v: unknown) => v, j: (v: unknown) => v }))
-mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbidden }))
+mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbidden, refreshConnectStatus: forbidden }))
 mock.module('../src/lib/services', () => ({ stripe: forbidden, stripeEnabled: () => false, sendMail: mock(async () => {}), mailLayout: (_t: string, b: string) => b, storeFile, verifyStripeSignature: forbidden, verifyStripeWebhook: forbidden, UPLOAD_DIR: '' }))
 globalThis.fetch = forbidden as unknown as typeof fetch
 const { handle } = await import('../src/index')

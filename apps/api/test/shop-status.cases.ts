@@ -20,7 +20,7 @@ const sql: any = (strings: TemplateStringsArray, ...values: any[]) => {
   else if (text.startsWith('select * from users where id =')) result = users.has(values[0]) ? [users.get(values[0])] : []
   else if (text.startsWith('select * from shops where id =')) result = shops.has(values[0]) ? [shops.get(values[0])] : []
   else if (text.startsWith('select * from products where shop_id =') || text.startsWith('select vo.*, o.contact') || text.startsWith('select vo.* from vendor_orders')) result = []
-  else if (text.startsWith('select * from payout_accounts where shop_id =')) result = [{ shop_id: values[0], status: 'not_connected', stripe_account_id: null }]
+  else if (text.startsWith('select * from payout_accounts where shop_id =')) result = [{ shop_id: values[0], ...payoutRow }]
   else if (text.startsWith('update payout_accounts set')) result = []
   else if (text.startsWith('select 1 from categories')) {
     // Models an admin removal landing between the seller's read and write.
@@ -64,6 +64,8 @@ sql.unsafe = () => { throw new Error('Raw SQL is forbidden in this suite') }
 const audit = mock(async () => {})
 const stripe = mock(async (path: string) => path === '/accounts' ? { id: 'acct_mocked_test' } : { url: 'https://connect.stripe.test/onboarding' })
 const forbiddenExternal = mock(async () => { throw new Error('External calls are forbidden in this suite') })
+let payoutRow: { status: string; stripe_account_id: string | null } = { status: 'not_connected', stripe_account_id: null }
+const refreshConnectStatus = mock(async (): Promise<string | null> => null)
 const storeFile = mock(async (_file: File, key: string) => `https://api.example.test/uploads/${key.replace(/\//g, '_')}`)
 Object.assign(config,{stripeTestPublishableKey:'pk_test_fixture',stripeTestAccountId:'acct_fixture'})
 Object.defineProperty(config,'stripeTestCredentialDigest',{get:()=>stripeTestCredentialDigest({stripeSecretKey:config.stripeSecretKey,stripeWebhookSecret:config.stripeWebhookSecret,stripeTestPublishableKey:'pk_test_fixture',stripeTestAccountId:'acct_fixture'})})
@@ -71,7 +73,7 @@ mock.module('../src/lib/env', () => ({ env: config }))
 mock.module('../src/lib/db', () => ({
   sql, uid: (prefix: string) => `${prefix}_fixture`, audit, getSettings: async () => ({ platformFeeRate: 0.05 }), DEFAULT_SETTINGS: {}, textArray: (v: unknown) => v, j: (v: unknown) => v,
 }))
-mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: async () => { const {requirePaymentSafety}=await import('../src/lib/payment-policy'); requirePaymentSafety(); await stripe('/accounts'); return stripe('/account_links') } }))
+mock.module('../src/lib/connect-onboarding', () => ({ refreshConnectStatus, startConnectOnboarding: async () => { const {requirePaymentSafety}=await import('../src/lib/payment-policy'); requirePaymentSafety(); await stripe('/accounts'); return stripe('/account_links') } }))
 mock.module('../src/lib/services', () => ({
   stripe, stripeEnabled: () => !!config.stripeSecretKey, sendMail: mock(async () => {}), mailLayout: (_t: string, body: string) => body,
   storeFile, verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',
@@ -337,5 +339,28 @@ describe('listing media must be our uploads or on the allowlist (audit item 5)',
     expect(keep.status).toBe(200)
     const add = await call('approved', 'PUT', '/api/seller/products/product-a', { ...listing, images: [legacy, 'https://lh3.googleusercontent.com/new'], updatedAt: '2026-11-03T10:00:01.123Z' })
     expect(add.status).toBe(422); expect(add.json.error.details).toContainEqual(expect.objectContaining({ field: 'images' }))
+  })
+})
+
+describe('payout status after Stripe onboarding (Accounts v2)', () => {
+  const read = async (fresh: string | null) => {
+    refreshConnectStatus.mockClear(); refreshConnectStatus.mockImplementation(async () => fresh)
+    try { return await call('approved', 'GET', '/api/seller/payouts') } finally { payoutRow = { status: 'not_connected', stripe_account_id: null } }
+  }
+  test('a seller back from Stripe sees the status Stripe reports now', async () => {
+    payoutRow = { status: 'onboarding', stripe_account_id: 'acct_mocked_test' }
+    const res = await read('active')
+    expect(res.status).toBe(200); expect(res.json.data.status).toBe('active')
+    expect(refreshConnectStatus).toHaveBeenCalledTimes(1); expect((refreshConnectStatus.mock.calls[0] as unknown[])[0]).toBe('shop-approved')
+  })
+  test('an unanswered refresh keeps the stored status', async () => {
+    payoutRow = { status: 'onboarding', stripe_account_id: 'acct_mocked_test' }
+    const res = await read(null)
+    expect(res.status).toBe(200); expect(res.json.data.status).toBe('onboarding')
+  })
+  test.each([['not_connected', null], ['active', 'acct_mocked_test'], ['onboarding', null]] as const)('a %s account (%s) is not read from Stripe', async (status, account) => {
+    payoutRow = { status, stripe_account_id: account }
+    const res = await read('active')
+    expect(res.status).toBe(200); expect(res.json.data.status).toBe(status); expect(refreshConnectStatus).not.toHaveBeenCalled()
   })
 })
