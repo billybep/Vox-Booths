@@ -8,11 +8,22 @@ mock.module('../src/lib/env',()=>({env:config}))
 mock.module('../src/lib/connect-store',()=>({connectStore:{}}))
 mock.module('../src/lib/services',()=>({stripe:()=>{throw Error('NO_TRANSPORT')}}))
 const {createConnectOnboarding}=await import('../src/lib/connect-onboarding')
+const {clearBlock}=await import('../src/lib/connect-clear-policy')
+let audits:string[]=[],clearances:any[]=[],clearSchema=true
 let rows:any,accounts:any[],calls:any[],now:number,available:boolean,behavior:string,byKey:Map<string,any>
 function reset(){rows={shop:{id:'shop1',owner_id:'seller1',status:'approved',name:'Synthetic',slug:'synthetic'},payout:{stripe_account_id:null},operation:null};accounts=[];calls=[];byKey=new Map();now=Date.now();available=true;behavior='ok';config.connectOnboardingSafetyEnabled=true;config.stripeTestAccountId='acct_platformfixture';config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)}
 beforeEach(reset)
+beforeEach(()=>{audits=[];clearances=[];clearSchema=true})
 let chain=Promise.resolve()
-const store:any={ready:async()=>true,transaction:async(_id:string,fn:any)=>{const prior=chain;let release:any;chain=new Promise<void>(r=>release=r);await prior;const copy=structuredClone(rows);let priorDispatch=copy.operation?.dispatch_state;try{const ctx:any={...copy,at:now,insert:async(o:any)=>{ctx.operation=o;priorDispatch=o.dispatch_state},save:async(o:any)=>{if(priorDispatch==='never_dispatched'&&o.dispatch_state==='possible')o.first_dispatch_at=new Date(now).toISOString();ctx.operation=o;priorDispatch=o.dispatch_state},bind:async(id:string)=>ctx.payout.stripe_account_id=id,status:async(s:string)=>ctx.payout.status=s,accountAvailable:async()=>available,audit:async()=>{}};const r=await fn(ctx);rows={shop:ctx.shop,payout:ctx.payout,operation:ctx.operation};return r}finally{release()}}}
+const store:any={ready:async()=>true,clearReady:async()=>clearSchema,transaction:async(_id:string,fn:any)=>{const prior=chain;let release:any;chain=new Promise<void>(r=>release=r);await prior;const copy=structuredClone(rows);let priorDispatch=copy.operation?.dispatch_state;try{const ctx:any={...copy,at:now,insert:async(o:any)=>{ctx.operation=o;priorDispatch=o.dispatch_state},save:async(o:any)=>{if(priorDispatch==='never_dispatched'&&o.dispatch_state==='possible')o.first_dispatch_at=new Date(now).toISOString();ctx.operation=o;priorDispatch=o.dispatch_state},bind:async(id:string)=>ctx.payout.stripe_account_id=id,status:async(s:string)=>ctx.payout.status=s,accountAvailable:async()=>available,audit:async(a:string)=>{audits.push(a)},
+  ownerEmail:async()=>'owner@example.test',
+  // The database function (migration 0026): same rule under lock, an archive row, then a fresh never-sent request.
+  rearm:async(r:any)=>{const o=ctx.operation;if(!o||o.operation_key!==r.expectedKey||r.newKey===r.expectedKey||clearBlock(o,ctx.payout))return false
+   clearances.push({old:structuredClone(o),newKey:r.newKey,by:r.clearedBy,reason:r.reason});const at=new Date(now).toISOString()
+   ctx.operation={...o,operation_key:r.newKey,platform_account_id:r.platformAccountId,api_version:r.apiVersion,request_parameters:r.parameters,request_sha256:r.sha256,state:'prepared',attempt_count:0,
+    first_attempt_at:null,first_dispatch_at:null,dispatch_state:'never_dispatched',lease_expires_at:null,claim_token:null,candidate_account_id:null,last_error_code:null,response_sha256:null,
+    last_request_outcome:null,retry_policy:'replay',provider_http_status:null,next_attempt_at:null,provider_error_type:null,provider_error_code:null,provider_error_param:null,provider_error_message:null,
+    provider_request_id:null,created_at:at,updated_at:at};priorDispatch='never_dispatched';return true}};const r=await fn(ctx);rows={shop:ctx.shop,payout:ctx.payout,operation:ctx.operation};return r}finally{release()}}}
 const ACCOUNTS='/v2/core/accounts',LINKS='/v2/core/account_links',iso=(ms:number)=>new Date(ms).toISOString()
 // A v2 account as Stripe returns it. List pages carry no included fields (configuration, identity).
 const v2account=(id:string,metadata:any,created=iso(now),transfers='pending',payouts?:string)=>({id,object:'v2.core.account',applied_configurations:['recipient'],dashboard:'express',created,livemode:false,metadata,
@@ -210,3 +221,24 @@ test('a refused setup keeps what Stripe said and its request id for Marketplace 
   provider_error_message:'Stripe no longer recommends Accounts v1 for new Connect integrations.'})})
 test('a refusal that carries no Stripe details stores none',async()=>{behavior='reject';await expect(start()).rejects.toMatchObject({status:409})
  expect(rows.operation.provider_request_id).toBeNull();expect(rows.operation.provider_error_message).toBeNull()})
+const admin={id:'admin1'},clear=(reason:string|null='Stripe refused the request')=>createConnectOnboarding(store,provider).clear('shop1',admin,reason)
+test('Marketplace Admin clears a setup Stripe refused, and the seller starts again with a new key',async()=>{behavior='refused';await expect(start()).rejects.toMatchObject({status:409})
+ const old=rows.operation.operation_key;calls=[]
+ await expect(clear()).resolves.toEqual({shopId:'shop1',cleared:true})
+ expect(lists()).toHaveLength(1);expect(lists()[0].p).toEqual({limit:20,applied_configurations:['recipient']});expect(posts()).toHaveLength(0)
+ expect(rows.operation).toMatchObject({state:'prepared',attempt_count:0,retry_policy:'replay',dispatch_state:'never_dispatched',provider_http_status:null,provider_request_id:null,last_error_code:null})
+ expect(rows.operation.operation_key).not.toBe(old);expect(validConnectCreation(rows.operation.request_parameters,rows.operation.operation_key)).toBe(true)
+ expect(rows.operation.request_parameters.contact_email).toBe('owner@example.test');expect(rows.operation.request_sha256).toBe(connectHash(rows.operation.request_parameters))
+ expect(clearances).toHaveLength(1);expect(clearances[0]).toMatchObject({newKey:rows.operation.operation_key,by:'admin1',reason:'Stripe refused the request'});expect(clearances[0].old.operation_key).toBe(old)
+ expect(audits.at(-1)).toBe('Connect setup cleared for shop1 by admin1: Stripe had refused it with HTTP 400 (req_6kaZm6zEJ3w31E)')
+ behavior='ok';await start();expect(rows.operation.state).toBe('linked');expect(posts().at(-1).opt.idempotencyKey).toBe(rows.operation.operation_key)})
+test('an account at Stripe carrying this shop stops the clear',async()=>{behavior='refused';await expect(start()).rejects.toMatchObject({status:409});const before=structuredClone(rows.operation)
+ accounts.push(v2account('acct_found1',{shop_id:'shop1',connect_operation_key:'vb-connect-test-'+crypto.randomUUID()+'-account-v1'}));behavior='ok'
+ await expect(clear()).rejects.toMatchObject({status:409,code:'CONNECT_CLEAR_ACCOUNT_FOUND'});expect(rows.operation).toEqual(before);expect(clearances).toHaveLength(0)})
+test('an incomplete Stripe check clears nothing',async()=>{behavior='refused';await expect(start()).rejects.toMatchObject({status:409});const before=structuredClone(rows.operation)
+ behavior='incomplete';await expect(clear()).rejects.toMatchObject({status:502,code:'CONNECT_CLEAR_CHECK_FAILED'});expect(rows.operation).toEqual(before)})
+test('a setup without a refusal from Stripe is never cleared',async()=>{behavior='503';await expect(start()).rejects.toMatchObject({status:409});calls=[]
+ await expect(clear()).rejects.toMatchObject({status:409,code:'CONNECT_CLEAR_NOT_ALLOWED'});expect(calls).toHaveLength(0)
+ reset();await start();await expect(clear()).rejects.toMatchObject({status:409,code:'CONNECT_CLEAR_NOT_ALLOWED'})})
+test('without database update 0026 the clear is unavailable',async()=>{behavior='refused';await expect(start()).rejects.toMatchObject({status:409});clearSchema=false;calls=[]
+ await expect(clear()).rejects.toMatchObject({status:503,code:'CONNECT_CLEAR_SCHEMA_REQUIRED'});expect(calls).toHaveLength(0)})

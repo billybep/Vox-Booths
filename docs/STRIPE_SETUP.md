@@ -75,3 +75,10 @@ Test card: `4242 4242 4242 4242`, any future date, any CVC.
 When a seller's payout setup stops, the same page lists it under **Payout setups needing review**: the shop, a plain
 reason, what Stripe said (its message, error code and field) and the request id with a link to that request in Stripe's
 logs (Developers › Logs). Stripe's own message appears once database migration 0025 is applied.
+
+If Stripe **refused** a setup (HTTP 400, 401, 403 or 404 on its one request), no Stripe account was created. Fix the
+cause first (for example a Stripe setting, or the reason in Stripe's message), then press **Clear failed setup** on that
+shop. VoxBooths checks Stripe's connected accounts first and clears only when none belongs to the shop; the refused
+request is kept on record and the seller can start payout setup again from My Shop Dashboard › Payouts. Setups that
+were not refused (no answer from Stripe, or tried more than once) cannot be cleared here: check them in Stripe and ask
+the database team. The button appears once database migration 0026 is applied.

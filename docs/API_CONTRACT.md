@@ -316,11 +316,16 @@ Stripe refuses `POST /v1/accounts` for new Connect platforms, so seller accounts
 - `account.updated` webhooks re-read the account the same way. `GET /api/seller/payouts` also re-reads a linked account
   whose stored status is `onboarding` (read-only, at most 12 per seller and shop per minute per instance, 4-second
   timeout); any failure keeps the stored status and the response shape is unchanged.
-- A journal row written by the earlier v1 code has a v1 request and stays `409 CONNECT_RECONCILIATION_REQUIRED`. Only
-  the database owner can clear it, after confirming in Stripe that no account was created.
+- A journal row written by the earlier v1 code has a v1 request and stays `409 CONNECT_RECONCILIATION_REQUIRED`. If Stripe
+  refused it, Marketplace Admin can clear it (below, migration 0026); otherwise only the database owner can, after
+  confirming in Stripe that no account was created.
 - When Stripe refuses a request, its error type, code, parameter, message (cut to 500 characters, key-like text
   removed) and `Request-Id` are kept on the journal row (migration 0025) and shown in Marketplace Admin › Stripe
   (`GET /api/admin/stripe/connect-reviews`). They are evidence only and never decide a retry; a later link clears them.
+- A setup that Stripe refused (one request, HTTP 400/401/403/404, no account seen) can be cleared by Marketplace Admin
+  (`POST /api/admin/stripe/connect-reviews/:shopId/clear`, migration 0026) once Stripe shows no account for the shop. The
+  row is never deleted: the old request goes to `connect_operation_clearances` and the row becomes a new never-sent
+  request with a new key. A v1 row refused by Stripe is cleared the same way.
 
 ### Connect dispatch and manual review invariants
 
@@ -640,7 +645,8 @@ Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts t
 | Route | Notes |
 | --- | --- |
 | `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
-| `GET /api/admin/stripe/connect-reviews` | `settings:manage`. Seller payout setups (Connect journal) that stopped and need a person, newest first, at most 100: `{ available, errorDetails, reviews: [{ shopId, shopName, shopSlug, state, retryPolicy, reason, lastErrorCode, providerHttpStatus, attempts, firstAttemptAt, updatedAt, nextAttemptAt, accountId, providerError: { type, code, param, message, requestId } \| null }] }`. `reason` is plain English for the journal code. `providerError` is what Stripe said when it refused the request (its error type, code, parameter, message cut to 500 characters with key-like text removed, and the `Request-Id`); it is filled once migration 0025 is applied (`errorDetails: true`). Read only: Stripe is not contacted, and the frozen request (with the seller's email) is never returned. `available: false` when the journal table does not exist. |
+| `GET /api/admin/stripe/connect-reviews` | `settings:manage`. Seller payout setups (Connect journal) that stopped and need a person, newest first, at most 100: `{ available, errorDetails, clearAvailable, reviews: [{ shopId, shopName, shopSlug, state, retryPolicy, reason, lastErrorCode, providerHttpStatus, attempts, firstAttemptAt, updatedAt, nextAttemptAt, accountId, providerError: { type, code, param, message, requestId } \| null, clearable, clearBlocked }] }`. `reason` is plain English for the journal code. `providerError` is what Stripe said when it refused the request (its error type, code, parameter, message cut to 500 characters with key-like text removed, and the `Request-Id`); it is filled once migration 0025 is applied (`errorDetails: true`). Read only: Stripe is not contacted, and the frozen request (with the seller's email) is never returned. `available: false` when the journal table does not exist. `clearable` says whether the setup may be cleared (below) and `clearBlocked` why not; `clearAvailable` is true once migration 0026 is applied. |
+| `POST /api/admin/stripe/connect-reviews/:shopId/clear` | `settings:manage`. Body `{ reason? }` (at most 300 characters). Clears a setup that Stripe refused, so the seller can start payout setup again: only one whose single request Stripe answered with HTTP 400, 401, 403 or 404, where no account id was seen and the shop has no Stripe account. The API first reads the connected accounts at Stripe (`GET /v1/account` for the platform, then the Accounts v2 recipient list) and clears only when none carries the shop's id or the setup's key; the database function `rearm_connect_operation` (migration 0026) checks the rule again under lock, keeps the old request as a clearance record and turns the journal row into a fresh, never-sent request with a new key. Returns `{ shopId, cleared: true }`. Errors: `409 CONNECT_CLEAR_NOT_ALLOWED` (not clearable, or changed meanwhile), `409 CONNECT_CLEAR_ACCOUNT_FOUND` (Stripe has an account for the shop), `502 CONNECT_CLEAR_CHECK_FAILED` (Stripe could not be read completely), `503 CONNECT_CLEAR_SCHEMA_REQUIRED` (0026 not applied), `503` payment or Connect safety off, `422` reason. Written to the audit log. |
 
 ## Smarter search
 

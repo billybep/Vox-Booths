@@ -123,5 +123,10 @@
     "id": "0025",
     "name": "0025_connect_provider_errors.sql",
     "sha256": "493b1114d78b13fec544102fec2808c6c4be74b119e7c7a34bead44a0ccc3338"
+  },
+  {
+    "id": "0026",
+    "name": "0026_connect_operation_clearances.sql",
+    "sha256": "eb74f07fade101da9c5e30a29bf4b62273740b05f56b7e7802193d71eb874047"
   }
 ]
