@@ -11,6 +11,11 @@ keys are refused by the API. Never paste keys into chat, screenshots, the repo o
 4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers). Seller accounts are
    created with **Accounts v2** (recipient configuration, Express Dashboard); Stripe no longer accepts Accounts v1
    creation for new platforms. Nothing extra to switch on: the API pins its own `Stripe-Version`.
+5. Sellers see the platform's name and branding while they set up payouts. Fill in:
+   - Settings → Business → **Public details**: business name (VoxBooths), website (https) and a support email or phone;
+   - Settings → Business → **Branding**: an icon or logo and a brand color (`#1B63E0`).
+   Marketplace Admin › Stripe checks both ("Public details shown to sellers", "Branding on payout setup"). They don't
+   block test payments; without them, the payout setup pages that Stripe shows sellers carry no VoxBooths name or logo.
 
 ## 2. Keys (Developers → API keys, test mode)
 

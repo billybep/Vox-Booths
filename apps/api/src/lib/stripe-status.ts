@@ -36,6 +36,9 @@ export async function liveChecks(e: StripeStatusEnv, stripe: StripeCall) {
     { key: 'account', label: 'Stripe account', ok: !!acct && acct.id === e.stripeTestAccountId,
       detail: !acct ? 'Stripe did not answer.' : acct.id === e.stripeTestAccountId ? `${name || 'Unnamed account'} (${acct.id})` : `The key belongs to ${acct.id}, not ${e.stripeTestAccountId || 'the expected account'}.` },
   ]
+  // Stripe shows the platform's public details and branding to sellers while they set up payouts (Connect onboarding,
+  // Express Dashboard). Read from the same account answer; they do not gate test payments.
+  if (acct) checks.push(...profileChecks(acct))
   // Seller accounts use Accounts v2, so Connect is checked on the v2 list.
   const connect = await safe(() => stripe('/v2/core/accounts', { limit: 1 }, 'GET'))
   checks.push({ key: 'connect', label: 'Connect (seller payouts)', ok: !!connect, detail: connect ? 'Connect is available.' : 'Connect is not enabled on this account.' })
@@ -52,4 +55,21 @@ export async function liveChecks(e: StripeStatusEnv, stripe: StripeCall) {
   const domains = Array.isArray(d?.data) ? d.data.filter((x: any) => x?.apple_pay?.status === 'active' || x?.google_pay?.status === 'active').map((x: any) => String(x.domain_name)) : []
   checks.push({ key: 'wallets', label: 'Apple Pay / Google Pay domains', ok: domains.length > 0, detail: domains.length ? domains.join(', ') : 'No domain registered (bun run stripe:wallet-domain <domain>).' })
   return { accountName: name as string | null, checks }
+}
+
+const words = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1)
+/** The platform's public details and branding, as GET /v1/account returns them. */
+export function profileChecks(acct: any): Check[] {
+  const bp = acct?.business_profile || {}, br = acct?.settings?.branding || {}
+  const url = typeof bp.url === 'string' ? bp.url.trim() : '', name = typeof bp.name === 'string' ? bp.name.trim() : ''
+  const missing = [!name && 'a business name', !/^https:\/\/[^\s/]+\.[^\s]+$/.test(url) && 'a website (https)', !(bp.support_email || bp.support_url || bp.support_phone) && 'a support email or phone']
+    .filter((x): x is string => !!x)
+  const color = typeof br.primary_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(br.primary_color) ? br.primary_color : ''
+  const brandMissing = [!(br.icon || br.logo) && 'an icon or logo', !color && 'a brand color'].filter((x): x is string => !!x)
+  return [
+    { key: 'platformProfile', label: 'Public details shown to sellers', ok: missing.length === 0,
+      detail: missing.length ? `Add ${words(missing)} in Stripe: Settings › Business › Public details.` : `${name} · ${url}` },
+    { key: 'branding', label: 'Branding on payout setup', ok: brandMissing.length === 0,
+      detail: brandMissing.length ? `Add ${words(brandMissing)} in Stripe: Settings › Business › Branding. Sellers see it when they set up payouts.` : `Icon and brand color ${color} are set.` },
+  ]
 }

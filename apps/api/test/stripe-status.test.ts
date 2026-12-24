@@ -1,7 +1,7 @@
 // Marketplace Admin › Stripe check (lib/stripe-status.ts, routes/admin-stripe.ts). In-memory Stripe fake; no network.
 import { describe, expect, test } from 'bun:test'
 import { ApiError, Router } from '../src/lib/http'
-import { configChecks, keyKind, type StripeStatusEnv } from '../src/lib/stripe-status'
+import { configChecks, keyKind, profileChecks, type StripeStatusEnv } from '../src/lib/stripe-status'
 import { adminStripeRoutes } from '../src/routes/admin-stripe'
 import type { StripeCall } from '../src/lib/stripe-tax'
 
@@ -44,7 +44,9 @@ describe('stripe status', () => {
     expect(res.data).toMatchObject({ mode: 'test', accountId: 'acct_VOX1', accountName: 'Voxlumedia', checkedWithStripe: true, ready: true })
     expect(res.data.checks.find((c: any) => c.key === 'tax').ok).toBe(false)
     expect(res.data.checks.find((c: any) => c.key === 'wallets').detail).toBe('shop.example.com')
+    expect(res.data.checks.filter((c: any) => ['platformProfile', 'branding'].includes(c.key)).map((c: any) => c.ok)).toEqual([false, false])
     expect(f.calls.every((c) => c.method === 'GET')).toBe(true)
+    expect(f.calls.filter((c) => c.path === '/account')).toHaveLength(1)
     const text = JSON.stringify(res.data)
     for (const s of [SECRET, PK, WH]) expect(text).not.toContain(s)
   })
@@ -97,5 +99,22 @@ describe('stripe status', () => {
     expect(await call(deps(async () => { throw new ApiError(403, 'FORBIDDEN', 'No') }), path, 'POST', {})).toEqual({ status: 403, code: 'FORBIDDEN', details: undefined })
     expect(seen).toHaveLength(2)
     expect(await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => ({ id: 'usr_admin1' }) }, path, 'POST', {})).toMatchObject({ status: 503, code: 'CONNECT_CLEAR_SCHEMA_REQUIRED' })
+  })
+  test('public details and branding shown to sellers: complete, partly missing, and never gating test payments', () => {
+    const complete = { business_profile: { name: 'VoxBooths', url: 'https://voxbooths.example', support_email: 'support@voxbooths.example' },
+      settings: { branding: { icon: 'file_icon1', logo: null, primary_color: '#1B63E0' } } }
+    expect(profileChecks(complete)).toEqual([
+      { key: 'platformProfile', label: 'Public details shown to sellers', ok: true, detail: 'VoxBooths · https://voxbooths.example' },
+      { key: 'branding', label: 'Branding on payout setup', ok: true, detail: 'Icon and brand color #1B63E0 are set.' }])
+    const empty = profileChecks({ business_profile: { url: 'http://voxbooths.example' }, settings: { branding: { primary_color: 'blue' } } })
+    expect(empty[0]).toMatchObject({ ok: false, detail: 'Add a business name, a website (https) and a support email or phone in Stripe: Settings › Business › Public details.' })
+    expect(empty[1]).toMatchObject({ ok: false, detail: 'Add an icon or logo and a brand color in Stripe: Settings › Business › Branding. Sellers see it when they set up payouts.' })
+    expect(profileChecks({ business_profile: { ...complete.business_profile, support_email: null, support_phone: '+15555550100' }, settings: { branding: { logo: 'file_logo1' } } }).map((c) => c.ok)).toEqual([true, false])
+    expect(profileChecks({}).map((c) => c.ok)).toEqual([false, false])
+  })
+  test('without an account answer the profile checks are left out', async () => {
+    const res: any = await call({ env: () => env(), verified: () => true, stripe: async () => { throw new Error('down') }, authorize: async () => {} })
+    expect(res.data.checks.some((c: any) => c.key === 'platformProfile' || c.key === 'branding')).toBe(false)
+    expect(res.data.ready).toBe(false)
   })
 })
