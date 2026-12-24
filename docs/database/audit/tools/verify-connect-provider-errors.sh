@@ -21,7 +21,7 @@ echo "commit $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 "${E[@]}" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres -c "ALTER ROLE vb_app PASSWORD '$APP'"
 RUN(){ (cd "$ROOT/apps/api" && NODE_ENV=test VBX_PHASE=$1 VBX_EV_PORT=$PORT VBX_EV_SOCKET=$D VBX_EV_APP_PASSWORD=$APP bun --no-env-file test/connect-provider-errors.integration.ts); }
 RUN before
-"${E[@]}" bash "$ROOT/docs/database/audit/tools/build-local-replica.sh" --continue | grep -E '^applied 0025'
+"${E[@]}" bash "$ROOT/docs/database/audit/tools/build-local-replica.sh" --continue 0025 | grep -E '^applied 0025'
 RUN after
 
 # Reverse draft: removes the five columns and the grant; then 0025 applies again.
@@ -36,6 +36,6 @@ Q -c "$DOWN" >/dev/null
 ok 'reverse removes the columns' "$(Q -c "$COLS")" '0'
 ok 'reverse removes the 0025 record' "$(Q -c "SELECT count(*) FROM voxbazaar.schema_migrations WHERE id = '0025'")" '0'
 ok 'journal rows are kept by the reverse' "$(Q -c "SELECT count(*) FROM voxbazaar.connect_account_operations")" '2'
-"${E[@]}" bash "$ROOT/docs/database/audit/tools/build-local-replica.sh" --continue | grep -E '^applied 0025' >/dev/null
+"${E[@]}" bash "$ROOT/docs/database/audit/tools/build-local-replica.sh" --continue 0025 | grep -E '^applied 0025' >/dev/null
 ok '0025 applies again after the reverse' "$(Q -c "$COLS")" '5'
 echo "connect provider errors reverse: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

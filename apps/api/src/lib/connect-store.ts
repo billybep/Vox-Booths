@@ -1,5 +1,7 @@
 import {sql,audit,type Tx} from './db'
 import type {ConnectOperation} from './connect-policy'
+/** The fresh request that replaces a refused one (migration 0026, voxbazaar.rearm_connect_operation). */
+export interface ConnectRearm {expectedKey:string;newKey:string;platformAccountId:string;apiVersion:string;parameters:any;sha256:string;clearedBy:string;reason:string|null}
 export interface ConnectContext {
  shop:any;payout:any;operation:ConnectOperation|null;at:number
  insert(op:ConnectOperation):Promise<void>
@@ -8,8 +10,13 @@ export interface ConnectContext {
  status(status:string):Promise<void>
  accountAvailable(id:string):Promise<boolean>
  audit(action:string):Promise<void>
+ /** The shop owner's email, for a request rebuilt by Marketplace Admin. */
+ ownerEmail?():Promise<string|null>
+ /** Clears a refused setup (migration 0026). False when the row is not, or no longer, safe to clear. */
+ rearm?(r:ConnectRearm):Promise<boolean>
 }
-export interface ConnectStore {ready():Promise<boolean>;transaction<T>(shopId:string,fn:(c:ConnectContext)=>Promise<T>):Promise<T>}
+export interface ConnectStore {ready():Promise<boolean>;clearReady?():Promise<boolean>;transaction<T>(shopId:string,fn:(c:ConnectContext)=>Promise<T>):Promise<T>}
+const REARM_SIGNATURE='voxbazaar.rearm_connect_operation(text,text,text,text,text,jsonb,text,text,text)'
 /** Migration 0025 adds Stripe's error details to the journal. Until it is applied (columns and vb_app's UPDATE grant), the
  *  API keeps working without them; a missing result is checked again at most once a minute, a present one is kept. */
 const ERROR_DETAIL_COLUMNS=5
@@ -50,6 +57,13 @@ export function createConnectStore(db:Tx=sql):ConnectStore{return{
    (select count(*)::int from pg_trigger where tgrelid='voxbazaar.payout_accounts'::regclass and tgname='protect_connect_binding' and tgenabled='O') as binding_guard`
   return p.role==='vb_app'&&!p.rolsuper&&!p.rolcreaterole&&!p.rolcreatedb&&!p.rolbypassrls&&!p.owner&&p.sel&&p.ins&&!p.broad&&p.mutable&&!p.immutable&&g.journal_guard===1&&g.binding_guard===1
  },
+ /** Migration 0026 is applied and vb_app may call its clear function. */
+ async clearReady(){
+  const [r]=await db`select to_regprocedure(${REARM_SIGNATURE}) is not null as present`
+  if(!r?.present)return false
+  const [g]=await db`select has_function_privilege(current_user,${REARM_SIGNATURE},'EXECUTE') as callable`
+  return g?.callable===true
+ },
  async transaction<T>(shopId:string,fn:(c:ConnectContext)=>Promise<T>):Promise<T>{
   return db.begin(async(raw:Tx)=>{
    // Fixed lock order, database clock after locks. Provider I/O occurs outside this transaction.
@@ -77,6 +91,13 @@ export function createConnectStore(db:Tx=sql):ConnectStore{return{
      return rows.length===0
     },
     async audit(action){await audit('connect',action,raw)},
+    async ownerEmail(){const [u]=await raw`select email from users where id=${shop?.owner_id??null}`;return typeof u?.email==='string'&&u.email?u.email:null},
+    async rearm(r){
+     const [x]=await raw`select voxbazaar.rearm_connect_operation(${shopId},${r.expectedKey},${r.newKey},${r.platformAccountId},${r.apiVersion},${r.parameters},${r.sha256},${r.clearedBy},${r.reason}) as ok`
+     if(x?.ok!==true)return false
+     const [row]=await raw`select * from connect_account_operations where shop_id=${shopId}`
+     c.operation=operation(row);return true
+    },
    };return fn(c)
   })
  }

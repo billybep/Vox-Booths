@@ -169,6 +169,7 @@ export const httpApi = {
     finance: (query) => http.get('/api/admin/finance', { query }),
     stripeStatus: () => http.get('/api/admin/stripe/status'),
     stripeConnectReviews: () => http.get('/api/admin/stripe/connect-reviews'),
+    clearStripeConnectReview: (shopId, body) => http.post(`/api/admin/stripe/connect-reviews/${encodeURIComponent(shopId)}/clear`, body),
     shipments: (query) => http.get('/api/admin/shipments', { query }),
     disputes: (query) => http.get('/api/admin/disputes', { query }),
     resolveDispute: (id, body) => http.patch(`/api/admin/disputes/${encodeURIComponent(id)}`, body),

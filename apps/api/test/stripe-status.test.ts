@@ -20,10 +20,10 @@ const stripeFake = (accountId = 'acct_VOX1'): { calls: any[]; stripe: StripeCall
     throw new Error('unexpected ' + path)
   } }
 }
-const call = async (deps: any, path = '/api/admin/stripe/status') => {
+const call = async (deps: any, path = '/api/admin/stripe/status', method = 'GET', body: any = {}) => {
   const r = new Router(); adminStripeRoutes(r, deps)
-  const url = new URL('http://api.test' + path), m = r.match('GET', url.pathname) as any
-  try { return { status: 200, data: await m.handler({ url, params: m.params, query: url.searchParams, body: {} }) } } catch (e) { if (e instanceof ApiError) return { status: e.status, code: e.code }; throw e }
+  const url = new URL('http://api.test' + path), m = r.match(method, url.pathname) as any
+  try { return { status: 200, data: await m.handler({ url, params: m.params, query: url.searchParams, body }) } } catch (e) { if (e instanceof ApiError) return { status: e.status, code: e.code, details: e.details }; throw e }
 }
 
 describe('stripe status', () => {
@@ -70,7 +70,7 @@ describe('stripe status', () => {
   })
   test('staff without settings:manage are refused', async () => {
     const res = await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => { throw new ApiError(403, 'FORBIDDEN', 'No') } })
-    expect(res).toEqual({ status: 403, code: 'FORBIDDEN' })
+    expect(res).toMatchObject({ status: 403, code: 'FORBIDDEN' })
   })
   test('payout setups needing review: listed for settings:manage, without calling Stripe', async () => {
     const f = stripeFake(), list = { available: true, errorDetails: true, reviews: [{ shopId: 'shp_1', reason: 'Stripe refused the request.', providerError: { requestId: 'req_1' } }] }
@@ -78,10 +78,24 @@ describe('stripe status', () => {
     expect(res).toEqual({ status: 200, data: list })
     expect(f.calls).toHaveLength(0)
     const refused = await call({ env: () => env(), verified: () => true, stripe: f.stripe, authorize: async () => { throw new ApiError(403, 'FORBIDDEN', 'No') }, connectReviews: async () => list }, '/api/admin/stripe/connect-reviews')
-    expect(refused).toEqual({ status: 403, code: 'FORBIDDEN' })
+    expect(refused).toMatchObject({ status: 403, code: 'FORBIDDEN' })
   })
   test('without a review source the list is unavailable, not an error', async () => {
     const res: any = await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => {} }, '/api/admin/stripe/connect-reviews')
-    expect(res.data).toEqual({ available: false, errorDetails: false, reviews: [] })
+    expect(res.data).toEqual({ available: false, errorDetails: false, clearAvailable: false, reviews: [] })
+  })
+  test('clearing a refused payout setup: settings:manage, a short reason, the admin id passed on', async () => {
+    const seen: any[] = [], deps = (authorize: any) => ({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize,
+      clearConnect: async (shopId: string, admin: any, reason: any) => { seen.push({ shopId, admin, reason }); return { shopId, cleared: true } } })
+    const path = '/api/admin/stripe/connect-reviews/shp_1/clear'
+    expect(await call(deps(async () => ({ id: 'usr_admin1' })), path, 'POST', { reason: '  Stripe refused Accounts v1  ' })).toEqual({ status: 200, data: { shopId: 'shp_1', cleared: true } })
+    expect(await call(deps(async () => ({ id: 'usr_admin1' })), path, 'POST', {})).toEqual({ status: 200, data: { shopId: 'shp_1', cleared: true } })
+    expect(seen).toEqual([{ shopId: 'shp_1', admin: { id: 'usr_admin1' }, reason: 'Stripe refused Accounts v1' }, { shopId: 'shp_1', admin: { id: 'usr_admin1' }, reason: null }])
+    expect(await call(deps(async () => ({ id: 'usr_admin1' })), path, 'POST', { reason: 'x'.repeat(301) })).toMatchObject({ status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'reason' }] })
+    expect(await call(deps(async () => ({ id: 'usr_admin1' })), path, 'POST', { reason: 42 })).toMatchObject({ status: 422, details: [{ field: 'reason' }] })
+    expect(await call(deps(async () => ({ id: 'usr_admin1' })), '/api/admin/stripe/connect-reviews/shp%201/clear', 'POST', {})).toMatchObject({ status: 422, details: [{ field: 'shopId' }] })
+    expect(await call(deps(async () => { throw new ApiError(403, 'FORBIDDEN', 'No') }), path, 'POST', {})).toEqual({ status: 403, code: 'FORBIDDEN', details: undefined })
+    expect(seen).toHaveLength(2)
+    expect(await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => ({ id: 'usr_admin1' }) }, path, 'POST', {})).toMatchObject({ status: 503, code: 'CONNECT_CLEAR_SCHEMA_REQUIRED' })
   })
 })
