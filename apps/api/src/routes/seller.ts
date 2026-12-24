@@ -1,7 +1,7 @@
 import { sellerMoney, transfersFor } from '../lib/seller-money'
 import { createShippingStore, type ShipmentRow } from '../lib/shipping-store'
 import { shipmentDto } from './labels'
-import { startConnectOnboarding } from '../lib/connect-onboarding'
+import { startConnectOnboarding, refreshConnectStatus } from '../lib/connect-onboarding'
 import { US_STATES, slugify, isEmail, isStrongPassword, isZip, RESERVED_SLUGS, VENDOR_ORDER_FLOW, OPEN_VENDOR_STATUSES, formatCents, cityLooksLikeState, CITY_NOT_STATE_MESSAGE } from '@voxbazaar/shared'
 import { Router, fail, invalid, notFound } from '../lib/http'
 import { sql, uid, audit, textArray, getSettings } from '../lib/db'
@@ -332,8 +332,14 @@ export function sellerRoutes(r: Router) {
   })
 
   r.get('/api/seller/payouts', async (ctx) => {
-    const { shop } = await requireSeller(ctx)
+    const { shop, user } = await requireSeller(ctx)
     const [p] = await sql`select * from payout_accounts where shop_id = ${shop.id}`
+    // A seller back from Stripe onboarding sees the account's current status (read-only; failures keep the stored one).
+    // refreshConnectStatus never throws: with payments or Connect switched off it returns null.
+    if (p?.status === 'onboarding' && p.stripe_account_id) {
+      const fresh = await refreshConnectStatus(shop.id, { id: user.id, email: user.email })
+      if (fresh) p.status = fresh
+    }
     const settings = await getSettings()
     const vos = await sql`select vo.* from vendor_orders vo join orders o on o.id = vo.order_id where vo.shop_id = ${shop.id} and o.payment->>'status' = 'paid' order by vo.created_at desc`
     // After shipping labels (migration 0022): the amount the seller transfer sends.

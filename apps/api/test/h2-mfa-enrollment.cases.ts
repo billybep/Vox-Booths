@@ -52,7 +52,7 @@ mock.module('../src/lib/env', () => ({ env: config }))
 mock.module('../src/lib/db', () => ({
   sql, uid: (prefix: string) => `${prefix}_fixture`, audit: mock(async () => {}), getSettings: async () => ({ platformFeeRate: 0.05 }), DEFAULT_SETTINGS: {}, textArray: (v: unknown) => v, j: (v: unknown) => v,
 }))
-mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbiddenExternal }))
+mock.module('../src/lib/connect-onboarding', () => ({ startConnectOnboarding: forbiddenExternal, refreshConnectStatus: forbiddenExternal }))
 mock.module('../src/lib/services', () => ({
   stripe: forbiddenExternal, stripeEnabled: () => false, sendMail, mailLayout: (_t: string, body: string) => body,
   storeFile: forbiddenExternal, verifyStripeSignature: forbiddenExternal, verifyStripeWebhook: forbiddenExternal, UPLOAD_DIR: '',

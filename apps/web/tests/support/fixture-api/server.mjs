@@ -186,9 +186,11 @@ export function startFixtureApi({ port = 4000 } = {}) {
   const fxPlan = () => ({ available: true, plan: planEdit, chosen: !!planEdit, status: 'none', priceCents: 1999, interval: 'month', currentPeriodEnd: null, cancelAtPeriodEnd: false, canManage: false })
   // H3 contracts (routes/admin.ts, routes/seller.ts on feature/h3-*): verification digests, staff enrollment tokens, conflicts.
   let digestVersions, conflictNext, verificationStatus, verifiedOnSubmit, enrollSeq, mfaEnrollment
+  // Marketplace Admin › Stripe: shops whose refused payout setup was cleared (POST .../connect-reviews/:shopId/clear).
+  let connectCleared = []
   const reset = (s = 'seed') => {
     scenario = s; disputeEdits = {}; sellerEdits = null; versions = {}; noVersion = false; lastProductBody = null; orderEdits = {}; shopEdit = null; shippingEdit = null; storeHoursEdit = null; planEdit = null
-    reviewsPosted = []
+    reviewsPosted = []; connectCleared = []
     payoutOverride = null; adminShopEdits = {}; adminProductEdits = {}; failNext = []; reset3b(s); resetBazaarDays(); resetFollows(); resetLive(); resetShipping()
     digestVersions = {}; conflictNext = null; verificationStatus = 'verified'; verifiedOnSubmit = false; enrollSeq = 0; mfaEnrollment = { begun: false, confirmed: false, wrong: 0 }
   }
@@ -639,6 +641,14 @@ export function startFixtureApi({ port = 4000 } = {}) {
       const p = sellerList().find((x) => x.id === m[2])
       return send(p ? ok(withVersion(p)) : err(404, 'NOT_FOUND', 'Product not found'))
     }
+    const clearMatch = key.match(/^POST \/api\/admin\/stripe\/connect-reviews\/([^/]+)\/clear$/)
+    if (clearMatch) {
+      const shopId = decodeURIComponent(clearMatch[1])
+      if (Array.from(String(body.reason ?? '')).length > 300) return send(invalid([{ field: 'reason', message: 'Keep the reason under 300 characters' }]))
+      if (shopId !== 'shp_fx_vain' || connectCleared.includes(shopId)) return send(err(409, 'CONNECT_CLEAR_NOT_ALLOWED', 'Only a setup that Stripe refused (HTTP 400, 401, 403 or 404) can be cleared.'))
+      connectCleared.push(shopId)
+      return send(ok({ shopId, cleared: true }))
+    }
     if (key === 'GET /api/products') return send(products(q))
     const routes = {
       'GET /api/categories': () => cats(),
@@ -658,6 +668,15 @@ export function startFixtureApi({ port = 4000 } = {}) {
         shops: t.length < 2 ? [] : SHOPS.filter((s) => s.name.toLowerCase().includes(t)).slice(0, 3).map((s) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: '' })), categories: [] } },
       'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
         checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
+      // A payout setup Stripe refused (Accounts v1, 2026-12-24) and one still waiting for an answer.
+      'GET /api/admin/stripe/connect-reviews': () => ({ available: true, errorDetails: true, clearAvailable: true, reviews: [
+        { shopId: 'shp_fx_vain', shopName: 'Vain Luxuries', shopSlug: 'vain-luxuries', state: 'needs_reconciliation', retryPolicy: 'review', reason: 'Stripe refused the request.',
+          lastErrorCode: 'PROVIDER_VALIDATION_REVIEW', providerHttpStatus: 400, attempts: 1, firstAttemptAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:05.000Z', nextAttemptAt: null, accountId: null,
+          providerError: { type: 'invalid_request_error', code: null, param: null, message: 'Stripe no longer recommends Accounts v1 for new Connect integrations. Create connected accounts with POST /v2/core/accounts instead.', requestId: 'req_6kaZm6zEJ3w31E' },
+          clearable: true, clearBlocked: null },
+        { shopId: 'shp_fx_wait', shopName: 'Marsh & Kiln', shopSlug: 'marsh-and-kiln', state: 'needs_reconciliation', retryPolicy: 'review', reason: 'No answer from Stripe yet; the result must be confirmed.',
+          lastErrorCode: 'ACCOUNT_OUTCOME_UNCERTAIN', providerHttpStatus: null, attempts: 2, firstAttemptAt: '2026-12-23T10:00:00.000Z', updatedAt: '2026-12-23T10:05:00.000Z', nextAttemptAt: null, accountId: null, providerError: null,
+          clearable: false, clearBlocked: 'This setup was tried more than once, so Stripe may have an account; it must be checked by the database team.' }].filter((r) => !connectCleared.includes(r.shopId)) }),
       'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.

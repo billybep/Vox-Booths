@@ -33,6 +33,9 @@ mock.module('../src/lib/payment-store',()=>({paymentStore:store,SqlPaymentTransa
 const providerTransfers:any[]=[]
 const requests:{method:string;url:URL;init:RequestInit}[]=[]
 let accountState:any
+// A v2 account read (include=configuration.recipient,requirements) as Stripe returns it.
+const v2Account=(transfers:string,payouts='active')=>({id:'acct_fixture',object:'v2.core.account',applied_configurations:['recipient'],dashboard:'express',created:'2026-12-01T00:00:00.000Z',metadata:{},
+  configuration:{recipient:{applied:true,capabilities:{stripe_balance:{stripe_transfers:{status:transfers,status_details:[]},payouts:{status:payouts,status_details:[]}}}}},requirements:{entries:[]}})
 const transferFromBody=(init:RequestInit)=>{
   const f=new URLSearchParams(String(init.body))
   return {id:'tr_fixture_'+(providerTransfers.length+1),object:'transfer',amount:Number(f.get('amount')),currency:f.get('currency'),destination:f.get('destination'),source_transaction:f.get('source_transaction'),
@@ -55,7 +58,7 @@ async function defaultTransport(url:URL,init:RequestInit):Promise<Response>{
     expect(store.inTransaction()).toBe(false)
     return response({object:'list',data:providerTransfers,has_more:false})
   }
-  if(url.pathname==='/v1/accounts/acct_fixture' && init.method==='GET')return response(accountState)
+  if(url.pathname==='/v2/core/accounts/acct_fixture' && init.method==='GET')return response(accountState)
   if(url.pathname==='/v1/refunds' && init.method==='POST'){
     expect(store.inTransaction()).toBe(false)
     const refund=refundFromBody(init);providerRefunds.push(refund);return response(refund)
@@ -107,7 +110,7 @@ const postCount=()=>requests.filter(r=>r.method==='POST'&&r.url.pathname==='/v1/
 beforeEach(()=>{
   store.reset();fixtures();config.paymentSafetyEnabled=true;config.stripeSecretKey='sk_test_unit_fixture';config.stripeWebhookSecret='whsec_unit_fixture';config.stripeConnectWebhookSecret='';config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)
   rawCalls.length=0;providerTransfers.length=0;providerRefunds.length=0;requests.length=0;fakeFetch.mockClear();notify.mockClear();transport=defaultTransport
-  accountState={id:'acct_fixture',payouts_enabled:true,capabilities:{transfers:'active'},requirements:{}}
+  accountState=v2Account('active')
   transfers=createSellerTransferService(store,stripe,()=>store.clock)
   webhook=createStripeWebhookProcessor(store,verifyStripeSignature,notify,()=>store.clock,stripe)
 })
@@ -254,8 +257,13 @@ describe('durable webhook receipts and business transitions',()=>{
     const res=await handle(new Request('http://test/api/webhooks/stripe',{method:'POST',headers:{'Content-Type':'application/json','Stripe-Signature':await signature(raw)},body:raw}))
     expect(res.status).toBe(201);expect(await res.json()).toEqual({data:{received:true}})
   })
+  test('an account read without the recipient configuration is not taken as a status',async()=>{
+    accountState={id:'acct_fixture',object:'v2.core.account',applied_configurations:['recipient'],metadata:{}}
+    const e={id:'evt_account_noinclude',type:'account.updated',livemode:false,account:'acct_fixture',data:{object:{id:'acct_fixture'}}}
+    await expect(deliver(e)).rejects.toMatchObject({status:502,code:'INVALID_PROVIDER_RESPONSE'});expect(store.data.accounts.get('shop-fixture').status).toBe('active')
+  })
   test('account events verify current state rather than trusting stale activation snapshots',async()=>{
-    accountState={id:'acct_fixture',payouts_enabled:false,capabilities:{transfers:'inactive'},requirements:{disabled_reason:'requirements.past_due'}}
+    accountState=v2Account('restricted','restricted')
     const e={id:'evt_account',type:'account.updated',livemode:false,account:'acct_fixture',data:{object:{id:'acct_fixture',payouts_enabled:true,capabilities:{transfers:'active'}}}}
     await deliver(e);expect(store.data.accounts.get('shop-fixture').status).toBe('onboarding')
     expect(requests[0]?.method).toBe('GET');await deliver(e);expect(requests).toHaveLength(1)
@@ -281,7 +289,7 @@ describe('Connected accounts webhook endpoint (STRIPE_CONNECT_WEBHOOK_SECRET)',(
     config.stripeConnectWebhookSecret=CONNECT
     expect(await viaConnect(account())).toEqual({received:true})
     expect(store.data.accounts.get('shop-fixture').status).toBe('active')
-    expect(requests.map(r=>`${r.method} ${r.url.pathname}`)).toEqual(['GET /v1/accounts/acct_fixture'])
+    expect(requests.map(r=>`${r.method} ${r.url.pathname}${r.url.search}`)).toEqual(['GET /v2/core/accounts/acct_fixture?include%5B0%5D=configuration.recipient&include%5B1%5D=requirements'])
   })
   test('the Connect endpoint cannot mark orders paid or carry platform events',async()=>{
     config.stripeConnectWebhookSecret=CONNECT

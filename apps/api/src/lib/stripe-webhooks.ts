@@ -6,6 +6,7 @@ import { paymentStore, type PaymentStore, type WebhookReceipt } from './payment-
 import { releaseReservation } from './checkout-safety'
 import { notifyPaid } from '../routes/orders'
 import { DISPUTE_EVENTS } from './disputes'
+import { CONNECT_ACCOUNTS_PATH, CONNECT_STATUS_INCLUDE, connectAccountStatus, connectStatusReadable } from './connect-policy'
 
 const canonical = (v: any): any => Array.isArray(v) ? v.map(canonical) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v
@@ -116,11 +117,11 @@ export function createStripeWebhookProcessor(store: PaymentStore = paymentStore,
         if (obj.metadata?.shop_id != null && obj.metadata.shop_id !== account.shop_id) fail(409, 'STRIPE_ACCOUNT_MISMATCH', 'Account association requires review.')
         // A bounded read under the account row lock prevents stale/reordered snapshots
         // from re-enabling an account that Stripe has since disabled.
-        const current = await request(`/accounts/${obj.id}`, {}, 'GET')
-        if (current?.id !== obj.id || typeof current.payouts_enabled !== 'boolean') fail(502, 'INVALID_PROVIDER_RESPONSE', 'Account state could not be verified.')
+        // Accounts are created with Accounts v2, so the current state is read from the v2 account (recipient configuration).
+        const current = await request(`${CONNECT_ACCOUNTS_PATH}/${obj.id}`, { include: [...CONNECT_STATUS_INCLUDE] }, 'GET')
+        if (current?.id !== obj.id || current.object !== 'v2.core.account' || !connectStatusReadable(current)) fail(502, 'INVALID_PROVIDER_RESPONSE', 'Account state could not be verified.')
         if (current.metadata?.shop_id != null && current.metadata.shop_id !== account.shop_id) fail(409, 'STRIPE_ACCOUNT_MISMATCH', 'Account association requires review.')
-        const status = current.payouts_enabled && current.capabilities?.transfers === 'active' && !current.requirements?.disabled_reason ? 'active' : 'onboarding'
-        await tx.updateAccount(obj.id, status)
+        await tx.updateAccount(obj.id, connectAccountStatus(current))
       } else if (SUBSCRIPTION_EVENTS.includes(event.type)) {
         // Seller plan billing on the platform account. The subscription is re-fetched from Stripe before it is stored.
         if (event.account != null) fail(400, 'STRIPE_ACCOUNT_MISMATCH', 'Expected a platform subscription event.')

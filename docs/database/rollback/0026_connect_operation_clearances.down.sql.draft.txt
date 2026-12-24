@@ -1,0 +1,50 @@
+-- Reverse of 0026. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Removes rearm_connect_operation() and the clearance table, and puts back the
+-- 0012 journal trigger function unchanged. Journal rows are kept as they are (a cleared setup stays a fresh request).
+-- Refuses while clearance records exist: they are the only record of the requests Stripe refused. Export them first if
+-- the reverse is really needed, then remove them by hand.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0026' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0026 is not the latest applied migration';
+  END IF;
+  IF EXISTS (SELECT 1 FROM voxbazaar.connect_operation_clearances) THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: clearance records exist; export them first';
+  END IF;
+END
+$pre$;
+REVOKE ALL ON FUNCTION voxbazaar.rearm_connect_operation(text, text, text, text, text, jsonb, text, text, text) FROM vb_app;
+DROP FUNCTION voxbazaar.rearm_connect_operation(text, text, text, text, text, jsonb, text, text, text);
+CREATE OR REPLACE FUNCTION voxbazaar.protect_connect_operation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, voxbazaar, pg_temp
+AS $fn$
+BEGIN
+ IF TG_OP='INSERT' THEN
+  IF NEW.state<>'prepared' OR NEW.attempt_count<>0 OR NEW.linked_account_id IS NOT NULL OR NEW.dispatch_state<>'never_dispatched' OR NEW.first_dispatch_at IS NOT NULL THEN
+   RAISE EXCEPTION 'Connect operations must start prepared' USING ERRCODE='23514';
+  END IF;
+ ELSE
+  IF OLD.dispatch_state='never_dispatched' AND NEW.dispatch_state='possible' THEN
+   IF OLD.state<>'in_flight' OR NEW.state<>'in_flight' OR OLD.claim_token IS DISTINCT FROM NEW.claim_token OR OLD.lease_expires_at<=clock_timestamp() THEN
+    RAISE EXCEPTION 'Connect dispatch requires an active fenced claim' USING ERRCODE='23514';
+   END IF;
+   NEW.first_dispatch_at:=clock_timestamp();
+  END IF;
+  IF ROW(NEW.shop_id,NEW.operation_key,NEW.platform_account_id,NEW.api_version,NEW.request_parameters,NEW.request_sha256,NEW.created_at)
+    IS DISTINCT FROM ROW(OLD.shop_id,OLD.operation_key,OLD.platform_account_id,OLD.api_version,OLD.request_parameters,OLD.request_sha256,OLD.created_at)
+   OR (OLD.first_attempt_at IS NOT NULL AND NEW.first_attempt_at IS DISTINCT FROM OLD.first_attempt_at)
+   OR (OLD.first_dispatch_at IS NOT NULL AND NEW.first_dispatch_at IS DISTINCT FROM OLD.first_dispatch_at)
+   OR (OLD.dispatch_state<>'never_dispatched' AND NEW.dispatch_state IS DISTINCT FROM OLD.dispatch_state)
+   OR (OLD.retry_policy='review' AND NEW.retry_policy<>'review')
+   OR NEW.attempt_count<OLD.attempt_count
+   OR (OLD.linked_account_id IS NOT NULL AND NEW.linked_account_id IS DISTINCT FROM OLD.linked_account_id)
+   OR (OLD.state IN ('linked','rejected') AND NEW.state<>OLD.state)
+   OR (NEW.state='prepared' AND OLD.state<>'prepared') THEN
+   RAISE EXCEPTION 'Connect operation identity or terminal state is immutable' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END
+$fn$;
+DROP TABLE voxbazaar.connect_operation_clearances;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0026';

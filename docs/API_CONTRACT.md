@@ -82,8 +82,8 @@ Order is marked paid by the **Stripe webhook** (`payment_intent.succeeded`), not
 | GET | `/api/seller/orders` | vendor orders incl. `buyer`, `shipTo`, `platformFeeCents`, `payoutCents` |
 | PATCH | `/api/seller/orders/:id` | `{ status?, carrier?, tracking? }` (409 on invalid transition) |
 | GET/PUT | `/api/seller/shipping` | `{ flatRateCents, freeOverCents, pickup, processingDays }` |
-| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders, money }` (`money`: see "My Shop Dashboard Money view") |
-| POST | `/api/seller/payouts/onboarding` | → `{ url }` Stripe Connect Express onboarding link |
+| GET | `/api/seller/payouts` | `{ status, availableCents, pendingCents, feeRate, orders, money }` (`money`: see "My Shop Dashboard Money view"). An `onboarding` status of a linked account is re-read from Stripe first (see "Stripe Accounts v2") |
+| POST | `/api/seller/payouts/onboarding` | → `{ url }` Stripe-hosted onboarding link (Accounts v2 recipient, Express Dashboard) |
 | GET/PUT | `/api/seller/verification` | INFORM Consumers Act details: `{ businessType, legalName, businessName, phone, addressLine1, city, state, zip, homeBased, agreement }`. Tax ID and bank details are collected by Stripe, never by VoxBazaar. |
 
 ### Admin (role `admin`; every write is written to the audit log)
@@ -283,7 +283,7 @@ under its existing restrictions. Clients cannot enable either mode.
 
 The existing payment/authorization/provider error envelopes remain unchanged, including `PAYMENT_PROVIDER_ERROR`.
 An uncertainty response does not mean an account was not created. Retrying first searches the attested platform for
-immutable shop/operation metadata. A complete, timestamp-filtered search may permit replay only of the original frozen
+immutable shop/operation metadata. A complete search may permit replay only of the original frozen
 parameters and identical stored key within 23 hours of the immutable first dispatch intent. No/incomplete/ambiguous evidence outside that
 window requires operator reconciliation; a new operation/key is never an automatic fallback. A verified existing account
 can still be adopted after the replay window. Provider retry prohibition and parameter-change requirements force review.
@@ -294,6 +294,39 @@ Post-claim local refusals return `409 CONNECT_RECONCILIATION_REQUIRED` and recor
 Journal fields, keys, response hashes and provider error bodies are private and never added to this API's DTO.
 Fresh single-use onboarding links always refer to the immutable established account. A declined link request does not
 authorize another account creation. Multi-instance/global rate limits remain an activation dependency.
+### Stripe Accounts v2 (2026-12-24)
+
+Stripe refuses `POST /v1/accounts` for new Connect platforms, so seller accounts use Accounts v2 on the pinned
+`Stripe-Version` (`2026-10-28.endive`). The API never sends `POST /v1/accounts`.
+
+- Create: `POST /v2/core/accounts` (JSON) with `contact_email` (seller), `display_name` (shop name), `identity.country=US`,
+  `dashboard=express`, `defaults.responsibilities` `fees_collector=application` and `losses_collector=application`,
+  `configuration.recipient.capabilities.stripe_balance.stripe_transfers.requested=true`, metadata `shop_id` and
+  `connect_operation_key`, and `defaults.profile.business_url` (the public shop page) only when `WEB_URL` is https.
+  The frozen request, the stored key and the 23-hour replay rule are unchanged. Operation keys keep the journal format
+  `vb-connect-test-<uuid>-account-v1` (a CHECK in migration 0012; it names the journal format, not the Stripe API).
+- Recovery search: `GET /v2/core/accounts?applied_configurations[0]=recipient`, 20 per page, at most 12 pages
+  (`next_page_url` is followed only on that same path). v2 lists have no creation filter; more than 240 recipient
+  accounts ends in review, never in a new POST.
+- Link: `POST /v2/core/account_links` with `use_case.type=account_onboarding` and the same refresh/return URLs.
+- Status: `GET /v2/core/accounts/{id}?include[0]=configuration.recipient&include[1]=requirements`. `active` only when
+  the recipient configuration is applied, `stripe_balance.stripe_transfers.status=active` and `stripe_balance.payouts`
+  (when Stripe reports it) is `active`; otherwise `onboarding`. A read without the recipient configuration is never
+  taken as a status. Seller transfers stay `POST /v1/transfers` to the `acct_` id.
+- `account.updated` webhooks re-read the account the same way. `GET /api/seller/payouts` also re-reads a linked account
+  whose stored status is `onboarding` (read-only, at most 12 per seller and shop per minute per instance, 4-second
+  timeout); any failure keeps the stored status and the response shape is unchanged.
+- A journal row written by the earlier v1 code has a v1 request and stays `409 CONNECT_RECONCILIATION_REQUIRED`. If Stripe
+  refused it, Marketplace Admin can clear it (below, migration 0026); otherwise only the database owner can, after
+  confirming in Stripe that no account was created.
+- When Stripe refuses a request, its error type, code, parameter, message (cut to 500 characters, key-like text
+  removed) and `Request-Id` are kept on the journal row (migration 0025) and shown in Marketplace Admin › Stripe
+  (`GET /api/admin/stripe/connect-reviews`). They are evidence only and never decide a retry; a later link clears them.
+- A setup that Stripe refused (one request, HTTP 400/401/403/404, no account seen) can be cleared by Marketplace Admin
+  (`POST /api/admin/stripe/connect-reviews/:shopId/clear`, migration 0026) once Stripe shows no account for the shop. The
+  row is never deleted: the old request goes to `connect_operation_clearances` and the row becomes a new never-sent
+  request with a new key. A v1 row refused by Stripe is cleared the same way.
+
 ### Connect dispatch and manual review invariants
 
 The claim timestamp is not the dispatch timestamp. An explicitly recorded never-dispatched operation may make its first account request using its original frozen parameters and key after a long preflight outage. Immediately before account POST, a committed restricted-role transaction records dispatch intent using the database clock. A crash after that boundary is uncertain even if fetch did not run. The 23-hour replay window never resets; absent or legacy telemetry cannot prove no dispatch. A review retry policy is sticky and requires separately owner-authorized recovery, including when the account is already bound. Ordinary retries cannot clear it.
@@ -611,7 +644,9 @@ Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts t
 
 | Route | Notes |
 | --- | --- |
-| `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
+| `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains; the account answer also gives the checks `platformProfile` (public name, https website, support contact) and `branding` (icon or logo, brand color), which never gate `ready`) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
+| `GET /api/admin/stripe/connect-reviews` | `settings:manage`. Seller payout setups (Connect journal) that stopped and need a person, newest first, at most 100: `{ available, errorDetails, clearAvailable, reviews: [{ shopId, shopName, shopSlug, state, retryPolicy, reason, lastErrorCode, providerHttpStatus, attempts, firstAttemptAt, updatedAt, nextAttemptAt, accountId, providerError: { type, code, param, message, requestId } \| null, clearable, clearBlocked }] }`. `reason` is plain English for the journal code. `providerError` is what Stripe said when it refused the request (its error type, code, parameter, message cut to 500 characters with key-like text removed, and the `Request-Id`); it is filled once migration 0025 is applied (`errorDetails: true`). Read only: Stripe is not contacted, and the frozen request (with the seller's email) is never returned. `available: false` when the journal table does not exist. `clearable` says whether the setup may be cleared (below) and `clearBlocked` why not; `clearAvailable` is true once migration 0026 is applied. |
+| `POST /api/admin/stripe/connect-reviews/:shopId/clear` | `settings:manage`. Body `{ reason? }` (at most 300 characters). Clears a setup that Stripe refused, so the seller can start payout setup again: only one whose single request Stripe answered with HTTP 400, 401, 403 or 404, where no account id was seen and the shop has no Stripe account. The API first reads the connected accounts at Stripe (`GET /v1/account` for the platform, then the Accounts v2 recipient list) and clears only when none carries the shop's id or the setup's key; the database function `rearm_connect_operation` (migration 0026) checks the rule again under lock, keeps the old request as a clearance record and turns the journal row into a fresh, never-sent request with a new key. Returns `{ shopId, cleared: true }`. Errors: `409 CONNECT_CLEAR_NOT_ALLOWED` (not clearable, or changed meanwhile), `409 CONNECT_CLEAR_ACCOUNT_FOUND` (Stripe has an account for the shop), `502 CONNECT_CLEAR_CHECK_FAILED` (Stripe could not be read completely), `503 CONNECT_CLEAR_SCHEMA_REQUIRED` (0026 not applied), `503` payment or Connect safety off, `422` reason. Written to the audit log. |
 
 ## Smarter search
 

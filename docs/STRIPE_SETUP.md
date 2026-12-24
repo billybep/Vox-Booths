@@ -8,7 +8,14 @@ keys are refused by the API. Never paste keys into chat, screenshots, the repo o
 1. Sign in at dashboard.stripe.com with the **company (Voxlumedia) account**, not a personal one.
 2. Turn on **Test mode** (top right).
 3. Settings → Account details: note the account id (`acct_…`).
-4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers).
+4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers). Seller accounts are
+   created with **Accounts v2** (recipient configuration, Express Dashboard); Stripe no longer accepts Accounts v1
+   creation for new platforms. Nothing extra to switch on: the API pins its own `Stripe-Version`.
+5. Sellers see the platform's name and branding while they set up payouts. Fill in:
+   - Settings → Business → **Public details**: business name (VoxBooths), website (https) and a support email or phone;
+   - Settings → Business → **Branding**: an icon or logo and a brand color (`#1B63E0`).
+   Marketplace Admin › Stripe checks both ("Public details shown to sellers", "Branding on payout setup"). They don't
+   block test payments; without them, the payout setup pages that Stripe shows sellers carry no VoxBooths name or logo.
 
 ## 2. Keys (Developers → API keys, test mode)
 
@@ -40,8 +47,8 @@ Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (pu
 - Copy the signing secret (`whsec_…`) into Railway `STRIPE_WEBHOOK_SECRET`.
 
 **Second endpoint for sellers (Connected accounts).** Stripe sends a seller's own account events from a separate
-endpoint with its own signing secret. Without it, a seller's payout status stays "onboarding" after they finish Stripe
-onboarding.
+endpoint with its own signing secret. Without it, a seller's payout status changes only when the seller opens or
+refreshes My Shop Dashboard › Payouts (the API then re-reads the account from Stripe).
 
 - Add endpoint → listen to events on **Connected accounts**, same URL: `https://<railway backend>/api/webhooks/stripe`
 - Event: `account.updated`
@@ -69,3 +76,20 @@ Settings → Payment methods: Apple Pay and Google Pay on. Register the storefro
 Marketplace Admin › **Stripe** (`/admin/stripe`, super admin) shows the connected account name and id, test mode, and
 each check. "Ready for test payments" means the keys are test keys, belong to the expected account, and Connect works.
 Test card: `4242 4242 4242 4242`, any future date, any CVC.
+
+When a seller's payout setup stops, the same page lists it under **Payout setups needing review**: the shop, a plain
+reason, what Stripe said (its message, error code and field) and the request id with a link to that request in Stripe's
+logs (Developers › Logs). Stripe's own message appears once database migration 0025 is applied.
+
+If Stripe **refused** a setup (HTTP 400, 401, 403 or 404 on its one request), no Stripe account was created. Fix the
+cause first (for example a Stripe setting, or the reason in Stripe's message), then press **Clear failed setup** on that
+shop. VoxBooths checks Stripe's connected accounts first and clears only when none belongs to the shop; the refused
+request is kept on record and the seller can start payout setup again from My Shop Dashboard › Payouts. Setups that
+were not refused (no answer from Stripe, or tried more than once) cannot be cleared here: check them in Stripe and ask
+the database team. The button appears once database migration 0026 is applied.
+
+## 8. Before a deploy that touches Stripe
+
+Run the smoke test: `cd apps/api && bun run stripe:smoke -- --run`. It creates a seller test account and a refunded
+$12.34 test payment with the API's own requests, and shows Stripe's message and request id for any step Stripe refuses.
+Steps and the manual checklist: `docs/STRIPE_SMOKE_TEST.md`.

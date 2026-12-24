@@ -6,14 +6,45 @@ import {STRIPE_API_VERSION} from './stripe-test-config'
 import {assertShopAccess} from './shop-policy'
 import {createRateLimiter,type RateLimiter} from './rate-limit'
 import {connectStore,type ConnectStore,type ConnectContext} from './connect-store'
-import {CONNECT_LEASE_MS,canonical,connectHash,connectKey,connectParams,validConnectCreation,connectAccountId,connectAccountMatches,connectAccountStatus,validConnectLink,type ConnectOperation} from './connect-policy'
-import {creationPermitted,dispatchProvenAbsent,connectFailure,CONNECT_REPLAY_MS,CONNECT_SEARCH_PAGES,CONNECT_SEARCH_SKEW_SECONDS,CONNECT_SEARCH_TIMEOUT_MS,type ConnectFailure} from './connect-recovery-policy'
+import {clearBlock} from './connect-clear-policy'
+import {CONNECT_LEASE_MS,CONNECT_ACCOUNTS_PATH,CONNECT_ACCOUNT_LINKS_PATH,CONNECT_STATUS_INCLUDE,canonical,connectHash,connectKey,connectParams,validConnectCreation,connectAccountId,connectAccountMatches,connectAccountStatus,connectStatusReadable,validConnectLink,setProviderError,type ConnectOperation} from './connect-policy'
+import {creationPermitted,dispatchProvenAbsent,connectFailure,CONNECT_REPLAY_MS,CONNECT_SEARCH_PAGES,CONNECT_SEARCH_PAGE_SIZE,CONNECT_SEARCH_TIMEOUT_MS,type ConnectFailure} from './connect-recovery-policy'
 
 export interface ConnectActor {id:string;email:string}
 const review=():never=>fail(409,'CONNECT_RECONCILIATION_REQUIRED','Connect setup requires review before another account request can be sent.')
 const busy=():never=>fail(409,'CONNECT_SETUP_IN_PROGRESS','Connect setup is being processed. Try again shortly.')
 class ScanReview extends Error {
  constructor(public safeCode:string,public response?:unknown){super(safeCode)}
+}
+/** The query of an Accounts v2 list page, read back from Stripe's next_page_url. Only that list's own path is followed. */
+function nextAccountPage(url:unknown):Record<string,string>|null{
+ if(typeof url!=='string'||url.length>4096)return null
+ try{
+  const u=new URL(url,'https://api.stripe.com')
+  if(u.origin!=='https://api.stripe.com'||u.pathname!==CONNECT_ACCOUNTS_PATH||u.hash||u.username||u.password)return null
+  const query:Record<string,string>={}
+  for(const [k,v] of u.searchParams){if(!/^[a-z_]+(?:\[\d+\])?$/.test(k)||k in query)return null;query[k]=v}
+  return Object.keys(query).length?query:null
+ }catch{return null}
+}
+/** Reads every page of an Accounts v2 list, at most CONNECT_SEARCH_PAGES, and hands each account to `visit`. Returns the last
+ *  page. A malformed page or cursor, or a list longer than the page limit, throws: an incomplete read is never zero matches. */
+async function scanAccounts(request:typeof stripe,identity:NonNullable<StripeRequestOptions['connectIdentity']>,query:Record<string,unknown>,visit:(a:any)=>void){
+ const seen=new Set<string>(),cursors=new Set<string>()
+ for(let page=0;page<CONNECT_SEARCH_PAGES;page++){
+  const list=await request(CONNECT_ACCOUNTS_PATH,query,'GET',{timeoutMs:CONNECT_SEARCH_TIMEOUT_MS,connectIdentity:identity})
+  if(!Array.isArray(list?.data)||list.data.length>CONNECT_SEARCH_PAGE_SIZE||!(list.next_page_url==null||typeof list.next_page_url==='string'))throw new ScanReview('INVALID_ACCOUNT_LIST',list)
+  for(const a of list.data){
+   if(!connectAccountId(a?.id)||seen.has(a.id)||a?.object!=='v2.core.account'||typeof a.created!=='string'||!Number.isFinite(Date.parse(a.created)))
+    throw new ScanReview('ACCOUNT_SEARCH_INCONSISTENT',list)
+   seen.add(a.id);visit(a)
+  }
+  if(list.next_page_url==null)return list
+  const next=nextAccountPage(list.next_page_url),cursor=next&&JSON.stringify(canonical(next))
+  if(!next||!cursor||cursors.has(cursor))throw new ScanReview('INVALID_ACCOUNT_CURSOR',list)
+  cursors.add(cursor);query=next
+ }
+ throw new ScanReview('ACCOUNT_SEARCH_INCOMPLETE')
 }
 export function createConnectOnboarding(store:ConnectStore=connectStore,request:typeof stripe=stripe,limiter:RateLimiter=createRateLimiter({windowMs:60_000})){
  const authorize=(c:ConnectContext,actor:ConnectActor)=>{
@@ -39,7 +70,8 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
    op.next_attempt_at=new Date(c.at+failure.delayMs).toISOString();op.last_error_code=failure.code
    op.response_sha256=response==null?null:connectHash(response)
    op.candidate_account_id=connectAccountId((response as any)?.id)?(response as any).id:null
-   await c.save(op);await c.audit('Connect setup for '+shopId+': '+failure.code)
+   setProviderError(op,failure.providerError)
+   await c.save(op);await c.audit('Connect setup for '+shopId+': '+failure.code+(failure.providerError?.requestId?' ('+failure.providerError.requestId+')':''))
   })
  }
  async function evidence(shopId:string,code:string,response:unknown){
@@ -60,7 +92,7 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
     await c.save(op);await c.audit('Connect setup for '+shopId+': ACCOUNT_ALREADY_ASSOCIATED');return false
    }
    op.state='linked';op.linked_account_id=account.id;op.candidate_account_id=account.id;op.claim_token=null;op.lease_expires_at=null
-   op.next_attempt_at=null;op.last_request_outcome='response';op.provider_http_status=200;op.last_error_code=null;op.response_sha256=connectHash(account)
+   op.next_attempt_at=null;op.last_request_outcome='response';op.provider_http_status=200;op.last_error_code=null;op.response_sha256=connectHash(account);setProviderError(op,null)
    await c.save(op);await c.bind(account.id);await c.audit('Connect account linked for '+shopId)
    return true
   })
@@ -76,31 +108,17 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
  async function reconcile(op:ConnectOperation,at:number,identity:NonNullable<StripeRequestOptions['connectIdentity']>){
   const first=Date.parse(op.first_dispatch_at||op.first_attempt_at||'')
   if(!Number.isFinite(first)||first>at+60_000)throw new ScanReview('ACCOUNT_SEARCH_CLOCK_REVIEW')
-  const created={gte:Math.max(0,Math.floor(first/1000)-CONNECT_SEARCH_SKEW_SECONDS),lte:Math.ceil(at/1000)+CONNECT_SEARCH_SKEW_SECONDS}
-  let cursor:string|undefined
-  const found:any[]=[],seen=new Set<string>()
-  for(let page=0;page<CONNECT_SEARCH_PAGES;page++){
-   const list=await request('/accounts',{limit:100,created,...(cursor?{starting_after:cursor}:{})},'GET',{timeoutMs:CONNECT_SEARCH_TIMEOUT_MS,connectIdentity:identity})
-   if(list?.object!=='list'||!Array.isArray(list.data)||list.data.length>100||typeof list.has_more!=='boolean')throw new ScanReview('INVALID_ACCOUNT_LIST',list)
-   for(const a of list.data){
-    if(!connectAccountId(a?.id)||seen.has(a.id)||!Number.isSafeInteger(a.created)||a.created<created.gte||a.created>created.lte)
-     throw new ScanReview('ACCOUNT_SEARCH_INCONSISTENT',list)
-    seen.add(a.id)
-    if(a.metadata?.connect_operation_key===op.operation_key){
-     if(!connectAccountMatches(a,op.shop_id,op.operation_key))throw new ScanReview('ACCOUNT_IDENTITY_MISMATCH',a)
-     found.push(a)
-    }
+  // Accounts v2 lists have no creation-time filter, so every recipient account is read, page by page. An incomplete scan
+  // is never equivalent to zero matches, and never permits POST replay.
+  const found:any[]=[]
+  const last=await scanAccounts(request,identity,{limit:CONNECT_SEARCH_PAGE_SIZE,applied_configurations:['recipient']},a=>{
+   if(a.metadata?.connect_operation_key===op.operation_key){
+    if(!connectAccountMatches(a,op.shop_id,op.operation_key))throw new ScanReview('ACCOUNT_IDENTITY_MISMATCH',a)
+    found.push(a)
    }
-   if(!list.has_more){
-    if(found.length>1)throw new ScanReview('ACCOUNT_NOT_UNIQUELY_CONFIRMED',list)
-    return found[0]||null
-   }
-   const next=list.data.at(-1)?.id
-   if(!connectAccountId(next)||next===cursor)throw new ScanReview('INVALID_ACCOUNT_CURSOR',list)
-   cursor=next
-  }
-  // An incomplete scan is never equivalent to zero matches, and never permits POST replay.
-  throw new ScanReview('ACCOUNT_SEARCH_INCOMPLETE')
+  })
+  if(found.length>1)throw new ScanReview('ACCOUNT_NOT_UNIQUELY_CONFIRMED',last)
+  return found[0]||null
  }
  async function start(shopId:string,actor:ConnectActor){
   await ready()
@@ -153,7 +171,7 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
        replayExpiresAt:dispatchProvenAbsent(current)?Date.parse(current.lease_expires_at!):Date.parse(current.first_dispatch_at!)+CONNECT_REPLAY_MS}}
      })
      creationInvoked=true
-     account=await request('/accounts',dispatch.parameters,'POST',{idempotencyKey:op.operation_key,connectIdentity:identity,connectDispatch:dispatch.window,
+     account=await request(CONNECT_ACCOUNTS_PATH,dispatch.parameters,'POST',{idempotencyKey:op.operation_key,connectIdentity:identity,connectDispatch:dispatch.window,
       beforeConnectDispatch:async()=>{
        const anchor=performance.now()
        return store.transaction(shopId,async c=>{
@@ -180,10 +198,10 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
    accountId=account.id
   }
   let current:any
-  try{current=await request('/accounts/'+accountId,{},'GET',{connectIdentity:identity})}catch{return fail(502,'CONNECT_ACCOUNT_UNAVAILABLE','Connect account status could not be verified. Retry later.')}
-  if(current?.id!==accountId||!connectAccountMatches(current,shopId,work.op?.operation_key)){await evidence(shopId,'CURRENT_ACCOUNT_MISMATCH',current);return review()}
+  try{current=await request(CONNECT_ACCOUNTS_PATH+'/'+accountId,{include:[...CONNECT_STATUS_INCLUDE]},'GET',{connectIdentity:identity})}catch{return fail(502,'CONNECT_ACCOUNT_UNAVAILABLE','Connect account status could not be verified. Retry later.')}
+  if(current?.id!==accountId||!connectAccountMatches(current,shopId,work.op?.operation_key)||!connectStatusReadable(current)){await evidence(shopId,'CURRENT_ACCOUNT_MISMATCH',current);return review()}
   await store.transaction(shopId,async c=>{authorize(c,actor);if(c.payout.stripe_account_id!==accountId)review();await c.status(connectAccountStatus(current))})
-  const link=await request('/account_links',{account:accountId,type:'account_onboarding',refresh_url:env.webUrl+'/studio/payouts?refresh=1',return_url:env.webUrl+'/studio/payouts?return=1'},'POST',{idempotencyKey:'vb-connect-link-'+crypto.randomUUID(),connectIdentity:identity})
+  const link=await request(CONNECT_ACCOUNT_LINKS_PATH,{account:accountId,use_case:{type:'account_onboarding',account_onboarding:{refresh_url:env.webUrl+'/studio/payouts?refresh=1',return_url:env.webUrl+'/studio/payouts?return=1'}}},'POST',{idempotencyKey:'vb-connect-link-'+crypto.randomUUID(),connectIdentity:identity})
   const linkValid=await store.transaction(shopId,async c=>{
    authorize(c,actor);if(c.payout.stripe_account_id!==accountId)review()
    if(!validConnectLink(link,accountId,c.at)){if(c.operation){c.operation.last_error_code='INVALID_ACCOUNT_LINK';c.operation.response_sha256=connectHash(link);await c.save(c.operation)}return false}
@@ -192,6 +210,73 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
   if(!linkValid)fail(502,'CONNECT_LINK_UNAVAILABLE','Connect setup link could not be verified. Retry setup.')
   return {url:link.url}
  }
- return {start}
+ /** A seller back from Stripe reads GET /api/seller/payouts. A linked account that is still onboarding is read again
+  *  from Stripe (read-only, rate limited) so the page shows its current status. Any failure keeps the stored status. */
+ async function refresh(shopId:string,actor:ConnectActor):Promise<'active'|'onboarding'|null>{
+  try{
+   requirePaymentSafety()
+   if(env.connectOnboardingSafetyEnabled!==true||!limiter.hit('refresh:'+actor.id+':'+shopId,12)||!await store.ready())return null
+   const bound=await store.transaction(shopId,async c=>{
+    authorize(c,actor);const id=c.payout.stripe_account_id,op=c.operation
+    if(c.payout.status!=='onboarding'||!connectAccountId(id)||!op||op.state!=='linked'||op.linked_account_id!==id)return null
+    verify(op)
+    return {id,key:op.operation_key,identity:{platformAccountId:op.platform_account_id,apiVersion:op.api_version,credentialDigest:env.stripeTestCredentialDigest}}
+   })
+   if(!bound)return null
+   const current=await request(CONNECT_ACCOUNTS_PATH+'/'+bound.id,{include:[...CONNECT_STATUS_INCLUDE]},'GET',{timeoutMs:4000,connectIdentity:bound.identity})
+   if(current?.id!==bound.id||!connectAccountMatches(current,shopId,bound.key)||!connectStatusReadable(current))return null
+   const status=connectAccountStatus(current)
+   return await store.transaction(shopId,async c=>{
+    authorize(c,actor)
+    if(c.payout.stripe_account_id!==bound.id||c.payout.status!=='onboarding')return null
+    if(status!=='onboarding')await c.status(status)
+    return status
+   })
+  }catch{return null}
+ }
+ /** Marketplace Admin clears a setup that Stripe refused (migration 0026). Stripe saves nothing for a refused request; the
+  *  connected accounts are still read first, and the setup is cleared only when none carries this shop's key or id. The
+  *  database checks the same rule again under lock. The seller then starts payout setup again with a new key. */
+ async function clear(shopId:string,admin:{id:string},reason:string|null){
+  await ready()
+  if(!store.clearReady||!await store.clearReady())fail(503,'CONNECT_CLEAR_SCHEMA_REQUIRED','Clearing a payout setup needs database update 0026.')
+  if(!limiter.hit('clear:'+admin.id,10))fail(429,'CONNECT_RATE_LIMITED','Too many requests. Wait a minute and retry.')
+  const read=await store.transaction(shopId,async c=>{
+   if(!c.shop||!c.payout)fail(404,'NOT_FOUND','Shop not found.')
+   const block=clearBlock(c.operation,c.payout)
+   if(block)fail(409,'CONNECT_CLEAR_NOT_ALLOWED',block)
+   if(c.operation!.platform_account_id!==env.stripeTestAccountId)fail(409,'CONNECT_CLEAR_NOT_ALLOWED','This setup was made on a different Stripe account.')
+   return {key:c.operation!.operation_key}
+  })
+  const identity={platformAccountId:env.stripeTestAccountId,apiVersion:STRIPE_API_VERSION,credentialDigest:env.stripeTestCredentialDigest}
+  const found:string[]=[]
+  try{
+   const account=await request('/account',{},'GET',{connectIdentity:identity})
+   if(account?.object!=='account'||account.id!==identity.platformAccountId)throw new ScanReview('PLATFORM_IDENTITY_MISMATCH')
+   await scanAccounts(request,identity,{limit:CONNECT_SEARCH_PAGE_SIZE,applied_configurations:['recipient']},a=>{
+    if(a.metadata?.shop_id===shopId||a.metadata?.connect_operation_key===read.key)found.push(a.id)
+   })
+  }catch{
+   return fail(502,'CONNECT_CLEAR_CHECK_FAILED','Stripe could not be checked completely, so nothing was cleared. Check Connected accounts in Stripe, then try again.')
+  }
+  if(found.length)fail(409,'CONNECT_CLEAR_ACCOUNT_FOUND','Stripe already has an account for this shop ('+found.join(', ')+'), so the setup was not cleared.')
+  return store.transaction(shopId,async c=>{
+   const op=c.operation
+   if(!op||op.operation_key!==read.key||clearBlock(op,c.payout)||!c.rearm||!c.ownerEmail)return fail(409,'CONNECT_CLEAR_NOT_ALLOWED','The setup changed meanwhile. Refresh and check again.')
+   const email=await c.ownerEmail()
+   if(!email)return fail(409,'CONNECT_CLEAR_NOT_ALLOWED','The shop owner has no email address for Stripe.')
+   const key=connectKey(crypto.randomUUID()),parameters=connectParams(c.shop,{email},key,env.webUrl)
+   if(!validConnectCreation(parameters,key))return fail(409,'CONNECT_CLEAR_NOT_ALLOWED','A new setup request could not be built for this shop.')
+   const before={status:op.provider_http_status,requestId:op.provider_request_id??null}
+   if(!await c.rearm({expectedKey:read.key,newKey:key,platformAccountId:env.stripeTestAccountId,apiVersion:STRIPE_API_VERSION,parameters,sha256:connectHash(parameters),clearedBy:admin.id,reason}))
+    return fail(409,'CONNECT_CLEAR_NOT_ALLOWED','The setup changed meanwhile. Refresh and check again.')
+   await c.audit('Connect setup cleared for '+shopId+' by '+admin.id+': Stripe had refused it with HTTP '+before.status+(before.requestId?' ('+before.requestId+')':''))
+   return {shopId,cleared:true as const}
+  })
+ }
+ return {start,refresh,clear}
 }
-export const startConnectOnboarding=createConnectOnboarding().start
+const connectOnboarding=createConnectOnboarding()
+export const startConnectOnboarding=connectOnboarding.start
+export const clearConnectSetup=connectOnboarding.clear
+export const refreshConnectStatus=connectOnboarding.refresh
