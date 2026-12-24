@@ -1,4 +1,5 @@
 import type {ConnectOperation} from './connect-policy'
+import type {ProviderError} from './stripe-provider-error'
 export const CONNECT_REPLAY_MS=23*60*60*1000
 export const CONNECT_CLOCK_SKEW_MS=60_000
 export const CONNECT_SEARCH_PAGES=12
@@ -7,7 +8,7 @@ export const CONNECT_SEARCH_PAGE_SIZE=20
 export const CONNECT_SEARCH_TIMEOUT_MS=5000
 export type ConnectRequestOutcome='not_sent'|'unknown'|'response'
 export type ConnectRetryPolicy='replay'|'review'
-export interface ConnectFailure {outcome:ConnectRequestOutcome;policy:ConnectRetryPolicy;code:string;delayMs:number;httpStatus:number|null}
+export interface ConnectFailure {outcome:ConnectRequestOutcome;policy:ConnectRetryPolicy;code:string;delayMs:number;httpStatus:number|null;providerError?:ProviderError|null}
 /** Only explicit protocol state proves absence. Null/missing timestamps alone never do. */
 export const dispatchProvenAbsent=(op:ConnectOperation)=>op.dispatch_state==='never_dispatched'&&op.first_dispatch_at===null
 export function replayPermitted(op:ConnectOperation,at:number){
@@ -25,7 +26,7 @@ export function connectFailure(e:any,attempt:number):ConnectFailure {
  return {outcome:local?'not_sent':status?'response':'unknown',policy:blocked||validation&&e?.shouldRetry!==true||!retryable?'review':'replay',
   code:local?'LOCAL_REQUEST_NOT_SENT':configuration?'PROVIDER_CONFIGURATION_REQUIRED':validation?'PROVIDER_VALIDATION_REVIEW':blocked?'PROVIDER_REQUEST_REVIEW':'ACCOUNT_OUTCOME_UNCERTAIN',
   delayMs:Math.max(Math.min(60_000,2000*2**Math.min(5,Math.max(0,attempt-1))),Number.isFinite(e?.retryAfterMs)?Math.max(0,Math.min(86400000,e.retryAfterMs)):0),
-  httpStatus:status}
+  httpStatus:status,providerError:status&&e?.providerError?e.providerError:null}
 }
 export interface ConnectDispatchWindow {databaseAt:number;monotonicAt:number;leaseExpiresAt:number;replayExpiresAt:number}
 export function connectDispatchPermitted(window:ConnectDispatchWindow|undefined,monotonicAt=performance.now()){

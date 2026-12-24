@@ -318,6 +318,9 @@ Stripe refuses `POST /v1/accounts` for new Connect platforms, so seller accounts
   timeout); any failure keeps the stored status and the response shape is unchanged.
 - A journal row written by the earlier v1 code has a v1 request and stays `409 CONNECT_RECONCILIATION_REQUIRED`. Only
   the database owner can clear it, after confirming in Stripe that no account was created.
+- When Stripe refuses a request, its error type, code, parameter, message (cut to 500 characters, key-like text
+  removed) and `Request-Id` are kept on the journal row (migration 0025) and shown in Marketplace Admin › Stripe
+  (`GET /api/admin/stripe/connect-reviews`). They are evidence only and never decide a retry; a later link clears them.
 
 ### Connect dispatch and manual review invariants
 
@@ -637,6 +640,7 @@ Apple Pay and Google Pay are card wallets: the card-only PaymentIntent accepts t
 | Route | Notes |
 | --- | --- |
 | `GET /api/admin/stripe/status` | `settings:manage`. `{ mode: 'test'\|'not_ready', accountId, accountName, checkedWithStripe, ready, checks: [{ key, label, ok, detail }] }`. Never returns a key, only its kind (test, live, missing). Asks Stripe (GET only: account, Connect, Premium price, Stripe Tax settings, wallet domains) only when the test configuration is verified and `PAYMENT_SAFETY_ENABLED=true`. `ready` needs test keys, the expected `acct_` id to match the key's account, and Connect |
+| `GET /api/admin/stripe/connect-reviews` | `settings:manage`. Seller payout setups (Connect journal) that stopped and need a person, newest first, at most 100: `{ available, errorDetails, reviews: [{ shopId, shopName, shopSlug, state, retryPolicy, reason, lastErrorCode, providerHttpStatus, attempts, firstAttemptAt, updatedAt, nextAttemptAt, accountId, providerError: { type, code, param, message, requestId } \| null }] }`. `reason` is plain English for the journal code. `providerError` is what Stripe said when it refused the request (its error type, code, parameter, message cut to 500 characters with key-like text removed, and the `Request-Id`); it is filled once migration 0025 is applied (`errorDetails: true`). Read only: Stripe is not contacted, and the frozen request (with the seller's email) is never returned. `available: false` when the journal table does not exist. |
 
 ## Smarter search
 

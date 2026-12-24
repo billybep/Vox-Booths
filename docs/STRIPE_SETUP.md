@@ -71,3 +71,7 @@ Settings → Payment methods: Apple Pay and Google Pay on. Register the storefro
 Marketplace Admin › **Stripe** (`/admin/stripe`, super admin) shows the connected account name and id, test mode, and
 each check. "Ready for test payments" means the keys are test keys, belong to the expected account, and Connect works.
 Test card: `4242 4242 4242 4242`, any future date, any CVC.
+
+When a seller's payout setup stops, the same page lists it under **Payout setups needing review**: the shop, a plain
+reason, what Stripe said (its message, error code and field) and the request id with a link to that request in Stripe's
+logs (Developers › Logs). Stripe's own message appears once database migration 0025 is applied.

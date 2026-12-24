@@ -31,6 +31,8 @@ const provider:any=async(path:string,p:any,method:string,opt:any={})=>{
   await opt.beforeConnectDispatch()
   if(behavior==='crash_after_intent')throw Object.assign(Error('process lost after durable intent before fetch'),{uncertain:true})
   if(behavior==='reject')throw Object.assign(Error('invalid parameter'),{uncertain:false,httpStatus:400,safeCode:'PARAMETER_MISSING'})
+  if(behavior==='refused')throw Object.assign(Error('refused'),{uncertain:false,httpStatus:400,safeCode:'PARAMETER_INVALID',
+   providerError:{type:'invalid_request_error',code:'parameter_invalid',param:null,message:'Stripe no longer recommends Accounts v1 for new Connect integrations.',requestId:'req_6kaZm6zEJ3w31E'}})
   if(['503','429','401','403','400'].includes(behavior))throw Object.assign(Error('synthetic provider failure'),{uncertain:['503','429'].includes(behavior),httpStatus:Number(behavior),safeCode:behavior==='400'?'PLATFORM_ACCOUNT_REQUIRED':'FIXTURE_ERROR'})
   if(behavior==='connection')throw Object.assign(Error('synthetic connection loss'),{uncertain:true})
   const key=opt.idempotencyKey
@@ -202,3 +204,9 @@ test('refresh ignores an account whose metadata names another shop',async()=>{aw
  expect(await onboarding().refresh('shop1',actor)).toBeNull();expect(rows.payout.status).toBe('onboarding')})
 test('refresh is rate limited per seller and shop',async()=>{await start();const s=onboarding();for(let i=0;i<12;i++)await s.refresh('shop1',actor);const n=calls.length
  expect(await s.refresh('shop1',actor)).toBeNull();expect(calls).toHaveLength(n)})
+test('a refused setup keeps what Stripe said and its request id for Marketplace Admin',async()=>{behavior='refused';await expect(start()).rejects.toMatchObject({status:409})
+ expect(rows.operation).toMatchObject({state:'needs_reconciliation',retry_policy:'review',provider_http_status:400,last_error_code:'PROVIDER_VALIDATION_REVIEW',
+  provider_error_type:'invalid_request_error',provider_error_code:'parameter_invalid',provider_error_param:null,provider_request_id:'req_6kaZm6zEJ3w31E',
+  provider_error_message:'Stripe no longer recommends Accounts v1 for new Connect integrations.'})})
+test('a refusal that carries no Stripe details stores none',async()=>{behavior='reject';await expect(start()).rejects.toMatchObject({status:409})
+ expect(rows.operation.provider_request_id).toBeNull();expect(rows.operation.provider_error_message).toBeNull()})

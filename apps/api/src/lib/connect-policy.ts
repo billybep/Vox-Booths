@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto'
+import type {ProviderError} from './stripe-provider-error'
 export const CONNECT_LEASE_MS=120000
 /** Stripe Accounts v2: a US recipient (separate charges and transfers) that uses the Express Dashboard. Stripe refuses
  *  POST /v1/accounts for new Connect platforms, so accounts are created, read and onboarded only through /v2/core. */
@@ -10,7 +11,14 @@ export const CONNECT_CREATE_INCLUDE=['configuration.recipient','identity'] as co
 export const CONNECT_STATUS_INCLUDE=['configuration.recipient','requirements'] as const
 export const CONNECT_STATES=['prepared','not_sent','in_flight','needs_reconciliation','linked','rejected'] as const
 export type ConnectState=typeof CONNECT_STATES[number]
-export interface ConnectOperation {shop_id:string;operation_key:string;platform_account_id:string;api_version:string;request_parameters:any;request_sha256:string;last_request_outcome?:'not_sent'|'unknown'|'response'|null;retry_policy?:'replay'|'review';provider_http_status?:number|null;next_attempt_at?:string|null;first_dispatch_at?:string|null;dispatch_state?:'never_dispatched'|'possible'|'legacy_unknown';state:ConnectState;attempt_count:number;first_attempt_at:string|null;lease_expires_at:string|null;claim_token:string|null;linked_account_id:string|null;candidate_account_id:string|null;last_error_code:string|null;response_sha256:string|null;created_at:string;updated_at:string}
+export interface ConnectOperation {shop_id:string;operation_key:string;platform_account_id:string;api_version:string;request_parameters:any;request_sha256:string;last_request_outcome?:'not_sent'|'unknown'|'response'|null;retry_policy?:'replay'|'review';provider_http_status?:number|null;next_attempt_at?:string|null;first_dispatch_at?:string|null;dispatch_state?:'never_dispatched'|'possible'|'legacy_unknown';state:ConnectState;attempt_count:number;first_attempt_at:string|null;lease_expires_at:string|null;claim_token:string|null;linked_account_id:string|null;candidate_account_id:string|null;last_error_code:string|null;response_sha256:string|null;created_at:string;updated_at:string
+ /** Stripe's own error details for the latest refused request (migration 0025); evidence for Marketplace Admin only. */
+ provider_error_type?:string|null;provider_error_code?:string|null;provider_error_param?:string|null;provider_error_message?:string|null;provider_request_id?:string|null}
+/** Sets (or, with null, clears) the Stripe error details kept on a journal row. */
+export function setProviderError(op:ConnectOperation,e:ProviderError|null|undefined){
+ op.provider_error_type=e?.type??null;op.provider_error_code=e?.code??null;op.provider_error_param=e?.param??null
+ op.provider_error_message=e?.message??null;op.provider_request_id=e?.requestId??null
+}
 export const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
 export const connectHash=(v:any)=>createHash('sha256').update(JSON.stringify(canonical(v??null))).digest('hex')
 export const connectAccountId=(v:any):v is string=>typeof v==='string'&&/^acct_[A-Za-z0-9]+$/.test(v)

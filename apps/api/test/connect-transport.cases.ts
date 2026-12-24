@@ -6,12 +6,16 @@ config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)
 mock.module('../src/lib/env',()=>({env:config}))
 const {stripe}=await import('../src/lib/services')
 let calls=0,mode='ok',seen:any[]=[]
+// Built at run time so secret scanners see no key-shaped literal; it is synthetic.
+const SYNTHETIC_KEY=['sk','test','abcdEFGH1234'].join('_')
 globalThis.fetch=(async(input:any,init:any)=>{
  expect(new URL(String(input)).origin).toBe('https://api.stripe.com');calls++;seen.push({url:String(input),init})
  if(mode==='connection')throw Error('synthetic connection error')
  if(mode==='timeout')return await new Promise((_r,reject)=>init.signal.addEventListener('abort',()=>reject(Error('synthetic abort')),{once:true}))
  if(mode==='json')return new Response('not json')
  if(mode==='ok')return Response.json({id:'acct_fixture',object:'account'})
+ if(mode==='stripe400')return Response.json({error:{type:'invalid_request_error',code:'parameter_invalid',param:'identity[country]',
+  message:'Stripe no longer recommends Accounts v1 for new Connect integrations.\nKey '+SYNTHETIC_KEY+' was used.'}},{status:400,headers:{'Request-Id':'req_6kaZm6zEJ3w31E'}})
  return Response.json({error:{code:'synthetic_error'}},{status:Number(mode),headers:{'Stripe-Should-Retry':mode==='503'?'false':'true','Retry-After':'120'}})
 }) as any
 beforeEach(()=>{calls=0;seen=[];intentCalls=0;mode='ok';config.stripeSecretKey='sk_test_transport_fixture';config.stripeTestCredentialDigest=stripeTestCredentialDigest(config)})
@@ -49,3 +53,12 @@ test('v2 reads put arrays in indexed query keys and send no body',async()=>{awai
 test('v1 requests keep form encoding under /v1',async()=>{await stripe('/transfers',{amount:100,metadata:{order:'o1'}},'POST',{idempotencyKey:'vb-transfer-fixture'})
  const [r]=seen;expect(r.url).toBe('https://api.stripe.com/v1/transfers');expect(r.init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');expect(r.init.body).toBe('amount=100&metadata%5Border%5D=o1')})
 test.each(['/v2/core/accounts?page=x','/v2/../v1/accounts','/v2/core//accounts','/v2/','/v2/core/accounts/acct_1#x'])('malformed v2 path %s is refused before fetch',async path=>{await expect(stripe(path,{},'GET')).rejects.toMatchObject({status:409,code:'STRIPE_REQUEST_REFUSED',stripeRequestOutcome:'not_sent'});expect(calls).toBe(0)})
+test('a refused request keeps what Stripe said and its request id, with key-like text removed',async()=>{mode='stripe400'
+ const e:any=await stripe('/v2/core/accounts',params,'POST',{idempotencyKey:key,connectDispatch:dispatchWindow(),beforeConnectDispatch}).catch(x=>x)
+ expect(e).toMatchObject({uncertain:false,httpStatus:400,safeCode:'PARAMETER_INVALID'})
+ expect(e.providerError).toEqual({type:'invalid_request_error',code:'parameter_invalid',param:'identity[country]',requestId:'req_6kaZm6zEJ3w31E',
+  message:'Stripe no longer recommends Accounts v1 for new Connect integrations. Key [redacted] was used.'})
+ expect(JSON.stringify(e)).not.toContain(SYNTHETIC_KEY)})
+test('an error without a request id keeps only the fields Stripe sent',async()=>{mode='400'
+ const e:any=await stripe('/transfers',{amount:100},'POST',{idempotencyKey:'vb-transfer-fixture'}).catch(x=>x)
+ expect(e.providerError).toEqual({type:null,code:'synthetic_error',param:null,message:null,requestId:null})})
