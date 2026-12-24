@@ -168,6 +168,7 @@ export const httpApi = {
     updateCategory: (slug, body) => http.patch('/api/admin/categories/' + slug, body),
     finance: (query) => http.get('/api/admin/finance', { query }),
     stripeStatus: () => http.get('/api/admin/stripe/status'),
+    stripeConnectReviews: () => http.get('/api/admin/stripe/connect-reviews'),
     shipments: (query) => http.get('/api/admin/shipments', { query }),
     disputes: (query) => http.get('/api/admin/disputes', { query }),
     resolveDispute: (id, body) => http.patch(`/api/admin/disputes/${encodeURIComponent(id)}`, body),

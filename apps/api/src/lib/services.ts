@@ -7,6 +7,7 @@ import { STRIPE_API_VERSION, assertStripeTestConfig } from './stripe-test-config
 import { validConnectCreation, CONNECT_ACCOUNTS_PATH } from './connect-policy'
 import {connectDispatchPermitted,type ConnectDispatchWindow} from './connect-recovery-policy'
 import { validIntentCreation } from './stripe-payment-profile'
+import { providerError, type ProviderError } from './stripe-provider-error'
 import { fail, ApiError } from './http'
 import { mailLayout, mailSubject } from './mail-html'
 import { sendResendEmail } from './resend'
@@ -26,7 +27,9 @@ export interface StripeRequestOptions { idempotencyKey?: string; timeoutMs?: num
 export class StripeRequestError extends ApiError {
   readonly stripeRequestOutcome = 'unknown' as const
   httpStatus?:number; shouldRetry?:boolean; retryAfterMs?:number
-  constructor(public uncertain: boolean, public safeCode: string, info: {httpStatus?:number;shouldRetry?:boolean;retryAfterMs?:number} = {}) {
+  /** Stripe's own error details for a response it refused (lib/stripe-provider-error.ts); evidence only. */
+  providerError?:ProviderError|null
+  constructor(public uncertain: boolean, public safeCode: string, info: {httpStatus?:number;shouldRetry?:boolean;retryAfterMs?:number;providerError?:ProviderError|null} = {}) {
     super(502, 'PAYMENT_PROVIDER_ERROR', 'The payment provider request could not be confirmed.')
     Object.assign(this,info)
   }
@@ -84,7 +87,7 @@ export async function stripe(path: string, params: Record<string, any> = {}, met
       const retry=res.headers.get('Stripe-Should-Retry'),after=res.headers.get('Retry-After')
       const retryAfterMs=after&&/^\d+$/.test(after)?Number(after)*1000:after?Math.max(0,Date.parse(after)-Date.now()):undefined
       throw new StripeRequestError(res.status >= 500 || [408,409,429].includes(res.status), /^[A-Z0-9_]{1,64}$/.test(code) ? code : 'PROVIDER_REJECTED',
-        {httpStatus:res.status,shouldRetry:retry==='true'?true:retry==='false'?false:undefined,retryAfterMs})
+        {httpStatus:res.status,shouldRetry:retry==='true'?true:retry==='false'?false:undefined,retryAfterMs,providerError:providerError(data,res.headers.get('Request-Id'))})
     }
     return data
   } catch(e) {

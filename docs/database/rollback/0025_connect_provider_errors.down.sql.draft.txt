@@ -1,0 +1,18 @@
+-- Reverse of 0025. OPERATOR SCRIPT (DROP is forbidden in forward migrations); run as vb_migrator with SET LOCAL ROLE
+-- vb_owner, like the other reverse drafts. Removes the five Stripe error columns from connect_account_operations and
+-- vb_app's UPDATE grant on them. The journal rows themselves are kept.
+-- DATA LOSS: the Stripe error details kept for Marketplace Admin (Stripe's own request logs keep the requests).
+-- Restart the API afterwards: once it has seen the columns it keeps writing them until it restarts.
+DO $pre$
+BEGIN
+  IF (SELECT max(id) FROM voxbazaar.schema_migrations) <> '0025' THEN
+    RAISE EXCEPTION 'VBX_ROLLBACK_REFUSED: 0025 is not the latest applied migration';
+  END IF;
+END
+$pre$;
+REVOKE UPDATE (provider_error_type, provider_error_code, provider_error_param, provider_error_message, provider_request_id)
+  ON voxbazaar.connect_account_operations FROM vb_app;
+ALTER TABLE voxbazaar.connect_account_operations
+  DROP COLUMN provider_error_type, DROP COLUMN provider_error_code, DROP COLUMN provider_error_param,
+  DROP COLUMN provider_error_message, DROP COLUMN provider_request_id;
+DELETE FROM voxbazaar.schema_migrations WHERE id = '0025';

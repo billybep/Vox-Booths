@@ -118,5 +118,10 @@
     "id": "0024",
     "name": "0024_seller_disputes.sql",
     "sha256": "4ef6e25aafeab9bfddf4a34e3e6e01cbbd3453fd124068ddb00d77ea8992bfb6"
+  },
+  {
+    "id": "0025",
+    "name": "0025_connect_provider_errors.sql",
+    "sha256": "493b1114d78b13fec544102fec2808c6c4be74b119e7c7a34bead44a0ccc3338"
   }
 ]

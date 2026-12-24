@@ -658,6 +658,13 @@ export function startFixtureApi({ port = 4000 } = {}) {
         shops: t.length < 2 ? [] : SHOPS.filter((s) => s.name.toLowerCase().includes(t)).slice(0, 3).map((s) => ({ slug: s.slug, name: s.name, city: s.city, state: s.state, logo: '' })), categories: [] } },
       'GET /api/admin/stripe/status': () => ({ mode: 'test', accountId: 'acct_fixture', accountName: 'Voxlumedia (test)', checkedWithStripe: true, ready: true,
         checks: [{ key: 'secretKey', label: 'Secret key (Railway)', ok: true, detail: 'Test mode key.' }, { key: 'tax', label: 'Stripe Tax', ok: false, detail: 'Off (STRIPE_TAX_ENABLED). State rates are used.' }] }),
+      // A payout setup Stripe refused (Accounts v1, 2026-12-24) and one still waiting for an answer.
+      'GET /api/admin/stripe/connect-reviews': () => ({ available: true, errorDetails: true, reviews: [
+        { shopId: 'shp_fx_vain', shopName: 'Vain Luxuries', shopSlug: 'vain-luxuries', state: 'needs_reconciliation', retryPolicy: 'review', reason: 'Stripe refused the request.',
+          lastErrorCode: 'PROVIDER_VALIDATION_REVIEW', providerHttpStatus: 400, attempts: 1, firstAttemptAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:05.000Z', nextAttemptAt: null, accountId: null,
+          providerError: { type: 'invalid_request_error', code: null, param: null, message: 'Stripe no longer recommends Accounts v1 for new Connect integrations. Create connected accounts with POST /v2/core/accounts instead.', requestId: 'req_6kaZm6zEJ3w31E' } },
+        { shopId: 'shp_fx_wait', shopName: 'Marsh & Kiln', shopSlug: 'marsh-and-kiln', state: 'needs_reconciliation', retryPolicy: 'review', reason: 'No answer from Stripe yet; the result must be confirmed.',
+          lastErrorCode: 'ACCOUNT_OUTCOME_UNCERTAIN', providerHttpStatus: null, attempts: 2, firstAttemptAt: '2026-12-23T10:00:00.000Z', updatedAt: '2026-12-23T10:05:00.000Z', nextAttemptAt: null, accountId: null, providerError: null }] }),
       'GET /api/seller/subscription': () => fxPlan(),
       'GET /api/seller/store-hours': () => { const h = storeHoursEdit || { timeZone: 'America/New_York', weekly: [], closures: [] }; return { ...h, ...fxHoursStatus(h) } },
       // Fixed sample: the first two shops are open now, the next two open later today.

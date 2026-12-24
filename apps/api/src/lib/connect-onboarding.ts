@@ -6,7 +6,7 @@ import {STRIPE_API_VERSION} from './stripe-test-config'
 import {assertShopAccess} from './shop-policy'
 import {createRateLimiter,type RateLimiter} from './rate-limit'
 import {connectStore,type ConnectStore,type ConnectContext} from './connect-store'
-import {CONNECT_LEASE_MS,CONNECT_ACCOUNTS_PATH,CONNECT_ACCOUNT_LINKS_PATH,CONNECT_STATUS_INCLUDE,canonical,connectHash,connectKey,connectParams,validConnectCreation,connectAccountId,connectAccountMatches,connectAccountStatus,connectStatusReadable,validConnectLink,type ConnectOperation} from './connect-policy'
+import {CONNECT_LEASE_MS,CONNECT_ACCOUNTS_PATH,CONNECT_ACCOUNT_LINKS_PATH,CONNECT_STATUS_INCLUDE,canonical,connectHash,connectKey,connectParams,validConnectCreation,connectAccountId,connectAccountMatches,connectAccountStatus,connectStatusReadable,validConnectLink,setProviderError,type ConnectOperation} from './connect-policy'
 import {creationPermitted,dispatchProvenAbsent,connectFailure,CONNECT_REPLAY_MS,CONNECT_SEARCH_PAGES,CONNECT_SEARCH_PAGE_SIZE,CONNECT_SEARCH_TIMEOUT_MS,type ConnectFailure} from './connect-recovery-policy'
 
 export interface ConnectActor {id:string;email:string}
@@ -50,7 +50,8 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
    op.next_attempt_at=new Date(c.at+failure.delayMs).toISOString();op.last_error_code=failure.code
    op.response_sha256=response==null?null:connectHash(response)
    op.candidate_account_id=connectAccountId((response as any)?.id)?(response as any).id:null
-   await c.save(op);await c.audit('Connect setup for '+shopId+': '+failure.code)
+   setProviderError(op,failure.providerError)
+   await c.save(op);await c.audit('Connect setup for '+shopId+': '+failure.code+(failure.providerError?.requestId?' ('+failure.providerError.requestId+')':''))
   })
  }
  async function evidence(shopId:string,code:string,response:unknown){
@@ -71,7 +72,7 @@ export function createConnectOnboarding(store:ConnectStore=connectStore,request:
     await c.save(op);await c.audit('Connect setup for '+shopId+': ACCOUNT_ALREADY_ASSOCIATED');return false
    }
    op.state='linked';op.linked_account_id=account.id;op.candidate_account_id=account.id;op.claim_token=null;op.lease_expires_at=null
-   op.next_attempt_at=null;op.last_request_outcome='response';op.provider_http_status=200;op.last_error_code=null;op.response_sha256=connectHash(account)
+   op.next_attempt_at=null;op.last_request_outcome='response';op.provider_http_status=200;op.last_error_code=null;op.response_sha256=connectHash(account);setProviderError(op,null)
    await c.save(op);await c.bind(account.id);await c.audit('Connect account linked for '+shopId)
    return true
   })

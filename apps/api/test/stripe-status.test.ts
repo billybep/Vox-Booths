@@ -20,9 +20,9 @@ const stripeFake = (accountId = 'acct_VOX1'): { calls: any[]; stripe: StripeCall
     throw new Error('unexpected ' + path)
   } }
 }
-const call = async (deps: any) => {
+const call = async (deps: any, path = '/api/admin/stripe/status') => {
   const r = new Router(); adminStripeRoutes(r, deps)
-  const url = new URL('http://api.test/api/admin/stripe/status'), m = r.match('GET', url.pathname) as any
+  const url = new URL('http://api.test' + path), m = r.match('GET', url.pathname) as any
   try { return { status: 200, data: await m.handler({ url, params: m.params, query: url.searchParams, body: {} }) } } catch (e) { if (e instanceof ApiError) return { status: e.status, code: e.code }; throw e }
 }
 
@@ -71,5 +71,17 @@ describe('stripe status', () => {
   test('staff without settings:manage are refused', async () => {
     const res = await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => { throw new ApiError(403, 'FORBIDDEN', 'No') } })
     expect(res).toEqual({ status: 403, code: 'FORBIDDEN' })
+  })
+  test('payout setups needing review: listed for settings:manage, without calling Stripe', async () => {
+    const f = stripeFake(), list = { available: true, errorDetails: true, reviews: [{ shopId: 'shp_1', reason: 'Stripe refused the request.', providerError: { requestId: 'req_1' } }] }
+    const res: any = await call({ env: () => env(), verified: () => true, stripe: f.stripe, authorize: async () => {}, connectReviews: async () => list }, '/api/admin/stripe/connect-reviews')
+    expect(res).toEqual({ status: 200, data: list })
+    expect(f.calls).toHaveLength(0)
+    const refused = await call({ env: () => env(), verified: () => true, stripe: f.stripe, authorize: async () => { throw new ApiError(403, 'FORBIDDEN', 'No') }, connectReviews: async () => list }, '/api/admin/stripe/connect-reviews')
+    expect(refused).toEqual({ status: 403, code: 'FORBIDDEN' })
+  })
+  test('without a review source the list is unavailable, not an error', async () => {
+    const res: any = await call({ env: () => env(), verified: () => true, stripe: stripeFake().stripe, authorize: async () => {} }, '/api/admin/stripe/connect-reviews')
+    expect(res.data).toEqual({ available: false, errorDetails: false, reviews: [] })
   })
 })
