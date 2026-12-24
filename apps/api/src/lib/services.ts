@@ -4,7 +4,7 @@ import { S3Client } from 'bun'
 import { uploadDirectoryFromUrl, localMediaName, writeLocalMedia } from './media-path'
 import { env } from './env'
 import { STRIPE_API_VERSION, assertStripeTestConfig } from './stripe-test-config'
-import { validConnectCreation } from './connect-policy'
+import { validConnectCreation, CONNECT_ACCOUNTS_PATH } from './connect-policy'
 import {connectDispatchPermitted,type ConnectDispatchWindow} from './connect-recovery-policy'
 import { validIntentCreation } from './stripe-payment-profile'
 import { fail, ApiError } from './http'
@@ -31,15 +31,22 @@ export class StripeRequestError extends ApiError {
     Object.assign(this,info)
   }
 }
+// API v2 paths (/v2/...) take a JSON body; their GET arrays use indexed keys (include[0]=...), as Stripe's SDKs send them.
+const V2_PATH = /^\/v2\/[a-z_]+(?:\/[A-Za-z0-9_]+)+$/
 export async function stripe(path: string, params: Record<string, any> = {}, method = 'POST', options: StripeRequestOptions = {}) {
   let encoded:string,controller:AbortController,timeout:ReturnType<typeof setTimeout>
+  const v2 = path.startsWith('/v2/'), connectCreation = path === CONNECT_ACCOUNTS_PATH && method === 'POST'
   try {
     if (!stripeEnabled()) fail(503, 'PAYMENTS_NOT_CONFIGURED', 'Payments are not configured.')
     if (env.paymentSafetyEnabled !== true) fail(503, 'PAYMENT_SAFETY_DISABLED', 'Payment safety is not activated.')
     try { assertStripeTestConfig(env) } catch { fail(503, 'STRIPE_TEST_CONFIGURATION_REQUIRED', 'Stripe Test Mode configuration is not verified.') }
-    if(path==='/accounts'&&method==='POST'&&!validConnectCreation(params,options.idempotencyKey))
+    // Stripe refuses Accounts v1 creation for this platform; a v1 POST is never sent.
+    if(path==='/accounts'&&method==='POST')fail(409,'CONNECT_RECONCILIATION_REQUIRED','Connect accounts are created only through Accounts v2.')
+    if(v2&&!V2_PATH.test(path))
+      fail(409,'STRIPE_REQUEST_REFUSED','This provider request is not permitted.')
+    if(connectCreation&&!validConnectCreation(params,options.idempotencyKey))
       fail(409,'CONNECT_RECONCILIATION_REQUIRED','Connect creation identity is required.')
-    if(path==='/accounts'&&method==='POST'&&(!connectDispatchPermitted(options.connectDispatch)||typeof options.beforeConnectDispatch!=='function'))
+    if(connectCreation&&(!connectDispatchPermitted(options.connectDispatch)||typeof options.beforeConnectDispatch!=='function'))
       fail(409,'CONNECT_DISPATCH_EXPIRED','The Connect dispatch lease or safe replay window is unavailable.')
     const creation = path === '/payment_intents' && method === 'POST'
     if ((options.legacyPaymentIntent && !creation) || (creation && !validIntentCreation(params, options.idempotencyKey, options.legacyPaymentIntent === true)))
@@ -48,7 +55,7 @@ export async function stripe(path: string, params: Record<string, any> = {}, met
       throw new StripeRequestError(false, 'INVALID_IDEMPOTENCY_KEY')
     if(options.connectIdentity&&(options.connectIdentity.platformAccountId!==env.stripeTestAccountId||options.connectIdentity.apiVersion!==STRIPE_API_VERSION||options.connectIdentity.credentialDigest!==env.stripeTestCredentialDigest))
       fail(503,'STRIPE_TEST_CONFIGURATION_REQUIRED','Stripe Test Mode configuration changed before dispatch.')
-    encoded = form(params).join('&')
+    encoded = v2 && method !== 'GET' ? JSON.stringify(params) : form(params).join('&')
     controller = new AbortController()
     timeout = setTimeout(() => controller.abort(), Math.max(1, Math.min(30_000, options.timeoutMs ?? 8000)))
   } catch(e) {
@@ -58,17 +65,17 @@ export async function stripe(path: string, params: Record<string, any> = {}, met
     throw error
   }
   try {
-    if(path==='/accounts'&&method==='POST'){
+    if(connectCreation){
       // From this boundary onward a committed intent may exist, even when the response is lost.
       const window=await options.beforeConnectDispatch!()
       if(!connectDispatchPermitted(window))throw new StripeRequestError(true,'CONNECT_DISPATCH_EXPIRED')
       if(options.connectIdentity&&(options.connectIdentity.platformAccountId!==env.stripeTestAccountId||options.connectIdentity.apiVersion!==STRIPE_API_VERSION||options.connectIdentity.credentialDigest!==env.stripeTestCredentialDigest))
         throw new StripeRequestError(true,'CONNECT_CONFIGURATION_CHANGED_AFTER_INTENT')
     }
-    const headers: Record<string,string> = { Authorization: `Bearer ${env.stripeSecretKey}`, 'Content-Type': 'application/x-www-form-urlencoded' }
+    const headers: Record<string,string> = { Authorization: `Bearer ${env.stripeSecretKey}`, 'Content-Type': v2 ? 'application/json' : 'application/x-www-form-urlencoded' }
     if (!options.legacyPaymentIntent) headers['Stripe-Version'] = STRIPE_API_VERSION
     if (method === 'POST' && options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
-    const url = 'https://api.stripe.com/v1' + path + (method === 'GET' && encoded ? '?' + encoded : '')
+    const url = 'https://api.stripe.com' + (v2 ? '' : '/v1') + path + (method === 'GET' && encoded ? '?' + encoded : '')
     const res = await fetch(url, { method, headers, signal: controller.signal, body: method === 'GET' ? undefined : encoded })
     let data: any
     try { data = await res.json() } catch { throw new StripeRequestError(true, 'INVALID_PROVIDER_RESPONSE') }

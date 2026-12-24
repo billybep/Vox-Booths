@@ -8,7 +8,9 @@ keys are refused by the API. Never paste keys into chat, screenshots, the repo o
 1. Sign in at dashboard.stripe.com with the **company (Voxlumedia) account**, not a personal one.
 2. Turn on **Test mode** (top right).
 3. Settings → Account details: note the account id (`acct_…`).
-4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers).
+4. Connect: make sure Connect is enabled (seller payouts use separate charges and transfers). Seller accounts are
+   created with **Accounts v2** (recipient configuration, Express Dashboard); Stripe no longer accepts Accounts v1
+   creation for new platforms. Nothing extra to switch on: the API pins its own `Stripe-Version`.
 
 ## 2. Keys (Developers → API keys, test mode)
 
@@ -40,8 +42,8 @@ Netlify (web): `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the same `pk_test_…` (pu
 - Copy the signing secret (`whsec_…`) into Railway `STRIPE_WEBHOOK_SECRET`.
 
 **Second endpoint for sellers (Connected accounts).** Stripe sends a seller's own account events from a separate
-endpoint with its own signing secret. Without it, a seller's payout status stays "onboarding" after they finish Stripe
-onboarding.
+endpoint with its own signing secret. Without it, a seller's payout status changes only when the seller opens or
+refreshes My Shop Dashboard › Payouts (the API then re-reads the account from Stripe).
 
 - Add endpoint → listen to events on **Connected accounts**, same URL: `https://<railway backend>/api/webhooks/stripe`
 - Event: `account.updated`

@@ -1,8 +1,9 @@
 import type {ConnectOperation} from './connect-policy'
 export const CONNECT_REPLAY_MS=23*60*60*1000
 export const CONNECT_CLOCK_SKEW_MS=60_000
-export const CONNECT_SEARCH_SKEW_SECONDS=300
 export const CONNECT_SEARCH_PAGES=12
+/** Accounts v2 list page size. 12 pages of 20 cover 240 recipient accounts; a larger set ends in review, never in POST. */
+export const CONNECT_SEARCH_PAGE_SIZE=20
 export const CONNECT_SEARCH_TIMEOUT_MS=5000
 export type ConnectRequestOutcome='not_sent'|'unknown'|'response'
 export type ConnectRetryPolicy='replay'|'review'

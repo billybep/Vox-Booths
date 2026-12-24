@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {strict as assert} from 'node:assert'
 import {randomUUID,createHmac} from 'node:crypto'
 import {stripeTestCredentialDigest,STRIPE_API_VERSION} from '../src/lib/stripe-test-config'
+import {ACCOUNTS,LINKS,v2account,unrelated,transfers,accountPage} from './connect-v2-fixture'
 async function main(){
  const c=JSON.parse(readFileSync(process.argv[2],'utf8')),u=new URL(c.adminUrl),out=dirname(c.workflowResult),file=join(out,'connect-safety-postgres-result.json')
  if(u.hostname!=='127.0.0.1'||u.username!=='mvp_fixture_admin'||Number(u.port)!==c.pgPort||!c.data.includes('mvp-native-')||process.env.NODE_ENV!=='test')throw Error('UNSAFE_FIXTURE')
@@ -24,7 +25,8 @@ async function main(){
  globalThis.fetch=(async(input:any,init:any={})=>{
   const url=new URL(String(input));if(api&&url.origin===api)return native(input,{...init,redirect:'error',signal:AbortSignal.timeout(20000)})
   if(url.origin!=='https://api.stripe.com'){externalAttempts++;throw Error('EXTERNAL_DENIED')}
-  const path=url.pathname.slice(3),f=new URLSearchParams(String(init.body||'')),h=init.headers||{};requests.push({path,method:init.method,key:h['Idempotency-Key'],version:h['Stripe-Version'],body:String(init.body||''),query:url.search})
+  // v1 paths are recorded without their /v1 prefix; Accounts v2 paths keep theirs. v2 bodies are JSON.
+  const path=url.pathname.startsWith('/v1/')?url.pathname.slice(3):url.pathname,h=init.headers||{},json=h['Content-Type']==='application/json'&&init.body?JSON.parse(String(init.body)):{};requests.push({path,method:init.method,key:h['Idempotency-Key'],version:h['Stripe-Version'],body:String(init.body||''),query:url.search})
   if(path==='/account'){
    if(reviewOnPlatformShop){await sql`update connect_account_operations set retry_policy='review' where shop_id=${reviewOnPlatformShop}`;reviewOnPlatformShop=null;return Response.json({error:{code:'api_error'}},{status:503})}
    if(platformFault==='connection')throw Error('Synthetic platform connection failure')
@@ -33,35 +35,31 @@ async function main(){
    if(injectLocal){injectLocal=false;env.stripeTestCredentialDigest='0'.repeat(64)}
    return Response.json({id:'acct_platformfixture',object:'account'})
   }
-  if(path==='/accounts'&&init.method==='POST'){
-   const shop=f.get('metadata[shop_id]')!,key=f.get('metadata[connect_operation_key]')!,mode=modes.get(shop)||'ok'
+  if(path==='/accounts'||path.startsWith('/accounts/')||path==='/account_links')throw Error('ACCOUNTS_V1_REQUEST')
+  if(path===ACCOUNTS&&init.method==='POST'){
+   const shop=json.metadata.shop_id,key=json.metadata.connect_operation_key,mode=modes.get(shop)||'ok'
    const [op]=await sql`select * from connect_account_operations where shop_id=${shop}`
    assert.equal(op.state,'in_flight');assert.equal(op.dispatch_state,'possible');assert(op.first_dispatch_at);assert.equal(op.operation_key,key);assert(op.attempt_count>=1);assert(op.first_attempt_at);assert.equal(op.operation_key,h['Idempotency-Key']);assert.equal(h['Stripe-Version'],STRIPE_API_VERSION)
    if(['503','429','400','401','403'].includes(mode))return Response.json({error:{code:mode==='400'?'platform_account_required':'synthetic_configuration_or_transient'}},{status:Number(mode)})
    if(mode==='connection')throw Error('Synthetic connection failure before creation')
    if(mode==='retry_false')return Response.json({error:{code:'api_error'}},{status:503,headers:{'Stripe-Should-Retry':'false'}})
    if(byKey.has(key))return Response.json(byKey.get(key))
-   const a={id:'acct_connectfixture'+(accounts.length+1),object:'account',type:'express',country:'US',created:Math.floor(Date.now()/1000),payouts_enabled:false,capabilities:{transfers:'pending'},metadata:{shop_id:shop,connect_operation_key:key}}
+   const a=v2account('acct_connectfixture'+(accounts.length+1),{shop_id:shop,connect_operation_key:key})
    accounts.push(a);byKey.set(key,a)
    if(mode==='early'){earlyEvent={id:'evt_connectearly',type:'account.updated',livemode:false,account:a.id,data:{object:structuredClone(a)}};earlyStatus=await webhook(earlyEvent)}
    if(mode==='loss')throw Error('Synthetic lost response')
    if(mode==='timeout')return await new Promise<Response>((_r,reject)=>init.signal.addEventListener('abort',()=>reject(Error('Synthetic abort')),{once:true}))
    if(mode==='reject'){accounts.pop();byKey.delete(key);return Response.json({error:{code:'parameter_missing'}},{status:400})}
-   if(mode==='invalid')return Response.json({...a,country:'CA'})
+   if(mode==='invalid')return Response.json({...a,identity:{country:'CA'}})
    if(mode==='cross')return Response.json({...a,id:accounts[0].id})
    if(mode==='pause'){platformReached?.();await new Promise<void>(r=>platformRelease=r)}
    return Response.json(a)
   }
-  if(path==='/accounts'&&init.method==='GET'){
-   const gte=Number(url.searchParams.get('created[gte]')),lte=Number(url.searchParams.get('created[lte]'))
-   const all=(listEmpty?[]:accounts).filter(a=>a.created>=gte&&a.created<=lte).slice().sort((a,b)=>b.created-a.created||b.id.localeCompare(a.id))
-   const cursor=url.searchParams.get('starting_after'),start=cursor?all.findIndex(a=>a.id===cursor)+1:0,data=all.slice(start,start+100)
-   return Response.json({object:'list',data,has_more:start+data.length<all.length})
-  }
-  if(path.startsWith('/accounts/')&&init.method==='GET'){const a=accounts.find(a=>a.id===path.slice(10));return Response.json(a)}
-  if(path==='/account_links'){
-   const id=f.get('account'),a=accounts.find(a=>a.id===id),bad=modes.get(a?.metadata.shop_id)==='badlink'
-   return Response.json({object:'account_link',url:bad?'https://evil.example.test/steal':'https://connect.stripe.com/setup/c/'+id+'/synthetic',expires_at:Math.floor(Date.now()/1000)+300})
+  if(path===ACCOUNTS&&init.method==='GET')return Response.json(accountPage(listEmpty?[]:accounts,url))
+  if(path.startsWith(ACCOUNTS+'/')&&init.method==='GET'){const a=accounts.find(a=>a.id===path.slice(ACCOUNTS.length+1));return Response.json(a)}
+  if(path===LINKS&&init.method==='POST'){
+   const id=json.account,a=accounts.find(a=>a.id===id),bad=modes.get(a?.metadata.shop_id)==='badlink'
+   return Response.json({object:'v2.core.account_link',account:id,created:new Date().toISOString(),livemode:false,use_case:json.use_case,url:bad?'https://evil.example.test/steal':'https://connect.stripe.com/setup/e/'+id+'/synthetic',expires_at:new Date(Date.now()+300000).toISOString()})
   }
   throw Error('UNMODELED_PROVIDER_REQUEST')
  }) as any
@@ -75,7 +73,7 @@ async function main(){
   const due=async(shop:string)=>{await admin`update voxbazaar.connect_account_operations set next_attempt_at=clock_timestamp()-interval '1 second' where shop_id=${shop}`}
   const financial=async()=>({orders:await sql`select * from orders order by id`,vendors:await sql`select * from vendor_orders order by id`,stock:await sql`select id,stock,variants,updated_at from products order by id`,refunds:await sql`select * from refunds order by id`,transfers:await sql`select * from seller_transfer_operations order by vendor_order_id`})
   const financialBefore=await financial()
-  const creates=()=>requests.filter(r=>r.path==='/accounts'&&r.method==='POST')
+  const creates=()=>requests.filter(r=>r.path===ACCOUNTS&&r.method==='POST')
   const check=(name:string)=>{checks.push(name);console.log('PASS '+name)}
   const s=await actor('clicks')
   current='disabled gate zero mutation';assert.equal((await call(s)).status,503);assert.equal(requests.length,0);assert.equal((await mapping(s)).stripe_account_id,null);check(current)
@@ -117,9 +115,9 @@ async function main(){
   current='webhook arriving before local persistence is retriable'
   const early=await actor('early');modes.set(early,'early');assert.equal((await call(early)).status,201);assert.equal(earlyStatus,503);assert.equal((await sql`select count(*)::int as n from stripe_webhook_events where event_id='evt_connectearly'`)[0].n,0);check(current)
   current='webhook after persistence and duplicate settle one receipt'
-  const acc=accounts.find(a=>a.metadata.shop_id===early);acc.payouts_enabled=true;acc.capabilities.transfers='active';assert.equal(await webhook(earlyEvent),201);assert.equal(await webhook(earlyEvent),201);assert.equal((await mapping(early)).status,'active');assert.equal((await sql`select count(*)::int as n from stripe_webhook_events where event_id='evt_connectearly'`)[0].n,1);check(current)
+  const acc=accounts.find(a=>a.metadata.shop_id===early);transfers(acc,'active');assert.equal(await webhook(earlyEvent),201);assert.equal(await webhook(earlyEvent),201);assert.equal((await mapping(early)).status,'active');assert.equal((await sql`select count(*)::int as n from stripe_webhook_events where event_id='evt_connectearly'`)[0].n,1);check(current)
   current='reordered account event cannot restore stale capability state'
-  acc.payouts_enabled=false;acc.capabilities.transfers='inactive';assert.equal(await webhook({...earlyEvent,id:'evt_connectreordered',data:{object:{...acc,payouts_enabled:true,capabilities:{transfers:'active'}}}}),201);assert.equal((await mapping(early)).status,'onboarding');check(current)
+  const staleAccount=structuredClone(acc);transfers(acc,'restricted');assert.equal(await webhook({...earlyEvent,id:'evt_connectreordered',data:{object:staleAccount}}),201);assert.equal((await mapping(early)).status,'onboarding');check(current)
   current='signed cross-vendor metadata fails without changing association'
   assert.equal(await webhook({...earlyEvent,id:'evt_connectwrongshop',data:{object:{...acc,metadata:{shop_id:s}}}}),409);assert.equal((await mapping(early)).stripe_account_id,acc.id);check(current)
   current='runtime cannot edit frozen request or delete journal'
@@ -147,10 +145,10 @@ async function main(){
    const frozen=await op(vendor);assert.notEqual(frozen.state,'rejected');assert.equal(frozen.retry_policy,'replay')
    await due(vendor);modes.set(vendor,'ok');const offset=requests.length
    assert.equal((await call(vendor)).status,201)
-   const sent=requests.filter(r=>r.path==='/accounts'&&r.method==='POST'&&r.key===frozen.operation_key)
+   const sent=requests.filter(r=>r.path===ACCOUNTS&&r.method==='POST'&&r.key===frozen.operation_key)
    assert.equal(sent.length,2);assert.equal(sent[0].body,sent[1].body);assert.equal(sent[0].version,sent[1].version)
    assert.equal(accounts.filter(a=>a.metadata.shop_id===vendor).length,1)
-   assert(requests.slice(offset).findIndex(r=>r.path==='/accounts'&&r.method==='GET')<requests.slice(offset).findIndex(r=>r.path==='/accounts'&&r.method==='POST'))
+   assert(requests.slice(offset).findIndex(r=>r.path===ACCOUNTS&&r.method==='GET')<requests.slice(offset).findIndex(r=>r.path===ACCOUNTS&&r.method==='POST'))
    assert.equal((await op(vendor)).first_attempt_at.toISOString(),frozen.first_attempt_at.toISOString());check(current)
   }
   current='corrected credentials are attested to original platform without changing operation'
@@ -171,18 +169,18 @@ async function main(){
   await admin.unsafe('alter table voxbazaar.connect_account_operations disable trigger protect_connect_operation')
   try{await admin`update voxbazaar.connect_account_operations set first_attempt_at=clock_timestamp()+interval '2 hours',first_dispatch_at=clock_timestamp()+interval '2 hours' where shop_id=${future}`}finally{await admin.unsafe('alter table voxbazaar.connect_account_operations enable trigger protect_connect_operation')}
   await due(future);modes.set(future,'ok');const futurePosts=creates().length;assert.equal((await call(future)).status,409);assert.equal(creates().length,futurePosts);check(current)
-  current='over 400 recent accounts fully paginated with timestamp filters'
+  current='recipient accounts beyond one page are fully paginated'
   const large=await actor('large');modes.set(large,'loss');assert.equal((await call(large)).status,409);await due(large);modes.set(large,'ok')
-  const largeTarget=accounts.find(a=>a.metadata.shop_id===large);largeTarget.created--
-  for(let i=0;i<501;i++)accounts.push({id:'acct_largeunrelated'+i,created:Math.floor(Date.now()/1000),metadata:{shop_id:'unrelated'}})
-  for(let i=0;i<1500;i++)accounts.push({id:'acct_oldunrelated'+i,created:1,metadata:{shop_id:'unrelated'}})
+  const largeTarget=accounts.find(a=>a.metadata.shop_id===large);largeTarget.created=new Date(Date.parse(largeTarget.created)-1000).toISOString()
+  const largeRows=Array.from({length:150},(_,i)=>unrelated('acct_largeunrelated'+i));accounts.push(...largeRows)
   const largeOffset=requests.length,largePosts=creates().length;assert.equal((await call(large)).status,201)
-  const pages=requests.slice(largeOffset).filter(r=>r.path==='/accounts'&&r.method==='GET')
-  assert(pages.length>=6);assert(pages.every(p=>p.query.includes('created%5Bgte%5D')||p.query.includes('created[gte]')))
-  assert.equal(creates().length,largePosts);assert.equal((await mapping(large)).stripe_account_id,largeTarget.id);check(current)
+  const pages=requests.slice(largeOffset).filter(r=>r.path===ACCOUNTS&&r.method==='GET')
+  assert(pages.length>=8);assert(pages[0].query.includes('applied_configurations'))
+  assert.equal(creates().length,largePosts);assert.equal((await mapping(large)).stripe_account_id,largeTarget.id)
+  accounts.splice(accounts.indexOf(largeRows[0]),largeRows.length);check(current)
   current='bounded incomplete pagination is never a false negative permitting replay'
   const dense=await actor('dense');modes.set(dense,'connection');assert.equal((await call(dense)).status,409);await due(dense);modes.set(dense,'ok')
-  const denseRows=Array.from({length:1300},(_,i)=>({id:'acct_denseunrelated'+i,created:Math.floor(Date.now()/1000),metadata:{shop_id:'unrelated'}}));accounts.push(...denseRows)
+  const denseRows=Array.from({length:300},(_,i)=>unrelated('acct_denseunrelated'+i));accounts.push(...denseRows)
   const densePosts=creates().length;assert.equal((await call(dense)).status,409);assert.equal(creates().length,densePosts);assert.equal((await op(dense)).last_error_code,'ACCOUNT_SEARCH_INCOMPLETE')
   accounts.splice(accounts.length-denseRows.length,denseRows.length);check(current)
   current='malicious matching operation metadata cannot claim another vendor'
@@ -193,7 +191,7 @@ async function main(){
   const retryRace=await actor('retryrace');modes.set(retryRace,'503');assert.equal((await call(retryRace)).status,409);await due(retryRace);modes.set(retryRace,'ok')
   const retryRaceResults=await Promise.all(Array.from({length:16},()=>call(retryRace)))
   assert(retryRaceResults.every(r=>[201,409].includes(r.status)));assert(retryRaceResults.some(r=>r.status===201));assert.equal(accounts.filter(a=>a.metadata.shop_id===retryRace).length,1)
-  const retryRaceOperation=await op(retryRace),retryRacePosts=requests.filter(r=>r.path==='/accounts'&&r.method==='POST'&&r.key===retryRaceOperation.operation_key)
+  const retryRaceOperation=await op(retryRace),retryRacePosts=requests.filter(r=>r.path===ACCOUNTS&&r.method==='POST'&&r.key===retryRaceOperation.operation_key)
   assert.equal(retryRacePosts.length,2);assert.equal(retryRacePosts[0].body,retryRacePosts[1].body);check(current)
   current='stale provider completion cannot overwrite a newer binding'
   const paused=await actor('paused');modes.set(paused,'pause');let reached!:()=>void
@@ -220,7 +218,7 @@ async function main(){
   const deadlineShop=await actor('deadline'),deadlineBefore=creates().length
   const {stripe}=await import('../src/lib/services'),{connectStore}=await import('../src/lib/connect-store')
   const guarded:typeof stripe=async(path,params,method,options={})=>{
-   if(path==='/accounts'&&method==='POST'&&options.connectDispatch)
+   if(path===ACCOUNTS&&method==='POST'&&options.connectDispatch)
     return stripe(path,params,method,{...options,connectDispatch:{...options.connectDispatch,monotonicAt:options.connectDispatch.monotonicAt-130000}})
    return stripe(path,params,method,options)
   }
@@ -285,7 +283,7 @@ async function main(){
   const lateDispatch=(await sql`select first_dispatch_at::text as at from connect_account_operations where shop_id=${late}`)[0].at
   await due(late);modes.set(late,'ok');listEmpty=true
   try{assert.equal((await call(late)).status,201)}finally{listEmpty=false}
-  const lateRequests=requests.filter(r=>r.path==='/accounts'&&r.method==='POST'&&r.key===lateKey)
+  const lateRequests=requests.filter(r=>r.path===ACCOUNTS&&r.method==='POST'&&r.key===lateKey)
   assert.equal(lateRequests.length,2);assert.equal(lateRequests[0].body,lateRequests[1].body);assert.equal(accounts.filter(a=>a.metadata.shop_id===late).length,1)
   assert.equal((await sql`select first_dispatch_at::text as at from connect_account_operations where shop_id=${late}`)[0].at,lateDispatch);check(current)
   current='Connect work leaves all existing financial state unchanged'

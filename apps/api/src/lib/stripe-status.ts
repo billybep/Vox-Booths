@@ -36,7 +36,8 @@ export async function liveChecks(e: StripeStatusEnv, stripe: StripeCall) {
     { key: 'account', label: 'Stripe account', ok: !!acct && acct.id === e.stripeTestAccountId,
       detail: !acct ? 'Stripe did not answer.' : acct.id === e.stripeTestAccountId ? `${name || 'Unnamed account'} (${acct.id})` : `The key belongs to ${acct.id}, not ${e.stripeTestAccountId || 'the expected account'}.` },
   ]
-  const connect = await safe(() => stripe('/accounts', { limit: 1 }, 'GET'))
+  // Seller accounts use Accounts v2, so Connect is checked on the v2 list.
+  const connect = await safe(() => stripe('/v2/core/accounts', { limit: 1 }, 'GET'))
   checks.push({ key: 'connect', label: 'Connect (seller payouts)', ok: !!connect, detail: connect ? 'Connect is available.' : 'Connect is not enabled on this account.' })
   if (e.premiumPriceId) {
     const p = await safe(() => stripe('/prices/' + encodeURIComponent(e.premiumPriceId), {}, 'GET'))

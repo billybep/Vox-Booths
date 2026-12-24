@@ -13,7 +13,7 @@ const stripeFake = (accountId = 'acct_VOX1'): { calls: any[]; stripe: StripeCall
   return { calls, stripe: async (path, _p, method) => {
     calls.push({ path, method })
     if (path === '/account') return { id: accountId, settings: { dashboard: { display_name: 'Voxlumedia' } } }
-    if (path === '/accounts') return { data: [] }
+    if (path === '/v2/core/accounts') return { data: [], next_page_url: null }
     if (path.startsWith('/prices/')) return { id: 'price_P1', active: true, currency: 'usd', unit_amount: 1999, recurring: { interval: 'month', interval_count: 1 } }
     if (path === '/tax/settings') return { status: 'pending' }
     if (path === '/payment_method_domains') return { data: [{ domain_name: 'shop.example.com', apple_pay: { status: 'active' }, google_pay: { status: 'active' } }] }

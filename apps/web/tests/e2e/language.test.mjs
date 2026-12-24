@@ -83,7 +83,12 @@ describe('storefront language (mock-backed)', { skip: suite.skip }, () => {
     await page.goto(suite.url + '/', { waitUntil: 'networkidle' })
     await hydrated(page, 'main')
     for (const heading of ['أيام البازار هذا الشهر', 'جديد الحرفيين', 'تعرّف على الحرفيين']) assert.ok(await page.getByRole('heading', { name: heading }).count() > 0, heading)
-    assert.ok(await page.locator('main dt', { hasText: 'أيام' }).count() > 0, 'countdown unit in Arabic')
+    // The day word follows Arabic plural rules for the number shown: 2 is the dual يومان, 3-10 أيام, 11+ يومًا.
+    const dayWord = page.locator('main dt').filter({ hasText: /^(يوم|يومان|أيام|يومًا)$/ }).first()
+    assert.ok(await dayWord.count() > 0, 'countdown unit in Arabic')
+    const shown = Number(await dayWord.locator('xpath=..').locator('dd').textContent())
+    const forms = { zero: 'أيام', one: 'يوم', two: 'يومان', few: 'أيام', many: 'يومًا', other: 'يوم' }
+    assert.equal(await dayWord.textContent(), forms[new Intl.PluralRules('ar').select(Number.isFinite(shown) ? shown : 0)], 'day word agrees with the number')
     // Product titles and shop names are the makers' own words and are not translated.
     assert.ok(await page.locator('main h3 a').first().textContent())
     assert.deepEqual(errors, [])
