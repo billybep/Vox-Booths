@@ -1,7 +1,7 @@
 # Database task for Maxwel: migration 0026 (clear a refused Connect setup)
 
-**Status:** ready to apply **after 0025** (`DB_TASKS_MAXWEL_0025.md`). Written and rehearsed on 2026-12-24; nothing is
-applied yet. Applied migrations today: 0001–0024.
+**Status:** applied to the hosted database on 2026-12-24 (UTC), after 0025, all verification queries below as expected.
+Applied migrations: 0001–0026.
 
 ## What it is
 
