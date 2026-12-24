@@ -87,3 +87,9 @@ shop. VoxBooths checks Stripe's connected accounts first and clears only when no
 request is kept on record and the seller can start payout setup again from My Shop Dashboard › Payouts. Setups that
 were not refused (no answer from Stripe, or tried more than once) cannot be cleared here: check them in Stripe and ask
 the database team. The button appears once database migration 0026 is applied.
+
+## 8. Before a deploy that touches Stripe
+
+Run the smoke test: `cd apps/api && bun run stripe:smoke -- --run`. It creates a seller test account and a refunded
+$12.34 test payment with the API's own requests, and shows Stripe's message and request id for any step Stripe refuses.
+Steps and the manual checklist: `docs/STRIPE_SMOKE_TEST.md`.
